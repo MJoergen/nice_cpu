@@ -583,9 +583,10 @@ one cycle, with `reg_idx_o` and `reg_data_o`, which connect to the core's
 new value at once. A `W` that reaches R0 to R15 while bit 4 reads 0 gets
 `e04`, and writes none of its words (DEBUG.md §6).
 
-Bits 6 to 10 of the control register read 0 (DEBUG.md §6). The reserved
-words, `0xFFFFFFD0`–`0xFFFFFFD3`, `0xFFFFFFD7`, and
-`0xFFFFFFDC`–`0xFFFFFFDF`, read 0 and take no write.
+The bits of the control register above bit 5 read 0 and take no write
+(DEBUG.md §6). The reserved words, `0xFFFFFFD0`–`0xFFFFFFD3`,
+`0xFFFFFFD7`, `0xFFFFFFDC`–`0xFFFFFFDF`, and `0xFFFFFFF7`, read 0 and
+take no write.
 
 The host's line ends with `rx_break_i`, a pulse for a UART break: `eoi_o`
 rises, the link drops the host's console bytes, and the board's console
@@ -1336,7 +1337,9 @@ program.
   `screeninvert`, `chunky`, and `font` its screen and font, with `--color`
   and `--invert-fg`; `clock`, `clockhost`, `time`, and `skip` the clock of
   the time of day, the microsecond counter, and `TIME_SKIP`, with
-  `--step-time` or on the host's clock; and `stack` and `trapsym` the
+  `--step-time` or on the host's clock; `sound` and `pcm` the sound and
+  its sample player, with `--step-time`, which `tb_opm` and `tb_pcm`
+  test by themselves; and `stack` and `trapsym` the
   options `--stack` and `--symbols`. Their memory dumps
   are left out, because the trace lists every memory write. The trace does
   not list data reads, but `reads` counts them with the read counter, so
@@ -1555,7 +1558,7 @@ breakpoint that the program never reaches stops neither side. A stop is
 not a step, so the trace stays the emulator's.
 
 The generic `G_WATCH_AT` lists watchpoints, at most 4, each an address in
-hex and its kinds, `r`, `w`, or `rw`, such as `1Erw 102r`. `tb_core`
+hex and its kinds, `r`, `w`, or `rw`, such as `1Crw FFFFFF20w`. `tb_core`
 gives the core them all enabled, and goes on from each stop after a hit
 as from a breakpoint. Its log line adds `w`, the lowest number that hit,
 and the address of the hit, and `test/break_stops.py --watch` writes the
@@ -1818,7 +1821,7 @@ datum, so the read data come in the order of their ACKs, none lost.  DBUS
 drives 0 as the write data of a read, so that it does not change on the
 bus while the read is stalled. It also proves PREPARE's assumptions about
 DBUS: the count of requests in flight stays in its range, and grows by at
-most the one request the bus accepts, and the bus accepts the access that
+most the one request the bus accepts, and the bus accepts the store that
 waits in `st_r` exactly when fewer than `C_MAX_OUT` are in flight and the
 bus does not stall. And one waits there only if WRITE queued it the cycle
 before, or it waited then and the bus did not accept it.

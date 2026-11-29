@@ -256,6 +256,8 @@ hdl/README.md's table of ports says "Simulation only" of `retire_o`, and `hdl/ti
 
 **Fix:** as listed.
 
+**Resolved.** The example of `G_WATCH_AT` is `1Crw FFFFFF20w`, two of the watchpoints of `watches`. The link's list of reserved words has `0xFFFFFFF7`, and says of the control register what DEBUG.md §6 says, the bits above bit 5. DBUS's proof names the store that waits in `st_r`. The probes that the cores leave out have `sound` and `pcm`, which run with `--step-time`, and whose units `tb_opm` and `tb_pcm` test. The sentence on `tb_debug_link` was put right with §2.3, where the test came to read every reserved word while the program is paused and while it runs.
+
 ## 5. What was weighed, and is not proposed
 
 - **A register between the core and the counters**, for `instret_o`, `retire_o`, and the bus events. It can be done with no change to what a program reads: the counters take every input a cycle late and return their next value, and the runs of both cores and the unit tests pass, 382 lines. It gains nothing that can be measured: the worst path into the counters went from 1.20 to 1.48 ns, inside the range of a placement.

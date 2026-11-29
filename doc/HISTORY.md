@@ -1063,3 +1063,40 @@ that follow each change of the stack (#211), with 0.816 and 0.854 ns at
 the least and medians of 1.018 and 0.913 ns. The reduction of a huge
 argument of `SIN`, `COS`, and `TAN` (#185) left the medians at 1.026 and
 0.879 ns, the figures of hdl/README.md.
+
+## Stores into the I/O range
+
+Until 2026-11-29, a store of the pipelined core into the I/O range
+retired only when the bus accepted it, a cycle after it went into DBUS's
+store register at the earliest, and WRITE held it until then. The rule
+had two reasons. The timer counted steps, and had to see a store in the
+cycle of its step. And the trace writer printed a byte of the console
+before the line of its step, so its contract wanted the store on the bus
+no later than the report. A store into the math unit that retires as it
+goes into the register was tried on 2026-10-23 and reverted, as too
+little for a special case of the I/O range. A read that loads right
+after such a store (#210) was decided against too, for the decode of the
+store's address that it needed in PREPARE.
+
+The timer went with the interrupts in `V3.0`, and no device was left
+that needed the rule
+([review/seventeenth-repository-review.md](review/seventeenth-repository-review.md)
+§1.1). Now every store retires as it goes into the register, WRITE has
+no state for a store that waits, and the trace writer holds the line of
+a step that stored to the console until its byte has come.
+
+On the pipelined core, `bench.c` took 2341190 cycles before the change
+and 2333026 after, 0.35% fewer, `hand.nasm` 1247655 and 1246245, 0.11%
+fewer, `float.c` 577066 and 558644, 3.2% fewer, and `float.c` with
+`--inline-fpu` 331137 and 315206, 4.8% fewer. Dhrystone took 2253 cycles
+a run before and 2251 after, and CoreMark 1068822 cycles an iteration
+before and 1059426 after. The median slack of the core over the seven
+variants of `make timing-spread` on the MEGA65 was 0.255 ns before and
+0.434 ns after.
+
+The cycle model's averages for the FPU, 16 and 72 cycles, gave `float.c`
+within 0.3% of the core before the change, and within 0.8% with
+`--inline-fpu`. Two errors canceled there: the model was 12% under the
+core in the phase `convert` and 7% over it in `mandel`. After the change
+it is 0.4% over the core for `float.c`, and 3.6% under it with
+`--inline-fpu`: 13.5% under in `convert`, and 0.3% over in `mandel`.

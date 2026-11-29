@@ -75,11 +75,11 @@ core does and why. MICROARCH.md has since taken up items 1, 9, 10, and 12 to 15.
    on the bus while STALL is high, and PREPARE loads its reads into a
    register too. So a read leaves one cycle after PREPARE decides on it,
    and a store one cycle after WRITE runs it, and no path runs from the
-   ALU to the bus (MICROARCH.md §5.3). A store into memory retires when it
-   goes into the register. A store into the I/O range retires in the cycle
-   the bus accepts it, as the trace writer's contract asks for the console
-   (`src/trace_pkg.vhd`, d). It costs a cycle more, but the I/O range is
-   not memory, and its stores are rare.
+   ALU to the bus (MICROARCH.md §5.3). A store retires when it goes into
+   the register, into memory or into the I/O range, so a device sees it
+   a cycle or more after its step is reported. No device counts steps,
+   and the trace writer waits for a byte of the console
+   (`src/trace_pkg.vhd`, d).
 
    Read data takes the other way. WRITE takes it from DBUS's FIFO, a cycle
    after its ACK, unless it only goes into a register (MICROARCH.md

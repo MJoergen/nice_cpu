@@ -1049,7 +1049,10 @@ R15 moved past the instruction, and prints any change, memory write, or
 halt after `skipped`. The emulator never prints those there, so a core that
 changes anything on a skipped instruction fails the comparison, even on the
 last step of a run. Console bytes go into the same file, as they do in the
-emulator's output. At a halt, or at the step limit `G_MAX_STEPS`, it prints
+emulator's output. A core may report a step before the bus has accepted
+its store, as the pipelined core does, so the line of a step that stored
+to the console waits for its byte, and the lines after it and the end of
+the run wait behind it. At a halt, or at the step limit `G_MAX_STEPS`, it prints
 the emulator's last lines: the `Halted` or `Stopped` line and the registers.
 Then it gives the emulator's exit status: 0 after `HALT`, 2 after the other
 halts, and 3 at the step limit.
@@ -1302,8 +1305,10 @@ reset the core is ignored, as Wishbone ignores an ACK while CYC is low.
 `tb_trace` runs four times, each against the emulator on the same
 program: with the full trace, without the trace, stopped at a step
 limit, and with the limit at the step that halts, which ends as a halt
-and not at the limit. The output and exit status of each run must match
-the emulator's exactly.
+and not at the limit. Its last store to the console reaches the bus
+after the report of the halt behind it, so the writer must hold both
+lines and the end of the run for the byte. The output and exit status
+of each run must match the emulator's exactly.
 
 `tb_core` runs these programs on the core that its generic `G_CORE` names:
 `pipeline` by default, or `multicycle`. Both cores have the same ports,

@@ -5,8 +5,8 @@
 -- halt of ISA.md §1.4. It runs the micro-operation in w_r.uop when
 -- its read data has come: it computes the result, writes the registers,
 -- puts a store into DBUS's register, and updates the flags. A store
--- into the I/O range waits in WRITE, w_r.busy, until the bus accepts it
--- (MICROARCH.md §5.3). It pauses before an instruction (MICROARCH.md
+-- retires as it goes into the register, whatever its address
+-- (MICROARCH.md §5.3). WRITE pauses before an instruction (MICROARCH.md
 -- §6.1), also at a breakpoint and after a step that hit a watchpoint, runs
 -- the control instructions, and flushes the pipeline (see
 -- src/pipeline.vhd). Its
@@ -287,7 +287,7 @@ begin
       -- begun. The core pauses there, but not before the first step after a
       -- pause (MICROARCH.md §6.1).
       pbound_v := w_r.mode = RUN_ST and rst_i = '0' and w_r.commits = 0 and w_r.mid = '0' and
-                  w_r.busy = '0' and w_r.cnt_step = 0 and w_r.exec_done = '0' and
+                  w_r.cnt_step = 0 and w_r.exec_done = '0' and
                   (u_v.valid = '0' or u_v.first = '1');
       -- A step that hit a watchpoint (doc/DEBUG.md §6) is followed by a
       -- pause of the core's own, as if pause_i were
@@ -537,21 +537,14 @@ begin
                   end if;
 
                   -- The store, into DBUS's register when it is free
-                  -- or frees itself now. A store into memory retires then.
-                  -- One into the I/O range retires when the bus accepts it,
-                  -- so that a device sees it in the cycle of its step, and
-                  -- a console byte comes before the report of its step
-                  -- (src/trace_pkg.vhd, contract d).
+                  -- or frees itself now. It retires then, into memory or
+                  -- into the I/O range, and the bus takes it later
+                  -- (MICROARCH.md §5.3).
                   if store_v then
-                     done_v := false;
-                     if w_r.busy = '1' then
-                        done_v := st_acc_i = '1';
-                     elsif room_v then
-                        st_o   <= '1';
-                        done_v := a_v(31 downto 8) /= X"FFFFFF";
-                        n_v.busy := to_sl(not done_v);
-                     end if;
-                     if not done_v then
+                     done_v := room_v;
+                     if room_v then
+                        st_o <= '1';
+                     else
                         pop_o <= 0;
                         why_v := W_STORE;
                      end if;
@@ -585,7 +578,6 @@ begin
 
          if done_v then
             n_v.uop.valid := '0';
-            n_v.busy      := '0';
             n_v.cnt_step  := 0;
             n_v.exec_done := '0';
             if u_v.first = '1' then
@@ -691,7 +683,6 @@ begin
             w_r.cond       <= '0';
             w_r.mid        <= '0';
             w_r.jump       <= '0';
-            w_r.busy       <= '0';
             w_r.cnt_step   <= 0;
             w_r.exec_done  <= '0';
             w_r.commits    <= 0;

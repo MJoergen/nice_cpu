@@ -78,20 +78,18 @@ may enter a stage in the cycle its predecessor leaves it (valid/ready).
 - The data bus takes one access per cycle, in program order. A read loaded
   in PREPARE in cycle t is on the bus in t + --read-bus (1), since the
   request is a register, and RAM answers in the cycle after that
-  ("readbus"). A store leaves WRITE into DBUS's store register, and is on
-  the bus from the next cycle until the bus takes it. One into memory
-  retires as it leaves WRITE, one into the I/O range when the bus takes
-  it ("data bus"). So a read loaded while a store is in WRITE follows it
-  on the bus at no cost, and a second read in one micro-op waits a cycle
-  ("data bus"). PREPARE loads no read in the cycle a store leaves WRITE
-  (hdl/src/pipe_prepare.vhd), which for one into the I/O range is the
-  cycle the bus takes it, so a read after it loads a cycle later ("data
-  bus"), even when it then waits for the math unit or the FPU anyway: it
-  holds PREPARE that cycle longer. FETCH puts no request on the bus while a store waits in
-  the register after its first cycle there, nor in the cycle after WRITE
-  queued a store, when DECODE redirected FETCH in that cycle or the one
-  before (hdl/src/pipeline.vhd): the target of a jump that DECODE
-  resolves right after a store comes a cycle later. The bus decoder,
+  ("readbus"). A store leaves WRITE into DBUS's store register, where it
+  retires, into memory or into the I/O range, and is on the bus from the
+  next cycle until the bus takes it. The register holds one store, so the
+  next store leaves WRITE in the cycle the bus takes the one before, or
+  later ("data bus", or "fpu" when the FPU made it wait). A read loaded
+  while a store is in WRITE follows it on the bus at no cost, and a
+  second read in one micro-op waits a cycle ("data bus"). FETCH puts no
+  request on the bus while a store waits in the register after its first
+  cycle there, nor in the cycle after WRITE queued a store, when DECODE
+  redirected FETCH in that cycle or the one before
+  (hdl/src/pipeline.vhd): the target of a jump that DECODE resolves
+  right after a store comes a cycle later. The bus decoder,
   hdl/src/wb_dmux.vhd, passes a request to another slave than the one
   before (RAM, the math unit, the FPU, the counters, the fetch
   statistics) only a cycle after the last ACK: --slave-gap (1) cycles more
@@ -117,10 +115,13 @@ may enter a stage in the cycle its predecessor leaves it (valid/ready).
   the next is taken only after it is served. The cycles a read or a store
   waits for that are "fpu", the cycle of the register included. n is 1
   for the stack commands, --fpu-long for DIV, SQRT, ISQRT, FMOD, SCALE10,
-  and DIGITS, and --fpu-op for the others. These are averages, which give the cycles of float.c on the
-  pipelined core within 1%. The FPU's real times depend on the operands,
-  and the reads of X_W, and of X_S for a value that is not binary32,
-  take cycles too, which the model leaves out.
+  and DIGITS, and --fpu-op for the others. These are averages, which
+  give the cycles of float.c on the pipelined core within 1%, and
+  within 4% when it is translated with --inline-fpu. The FPU's real
+  times depend on the operands. A push through X_W, a read of X_W, and
+  an access of X_S for a value that does not convert by moving its bits
+  go through the FPU's unit and take cycles too, which the model leaves
+  out.
 - A core that forms every operand value, address, and shift count in
   PREPARE, one stage before WRITE, as the re-timed core does, has four
   more rules, each 1 by default; 0 turns one off. --shift-late N: a
@@ -153,8 +154,8 @@ Each cycle a micro-op leaves WRITE later than one after its predecessor is
 charged to the constraint that bound it, so cycles = instructions +
 multi-micro-op cycles + the charged gaps, exactly. The gap has up to three
 parts: the wait to enter WRITE, charged to what held the micro-op up before
-it, the wait for its read data, and the wait for the bus to take its
-store into the I/O range.
+it, the wait for its read data, and a store's wait for the bus to take
+the store before it.
 
 The model gives the core's cycles for both benchmark programs to within
 0.02%. --retires FILE compares the model with the retire log of the core,
@@ -202,7 +203,6 @@ CAUSE_TEXT = {
     "adjust": "destination adjusted by 1, or a computed jump",
 }
 INSTR_LO = 0xFFFFFF42
-IO_BASE = 0xFFFFFF00
 MEMORY = (4, 5, 6, 7)
 SIDE = (1, 2, 5, 6)
 
@@ -493,7 +493,8 @@ class Model:
         self.reg_done = [-10] * 16  # cycle the last write of each register left WRITE
         self.sr_ready = -10
         self.jump_ready = -10     # first cycle a read may load after the last jump
-        self.io_store_done = -10  # cycle the last store into the I/O range left WRITE
+        self.store_acc = -10      # cycle the bus took the last store
+        self.store_tag = "bus"    # what a store that waits for that cycle is charged to
         # The math unit: its operands, and the cycle in which a read of each
         # unit's result can be accepted.
         self.mpu_ops = {0xFFFFFF20: 0, 0xFFFFFF21: 0, 0xFFFFFF30: 0, 0xFFFFFF31: 0,
@@ -617,12 +618,6 @@ class Model:
                 # which is a cycle late for an ADD into R15.
                 if self.jump_ready > t:
                     t, tag = self.jump_ready, "jump"
-                # Nor in the cycle an older store into the I/O range leaves
-                # WRITE, which is the cycle the bus takes it: PREPARE loads
-                # no read while WRITE is done with a store micro-op
-                # (hdl/src/pipe_prepare.vhd).
-                if self.io_store_done >= t:
-                    t, tag = self.io_store_done + 1, "bus"
                 if not skipped:
                     # Loaded in t, the read is on the bus in t + --read-bus,
                     # after the access before it.
@@ -659,7 +654,7 @@ class Model:
                             p, ptag = self.reg_done[r] + n, tag
             # WRITE. The gap after the micro-op before is charged in three
             # parts: the wait to enter WRITE, the wait for read data, and
-            # the wait for the bus to take a store.
+            # a store's wait for the bus to take the store before it.
             w, wtag = self.done_prev + 1, "flow"
             if p + 1 > w:
                 w, wtag = p + 1, ptag
@@ -691,9 +686,12 @@ class Model:
                         done += extra
                         self.gaps[tag] += extra
             # A store goes into DBUS's register as it leaves WRITE, and
-            # is on the bus from the next cycle. One into the I/O range
-            # retires when the bus takes it.
+            # is on the bus from the next cycle. The register is free in
+            # the cycle the bus takes the store before.
             if u.store and not skipped:
+                if self.store_acc > done:
+                    self.gaps[self.store_tag] += self.store_acc - done
+                    done = self.store_acc
                 acc = max(done + 1, self.bus_free(store_addr))
                 fpu_wait = 0
                 if slave(store_addr) == "fpu":
@@ -709,11 +707,8 @@ class Model:
                 self.store_w = self.store_w[-1:] + [done]
                 if len(self.fblock) > 64:
                     self.fblock = {c for c in self.fblock if c > done - 16}
-                if store_addr >= IO_BASE:
-                    self.gaps["bus"] += acc - done - fpu_wait
-                    self.gaps["fpu"] += fpu_wait
-                    done = acc
-                    self.io_store_done = done
+                self.store_acc = acc
+                self.store_tag = "fpu" if fpu_wait else "bus"
             self.s_prev, self.w_prev, self.done_prev = s, w, done
             self.pin_prev = pin
             for r, fx in zip(u.writes, u.sidefx):
@@ -1095,9 +1090,9 @@ l               MOVE    R3, @R2++
         ?!Z     ADD     R15, R15, l-n
 n               HALT
 """,
-     # The read of the math unit's product waits for it, 3 cycles a round:
-     # bus 1, as it loads a cycle after the store to A leaves WRITE (see
-     # "math unit: write A and B" below), and mpu 2. Meanwhile DECODE
+     # The read of the math unit's product waits for it, 4 cycles a round:
+     # bus 1, as it loads in the cycle the bus takes the store to A (see
+     # "math unit: write A and B" below), and mpu 3. Meanwhile DECODE
      # takes the jump and redirects FETCH, so the S0 of MOVE R3, @R2++ is
      # in PREPARE when the jump enters WRITE. The
      # jump's ADD takes two cycles there (adjust 1), and the read loads
@@ -1105,7 +1100,7 @@ n               HALT
      # in each of the 2 taken rounds, charged to the read's data, readbus.
      # The skipped jump flushes (7). Without the wait it would be 49
      # cycles; tb_core's retire log of the pipelined core gives 51.
-     18, 51, {"startup": 6, "multi": 3, "flush": 7, "bus": 6, "mpu": 6, "readbus": 3,
+     18, 51, {"startup": 6, "multi": 3, "flush": 7, "bus": 3, "mpu": 9, "readbus": 3,
               "adjust": 2}),
     ("unconditional MOVE R15, label: DECODE redirect, 3-cycle bubble",
      """                MOVE    R15, a
@@ -1166,24 +1161,19 @@ l               SHR     R3, R1, 12
      # The loop of rng64 in hand.nasm in short. MOVE R8 (words 0 and 1) is
      # done at 6, MOVE R7 (2, 3) at 7, and the NOP (4) at 8. The SHR at l
      # (5, 6) is in DECODE at 6, done 9. The store to A (7, 8): DECODE 7,
-     # WRITE 10, and the bus takes it at 11, when it retires (bus 1). The
-     # ADD (9, 10) is in DECODE at 8 and PREPARE at 10, but loads its read
-     # only at 12, as PREPARE loads none in the cycle a store leaves WRITE,
-     # so it holds PREPARE until it enters WRITE at 13 (bus 1). The product
-     # is read at 11 + 3 = 14, data in WRITE at 16 (mpu 3). The first
-     # store through R7 (11) is in DECODE at 9, split off at 10, and enters
-     # PREPARE at 13 as the ADD leaves it, WRITE at 17. The second (12),
-     # DECODE 10, is split off at 13, PREPARE 17, WRITE 18. DEC[M] (13),
-     # DECODE 11 into the second slot, moves up as the second store is
-     # split off, at 14: WRITE 19. So the JMPR (14) is in DECODE at 14, not
-     # 13, and redirects FETCH: SHR at l needs pairs 2 and 3, on the bus at
-     # 16 and 17, so it is in DECODE at 19 and done at 22, after the JMPR
-     # at 20 (early 1). The second round is the first's, 13 cycles later:
-     # the JMPR is done at 33, skipped, and flushes (7). HALT is done at 41.
-     # 18 instructions + 6 (start) + 4 + 6 + 1 + 7 = 42, as in tb_core's
-     # retire log. With the ADD's read loaded at 11, the JMPR would be in
-     # DECODE at 13, and the SHR done at 21, with no bubble.
-     18, 42, {"startup": 6, "bus": 4, "mpu": 6, "early": 1, "flush": 7}),
+     # WRITE 10, where it retires, and the bus takes it at 11. The ADD
+     # (9, 10) is in DECODE at 8 and PREPARE at 10, and loads its read at
+     # 11, the cycle the bus takes the store, so it enters WRITE at 12
+     # (bus 1). The product is read at 11 + 3 = 14, data in WRITE at 16
+     # (mpu 4). The two stores through R7 are done at 17 and 18, DEC[M]
+     # at 19, and the JMPR at 20. It is in DECODE at 13 and redirects
+     # FETCH, so the SHR at l is done at 21, right behind it: no bubble.
+     # A read loaded a cycle later, at 12, holds the JMPR in DECODE until
+     # 14, and the SHR is done at 22 (early 1). The second round is the
+     # first's, 12 cycles later: the JMPR is done at 32, skipped, and
+     # flushes (7). HALT is done at 40. 18 instructions + 6 (start) + 2 +
+     # 8 + 7 = 41, as in tb_core's retire log.
+     18, 41, {"startup": 6, "bus": 2, "mpu": 8, "flush": 7}),
     ("a counted loop with ?!Z JMP back: no prediction, each taken jump flushes",
      """                MOVE    R1, 10
 loop            SUB[M]  R1, R1, 1
@@ -1262,27 +1252,27 @@ next            HALT
                 MOVE    R1, @0xFFFFFF22
                 HALT
 """,
-     # Two 3-word stores into the I/O range, each of which retires when the
-     # bus takes it, a cycle after WRITE: the first in WRITE at 7, done 8,
-     # the second in WRITE at 9, done 10, which starts the computation.
-     # PREPARE loads no read in the cycle a store leaves WRITE, so the read
-     # is loaded in 11, not 10, and enters WRITE at 12: bus 1. It is on the
-     # bus in 12, but the product can be read at 10 + 3 = 13, data in WRITE
-     # at 14: mpu 2. HALT done at 15, so 16 cycles.
-     4, 16, {"startup": 7, "bus": 3, "mpu": 2}),
+     # Two 3-word stores into the I/O range, each of which retires as it
+     # goes into DBUS's register: the first in WRITE at 7, on the bus at 8,
+     # the second in WRITE at 8, on the bus at 9, which starts the
+     # computation. The read is loaded in 9, the cycle the bus takes the
+     # second store, and enters WRITE at 10: bus 1. It is on the bus in 10,
+     # but the product can be read at 9 + 3 = 12, data in WRITE at 13:
+     # mpu 3. HALT done at 14, so 15 cycles.
+     4, 15, {"startup": 7, "bus": 1, "mpu": 3}),
     ("FPU: a read of X_LO waits for DIV",
      """                MOVE    @0xFFFFFF8B, 7
                 MOVE    @0xFFFFFF8C, 0x13
                 MOVE    R1, @0xFFFFFF88
                 HALT
 """,
-     # As for the math unit: the push through X_W done at 8, the write of
-     # CMD done at 10, when the FPU takes it. It serves it at 11, which
-     # starts DIV, busy for --fpu-long, 60 cycles, to 71. The read is
-     # loaded in PREPARE in 11, as for the math unit, and enters WRITE at
-     # 12: bus 1. It is on the bus and taken at 12, served at 71, data in
-     # WRITE at 72: fpu 60. HALT done at 73, so 74 cycles.
-     4, 74, {"startup": 7, "bus": 3, "fpu": 60}),
+     # As for the math unit: the push through X_W done at 7, the write of
+     # CMD done at 8, and the FPU takes it at 9. It serves it at 10, which
+     # starts DIV, busy for --fpu-long, 60 cycles, to 70. The read is
+     # loaded in PREPARE in 9, as for the math unit, and enters WRITE at
+     # 10: bus 1. It is on the bus and taken at 10, served at 70, data in
+     # WRITE at 71: fpu 61. HALT done at 72, so 73 cycles.
+     4, 73, {"startup": 7, "bus": 1, "fpu": 61}),
     ("FPU: a push waits for DIV too, and a read of CMD does not",
      """                MOVE    @0xFFFFFF8B, 7
                 MOVE    @0xFFFFFF8C, 0x13
@@ -1290,14 +1280,14 @@ next            HALT
                 MOVE    @0xFFFFFF8B, 2
                 HALT
 """,
-     # DIV is served at 11 and ends at 71, as above. The read of CMD does
-     # not wait for it: loaded in 11, as above (bus 1), on the bus and
-     # taken at 12, served at 13, data in 14, done 14, 2 cycles of fpu.
-     # The push is in WRITE at 15, and the FPU takes it at 16, done 16, a
-     # cycle of bus, but serves it at 71, with its ACK at 72. HALT is done
-     # at 17, but the core halts after that ACK, at 72: 55 cycles more of
-     # fpu. So 73 cycles.
-     5, 73, {"startup": 7, "bus": 4, "fpu": 57}),
+     # DIV is served at 10 and ends at 70, as above. The read of CMD does
+     # not wait for it: loaded in 9, as above (bus 1), on the bus and
+     # taken at 10, served at 11, data in 12, done 12, 2 cycles of fpu.
+     # The push is in WRITE at 13, done 13, and the FPU takes it at 14,
+     # but serves it at 70, with its ACK at 71. HALT is done at 14, but
+     # the core halts after that ACK, at 71: 57 cycles more of fpu. So 72
+     # cycles.
+     5, 72, {"startup": 7, "bus": 1, "fpu": 59}),
     ("math unit: 9 / 7 unsigned skips 24 quotient bits in 3 cycles",
      """                MOVE    @0xFFFFFF20, 9
                 MOVE    @0xFFFFFF21, 7
@@ -1307,10 +1297,10 @@ next            HALT
      # As above, but the divider: 3 cycles skip 8 bits each, since the
      # dividend's top 24 bits are 0 and 9 shifted into view is not less
      # than 7 until then, and 8 cycles run the rest, n = 11, as tb_mpu
-     # counts it. The read is accepted at 10 + 2 + 11 = 23, data at 24:
-     # a gap of 13, bus 1 as above and mpu 12. HALT done at 25, so 26
+     # counts it. The read is accepted at 9 + 2 + 11 = 22, data at 23:
+     # a gap of 14, bus 1 as above and mpu 13. HALT done at 24, so 25
      # cycles.
-     4, 26, {"startup": 7, "bus": 3, "mpu": 12}),
+     4, 25, {"startup": 7, "bus": 1, "mpu": 13}),
     ("math unit: -7 / 2 signed divides 7 by 2, n = 11",
      """                MOVE    @0xFFFFFF20, 0xFFFFFFF9
                 MOVE    @0xFFFFFF21, 2
@@ -1318,8 +1308,8 @@ next            HALT
                 HALT
 """,
      # The signed divider takes the absolute values: 7 / 2 skips 24 bits
-     # in 3 cycles and runs 8, n = 11, so the same 26 cycles.
-     4, 26, {"startup": 7, "bus": 3, "mpu": 12}),
+     # in 3 cycles and runs 8, n = 11, so the same 25 cycles.
+     4, 25, {"startup": 7, "bus": 1, "mpu": 13}),
     ("math unit: 0xFFFFFFF9 / 2 unsigned skips nothing, n = 32",
      """                MOVE    @0xFFFFFF20, 0xFFFFFFF9
                 MOVE    @0xFFFFFF21, 2
@@ -1327,18 +1317,18 @@ next            HALT
                 HALT
 """,
      # The unsigned divider sees a dividend whose top bits are 1, so no
-     # cycle skips: n = 32. The read is accepted at 10 + 2 + 32 = 44,
-     # data at 45: a gap of 34, bus 1 and mpu 33. HALT done at 46, so 47
+     # cycle skips: n = 32. The read is accepted at 9 + 2 + 32 = 43,
+     # data at 44: a gap of 35, bus 1 and mpu 34. HALT done at 45, so 46
      # cycles.
-     4, 47, {"startup": 7, "bus": 3, "mpu": 33}),
+     4, 46, {"startup": 7, "bus": 1, "mpu": 34}),
     ("math unit: a bit count of A waits as a product does",
      """                MOVE    @0xFFFFFF20, 7
                 MOVE    @0xFFFFFF21, 6
                 MOVE    R1, @0xFFFFFF2A
                 HALT
 """,
-     # The same as the product above: CLZ can be read at 10 + 3 = 13.
-     4, 16, {"startup": 7, "bus": 3, "mpu": 2}),
+     # The same as the product above: CLZ can be read at 9 + 3 = 12.
+     4, 15, {"startup": 7, "bus": 1, "mpu": 3}),
     ("math unit: the square root of C takes 32 steps",
      """                MOVE    @0xFFFFFF30, 0xFFFFFFF9
                 MOVE    @0xFFFFFF31, 2
@@ -1346,9 +1336,9 @@ next            HALT
                 HALT
 """,
      # The writes go to C, at the same times as above. The root is read
-     # at 10 + 2 + 32 = 44, data at 45: a gap of 34, bus 1 and mpu 33,
-     # so 47 cycles.
-     4, 47, {"startup": 7, "bus": 3, "mpu": 33}),
+     # at 9 + 2 + 32 = 43, data at 44: a gap of 35, bus 1 and mpu 34,
+     # so 46 cycles.
+     4, 46, {"startup": 7, "bus": 1, "mpu": 34}),
     ("the data bus between two slaves: the math unit, then RAM, and back",
      """                MOVE    R2, 0x100
                 MOVE    @0xFFFFFF20, R2
@@ -1358,17 +1348,17 @@ next            HALT
                 MOVE    R1, @R3
                 HALT
 """,
-     # MOVE R2 done 6. The store to A is in WRITE at 7, on the bus in 8,
-     # done 8: bus 1, and the math unit acknowledges it in 9. The read of
-     # RAM at R3 = 0 would be on the bus in 9, but the bus decoder passes a
+     # MOVE R2 done 6. The store to A is in WRITE at 7, done 7, on the bus
+     # in 8, and the math unit acknowledges it in 9. The read of RAM at
+     # R3 = 0 would be on the bus in 9, but the bus decoder passes a
      # request to another slave only a cycle after the last ACK: loaded in
-     # 9, on the bus in 10, data in 11, done 11: bus 1, readbus 1. The
-     # store to B, to the math unit again, is in WRITE at 12 and on the
-     # bus in 13, done 13: bus 1. The store to RAM is done 14, as it goes
-     # into DBUS's register, and is on the bus in 15, a cycle after the
-     # math unit's ACK. The read of RAM after it waits for it: loaded in
-     # 15, on the bus in 16, done 17: bus 1, readbus 1. HALT done 18, so 19
-     # cycles.
+     # 9, on the bus in 10, data in 11, done 11: bus 2, readbus 1. The
+     # store to B, to the math unit again, is in WRITE at 12, done 12, and
+     # on the bus in 13. The store to RAM is done 13, as it goes into
+     # DBUS's register, which the store to B leaves in that cycle, and is
+     # on the bus in 15, a cycle after the math unit's ACK. The read of
+     # RAM after it waits for it: loaded in 15, on the bus in 16, done 17:
+     # bus 2, readbus 1. HALT done 18, so 19 cycles.
      7, 19, {"startup": 6, "bus": 4, "readbus": 2}),
     ("a skipped jump, then a read; a call and a return",
      """                MOVE    R13, 0x200
@@ -1411,17 +1401,16 @@ str             .DAT    0x41, 0x42, 0
      # done 17: sr 1. Its OP is split off in 15 into skid_r, and is done 18.
      # So the store moves into DECODE's dec_r in 16, which frees dec_q, and
      # DECODE takes the jump in 16, where it would take it in 17 without
-     # skid_r. The store to the console is in WRITE at 19 and retires when
-     # the bus takes it, done 20: bus 1. The jump is done 21. It redirected
+     # skid_r. The store to the console is in WRITE at 19, done 19, and
+     # the jump is done 20. It redirected
      # FETCH in 16: puts fetched 18, DECODE 20, its S0 in WRITE at 23, done
-     # 24: early 1, readbus 1. So each round after the first takes 10
+     # 24: early 2, readbus 1. So each round after the first takes 10
      # cycles. In the third, the MOVE[M] reads 0, and the ?Z jump returns:
      # its S0 reads the stack after SR, done 38: sr 1, readbus 1, and its
      # OP, done 39, flushes: HALT (word 8) done 47: flush 7. So 48 cycles:
-     # 15 instructions, 6 multi, 6 start, early 3 + 1 + 1, readbus 4, sr 3,
-     # bus 2, and flush 7.
-     15, 48, {"startup": 6, "multi": 6, "early": 5, "readbus": 4, "sr": 3, "bus": 2,
-              "flush": 7}),
+     # 15 instructions, 6 multi, 6 start, early 3 + 2 + 2, readbus 4, sr 3,
+     # and flush 7.
+     15, 48, {"startup": 6, "multi": 6, "early": 7, "readbus": 4, "sr": 3, "flush": 7}),
 ]
 
 # The same, with options of the model set.
@@ -1522,8 +1511,8 @@ def fpu_snippet(cmd: int) -> str:
 
 
 def fpu_default(what: str, cmd: int, c: int) -> Tuple[str, str, int, int, Dict[str, int]]:
-    return (f"FPU by default: {what} takes {c} cycles", fpu_snippet(cmd), 4, max(c, 2) + 14,
-            {"startup": 7, "bus": 3, "fpu": max(c, 2)})
+    return (f"FPU by default: {what} takes {c} cycles", fpu_snippet(cmd), 4, c + 13,
+            {"startup": 7, "bus": 1, "fpu": c + 1})
 
 
 DEFAULT_TESTS = [

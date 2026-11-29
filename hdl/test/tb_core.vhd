@@ -542,7 +542,7 @@ begin
 
    -- The pipelined core counts an instruction with a data read on
    -- instret_o when the bus accepts its last read, which is before its
-   -- store (src/pipeline.vhd), and reports it when the store is accepted.
+   -- store (src/pipeline.vhd), and reports it when it retires.
    -- early counts such instructions, and none is reported before it is
    -- counted.
    p_early : process (clk)

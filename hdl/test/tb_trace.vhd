@@ -4,7 +4,11 @@
 -- The process p_core stands in for the core and runs test/trace.nasm. For
 -- each step it fetches the instruction word through
 -- the instruction bus, makes the step's data accesses on the data bus, and
--- reports the step to sim/trace.vhd. The register values and memory writes
+-- reports the step to sim/trace.vhd. A store goes on the bus before its
+-- step is reported, as in the multi-cycle core, but for the last store to
+-- the console, which goes on the bus after the report of the step behind
+-- it, the halt, as a store of the pipelined core may (src/trace_pkg.vhd,
+-- contract d). The register values and memory writes
 -- of each step are written out by hand below, from the comments in
 -- trace.nasm. The Makefile compares the output with that of niceemu on
 -- the same program, with and without -t, and with the step limits that
@@ -124,6 +128,10 @@ begin
       variable regs_v : t_regs := C_REGS_RESET;
       variable iw_v   : std_logic_vector(31 downto 0);
       variable step_v : t_retire;
+      -- A store that is reported and not yet on the bus
+      variable late_we_v   : std_logic := '0';
+      variable late_addr_v : std_logic_vector(31 downto 0);
+      variable late_data_v : std_logic_vector(31 downto 0);
 
       -- One Wishbone read on the instruction bus, of the pair that holds the
       -- word at addr. It keeps that word.
@@ -169,16 +177,18 @@ begin
       end procedure report_step;
 
       -- An instruction at addr, leaving the registers at regs_v. A store,
-      -- if any, goes on the data bus before the step is reported.
+      -- if any, goes on the data bus before the step is reported, or with
+      -- late after the report of the next step.
       procedure instruction(addr     : std_logic_vector(31 downto 0);
                             skipped  : std_logic                     := '0';
                             mem_we   : std_logic                     := '0';
                             mem_addr : std_logic_vector(31 downto 0) := X"00000000";
                             mem_data : std_logic_vector(31 downto 0) := X"00000000";
-                            halt     : t_halt                        := HALT_NONE) is
+                            halt     : t_halt                        := HALT_NONE;
+                            late     : boolean                       := false) is
       begin
          fetch(addr);
-         if mem_we = '1' then
+         if mem_we = '1' and not late then
             access_data('1', mem_addr, mem_data);
          end if;
          step_v          := C_RETIRE_NONE;
@@ -191,6 +201,12 @@ begin
          step_v.mem_data := mem_data;
          step_v.halt     := halt;
          report_step(step_v);
+         if late_we_v = '1' then
+            access_data('1', late_addr_v, late_data_v);
+         end if;
+         late_we_v   := mem_we when late else '0';
+         late_addr_v := mem_addr;
+         late_data_v := mem_data;
       end procedure instruction;
 
    begin
@@ -218,9 +234,15 @@ begin
       regs_v(15) := X"0000000B";
       instruction(X"0000000A");
 
-      -- 5: MOVE @CONSOLE, 10
+      -- 5: MOVE @CONSOLE, 10. The store goes on the bus after the halt is
+      -- reported, and the writer holds both lines and the end of the run
+      -- for its byte.
       regs_v(15) := X"0000000E";
-      instruction(X"0000000B", mem_we => '1', mem_addr => X"FFFFFF00", mem_data => X"0000000A");
+      instruction(X"0000000B",
+                  mem_we   => '1',
+                  mem_addr => X"FFFFFF00",
+                  mem_data => X"0000000A",
+                  late     => true);
 
       -- 6: control command 31, reserved
       regs_v(15) := X"0000000F";

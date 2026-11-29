@@ -7,8 +7,8 @@
 ; reason to wait for the read before it, so the stop must come before it,
 ; with R9 still 0 in the first pass. The store to OTHER that follows hits
 ; watchpoint 1. Then a store into the math unit hits watchpoint 2, an I/O
-; store that the pipelined core holds until the bus takes it, and a jump
-; through TAB hits watchpoint 3, after which R15 is BACK. The steps are:
+; store, and a jump through TAB hits watchpoint 3, after which R15 is
+; BACK. The steps are:
 ;    0-2    set R1, R7, and R3
 ;    3-14   the first pass, eight stops
 ;   15-26   the second pass, eight stops

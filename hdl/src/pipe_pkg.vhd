@@ -143,7 +143,7 @@ package pipe_pkg is
    -- retires one, waits for read data that has no ACK yet, waits a cycle
    -- for read data from DBUS's FIFO, reduces a shift count, writes an
    -- adjusted register or a computed jump in a second cycle, waits with a
-   -- store, or anything else.
+   -- store for DBUS's register, or anything else.
    type t_wwhy is (W_EMPTY, W_RETIRE, W_READ, W_LATE, W_SHIFT, W_ADJUST, W_STORE, W_OTHER);
 
    -- The causes of a flush by WRITE (MICROARCH.md §8.1), FS_FLUSH + n
@@ -286,7 +286,6 @@ package pipe_pkg is
       jump      : std_logic;                       -- The instruction has written R15
       s0val     : std_logic_vector(31 downto 0);   -- s0, from S0 or S1
       s1val     : std_logic_vector(31 downto 0);   -- s1, from S1
-      busy      : std_logic;                       -- An I/O store waits on the bus
       last      : std_logic_vector(31 downto 0);   -- The value written last (MICROARCH.md §7.4)
       cnt_step  : natural range 0 to 2;            -- How far the shift count is prepared
       m33sum    : natural range 0 to 255;          -- Its digit sum, for the count mod 33

@@ -162,7 +162,7 @@ The others are not, for the reasons below.
 | DECODE to PREPARE | Yes: `valid_o`, `ready_i` | |
 | PREPARE to WRITE | Yes: `valid_o`, `ready_i` | |
 | PREPARE's data read to DBUS | No | The request register drives the bus, and PREPARE watches the bus's stall itself. It loads a read only when no store waits in DBUS in the next cycle (§5.3), which needs DBUS's state, not just a ready. |
-| WRITE's store to DBUS | No | WRITE checks DBUS's register and the bus's acceptance itself. A store into the I/O range retires only when the bus accepts it (§5.3). |
+| WRITE's store to DBUS | No | WRITE checks DBUS's register and the bus's acceptance itself. A store retires as it goes into the register (§5.3). |
 | DBUS's read data to WRITE | No | WRITE reads the data of up to two reads at once, from the FIFO or straight from the bus, and pops 0 to 2 of them. |
 | WRITE's flush and redirect | No | They empty every younger stage, and act beside the handshakes. |
 | Instruction and data buses | Wishbone | Pipelined Wishbone: `stb` and `stall` are valid and not ready, and `ack` returns each reply. |
@@ -312,16 +312,12 @@ follow a store in every cycle. So no path runs from WRITE's decision to
 store into the system's address decode and its memories in one cycle
 ([review/pipeline-timing.md](review/pipeline-timing.md), Stores).
 
-A store into memory retires when it goes into the register. A store into
-the I/O range retires only when the bus accepts it, a cycle later at the
-earliest. Then a device sees the store in the cycle its instruction is
-counted on `instret_o`, and the trace writer prints a byte to the console
-before its instruction's line (§9). Stores into the I/O range are rare, but
-for the math unit. Letting a store into the math unit retire when it goes
-into the register, as a store into memory does, saves 0.4% of the cycles
-of the translated benchmark and 0.1% of the hand-written one's, since a
-read of the result waits for the store anyway. That was investigated and
-will not be done.
+A store retires when it goes into the register, into memory or into the
+I/O range. The bus accepts it a cycle later at the earliest, so a device
+sees a store after its instruction has retired. No device counts
+steps, and a read behind the store waits for it by rule 3. The trace
+writer holds the line of an instruction that stored to the console until
+its byte has come (§9).
 
 WRITE takes read data from DBUS's FIFO, in the cycle after its ACK,
 unless the data only goes into a register: s0 or s1 with a side effect,
@@ -338,12 +334,8 @@ instructions and 9% of the hand-written one's (§5.6). So rule 3 matters:
 PREPARE may load the read in the cycle the bus accepts the store, so that
 the read is on the bus in the next cycle. That is still a cycle after the
 store's instruction retires, because the store waits a cycle in DBUS.
-PREPARE loads no read in the cycle WRITE is done with a store, though,
-and a store into the I/O range is done only in the cycle the bus accepts
-it. So a read after one loads a cycle later, as `bench/pipecycles.py`
-models it.
-That costs at most 0.9% of the cycles of the translated benchmark and
-3.6% of the hand-written one's.
+That costs at most 0.5% of the cycles of the translated benchmark and
+3.4% of the hand-written one's, by the model of `bench/pipecycles.py`.
 
 Rules 1 and 2 cost little. A read after a skipped jump does not wait, since
 PREPARE issues it in the cycle the jump retires. The testbench counts the
@@ -976,7 +968,7 @@ flush by WRITE, or a jump that DECODE resolved; or else FETCH.
 | 9 | LATE | WRITE waits a cycle for read data that came, from DBUS's FIFO (§5.3) |
 | 10 | SHIFT | WRITE reduces a shift count in a cycle of its own (§7.3) |
 | 11 | ADJUST | WRITE writes a destination adjusted by 1, or a computed jump, in a second cycle |
-| 12 | STORE | WRITE waits with a store: for DBUS's register, or for the bus to accept a store into the I/O range (§5.3) |
+| 12 | STORE | WRITE waits with a store for DBUS's register (§5.3) |
 | 13 | OTHER | any other cycle |
 
 - While R = 1, each clock cycle counts in which the core runs. The
@@ -1014,10 +1006,11 @@ retired instruction: its address and word, whether it was skipped, the halt reas
 values. The writer prints what changed, in the emulator's format and order:
 R0–R14 in order, R15 only after a jump, the memory write, and the halt reason.
 The report is a `t_retire` record (`hdl/src/trace_pkg.vhd`), and the writer
-is `hdl/sim/trace.vhd`. The record's contract wants a store to the console
-accepted on the bus no later than the cycle its instruction is reported. So
-WRITE retires and reports a store into the I/O range in the cycle the bus
-accepts it from DBUS's store register (§5.3).
+is `hdl/sim/trace.vhd`. WRITE reports a store as it goes into DBUS's
+store register (§5.3), so a byte for the console may reach the bus after
+its instruction's report. The writer holds the line of such an
+instruction, the lines after it, and the end of the run until the byte
+has come, which the record's contract allows.
 
 **The testbench** has a sparse dual-port memory model that loads `.bin` files,
 a console model that writes each byte into the trace stream when it is

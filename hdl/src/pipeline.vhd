@@ -64,9 +64,8 @@
 -- instruction; every older instruction has been counted on instret_o; and
 -- no store will wait in DBUS in the next cycle. WRITE puts its stores into
 -- DBUS's register, which drives the bus from the next cycle on, until the
--- bus accepts them. A store into
--- memory retires when it goes into the register, and one into the I/O
--- range when the bus accepts it. The two never compete: WRITE issues a
+-- bus accepts them. A store retires when it goes into the register, into
+-- memory or into the I/O range. The two never compete: WRITE issues a
 -- store only when every read that PREPARE loaded is on the bus or done.
 -- The ACKs come back in order. A FIFO of tags tells
 -- reads from writes, and a FIFO holds the data of reads that WRITE has not

@@ -52,7 +52,9 @@ emulator and the FPGA implementation give the same samples, bit for
 bit. The FPU's `SIN`, `COS`, and `TAN` take any finite argument
 (#185), and its steps are faster (#164). nicewasm multiplies two words
 to 64 bits, `(int64_t)a * b`, with one product of the math unit
-(#222). The debug link stays version `0x10`.
+(#222). The pipelined core retires a store into the I/O range as it
+retires one into memory, a cycle sooner. The debug link stays version
+`0x10`.
 
 **Upgrade notes.**
 
@@ -114,9 +116,18 @@ to 64 bits, `(int64_t)a * b`, with one product of the math unit
   follows, the new `sin` gives a NaN from 2²⁰·π/2 on.
 - **The FPU is faster** (#164). The steps `PUT` and `POLE`, and a `JZ`
   that does not jump, take one cycle, where two, and a command of the
-  arithmetic unit two or three fewer. `float.c` takes 577066 cycles on
-  the pipelined core, where 600538, and 331137 with `--inline-fpu`,
-  where 354930. The FPU's ports are unchanged.
+  arithmetic unit two or three fewer. With the stores of the pipelined
+  core below, `float.c` takes 558644 cycles on it, where 600538, and
+  315206 with `--inline-fpu`, where 354930. The FPU's ports are
+  unchanged.
+- **The pipelined core reports a store into the I/O range sooner.** It
+  retires every store as it goes into DBUS's store register, and the
+  bus accepts the store a cycle later or more. So `retire_o` reports a
+  store to a device before the device sees it, as it does a store into
+  memory. A system that prints console bytes beside the reports, as the
+  trace writer does, holds the line of such a step until its byte has
+  come (`hdl/src/trace_pkg.vhd`, contract d). Programs run as before,
+  in fewer cycles.
 - **A watchdog waits longer.** The FPU's longest command is `TAN` of a
   huge argument, 6108 cycles, where `DIGITS` was the longest, with
   some 3400. A write to a full FIFO holds the bus for up to 1788
@@ -227,15 +238,16 @@ to 64 bits, `(int64_t)a * b`, with one product of the math unit
 - Words: `float.c` goes from 8632 to 8641, Dhrystone from 16797 to
   16806, and CoreMark from 25235 to 25244, the 9 words of the float
   library. `bench.c` stays 9869.
-- Cycles on the pipelined core: `float.c` goes from 600538 to 577066,
-  and from 354930 to 331137 with `--inline-fpu`, which now saves 43%.
-  Those of `bench.c`, `hand.nasm`, Dhrystone, and CoreMark are those
-  of `V3.0`.
-- The cycle model loads a read after a store into the I/O range a
-  cycle later, as the core does (#206): `hand.nasm` is 1247576 cycles
-  in the model, where 1247321, 79 fewer than the core's, where 334.
+- Cycles on the pipelined core: `float.c` goes from 600538 to 558644,
+  and from 354930 to 315206 with `--inline-fpu`, which now saves 44%.
+  `bench.c` goes from 2341190 to 2333026, `hand.nasm` from 1247655 to
+  1246245, Dhrystone from 2253 to 2251 a run, and CoreMark from
+  1068822 to 1059426 an iteration, 0.943 CoreMark/MHz, where 0.935.
+- The cycle model follows the core's stores: `hand.nasm` is 1246166
+  cycles in the model, 79 fewer than the core's, where 334 (#206).
   Its averages for the FPU are `--fpu-op 16` and `--fpu-long 72`,
-  where 18 and 75.
+  where 18 and 75. They give `float.c` within 1% of the core, and
+  within 4% with `--inline-fpu`.
 - `make mathsteps` prints the steps of a call of each math function,
   and `make words` the sizes of the C library's parts (#205).
   `words.py` counts a `.nasm` file as it is, so `make words` prints
@@ -258,6 +270,13 @@ to 64 bits, `(int64_t)a * b`, with one product of the math unit
   ends at the next sample. The sound's engine and sample clock are free
   stand-ins in the proof, under the new generic `G_FORMAL`, and
   `G_FIFO_BITS` makes the FIFOs short for the covers.
+- The pipelined core retires every store as it goes into DBUS's store
+  register, where one into the I/O range waited in WRITE until the bus
+  accepted it, so such a store costs no cycle more than one into
+  memory, and a read loads right behind it. No device needs the wait
+  since the timer went. The trace writer holds the line of a step that
+  stored to the console until its byte has come, and the end of the
+  run likewise.
 - The FPU keeps the start of a function, and X and Y, in registers
   (#194, #211), runs its steps faster (#164), and reduces a huge
   argument of `SIN`, `COS`, and `TAN` (#185). It takes 10090 LUTs and

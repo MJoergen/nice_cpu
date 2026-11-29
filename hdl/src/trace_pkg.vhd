@@ -19,9 +19,11 @@
 --    R15 at the address after the instruction's constant words. mem_we is
 --    '0' and halt is HALT_NONE. The trace writer prints any departure, so
 --    that the comparison with the emulator fails.
--- d) A store to the console is accepted on the data bus no later than the
---    cycle its instruction is reported, so that its byte comes before its
---    trace line, as in the emulator.
+-- d) A store to the console is accepted on the data bus once, before its
+--    step is reported, in that cycle, or later, and the stores of the
+--    steps reach the bus in program order. The trace writer holds the
+--    line of the step until its byte has come, so that the byte comes
+--    before the line, as in the emulator.
 --
 -- The report is for simulation. The pipelined core forms it from WRITE's
 -- next state, before the register, so its paths are among the longest of

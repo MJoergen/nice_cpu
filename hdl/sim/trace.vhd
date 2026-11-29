@@ -3,11 +3,17 @@
 -- outputs can be compared with diff.
 --
 -- THEORY OF OPERATION
--- Everything goes to one file, in this order within a cycle: the console
--- byte, then the step's trace line. A console byte is added to the current
+-- Everything goes to one file. A console byte is added to the current
 -- line, and a newline byte ends it, so console output is mixed in with the
 -- trace lines exactly as the emulator mixes them. The emulator writes the
 -- byte while it runs the storing instruction, and its trace line after.
+--
+-- A core may report a step before the bus has accepted its store, or
+-- after (src/trace_pkg.vhd, contract d). So the trace line of a step that
+-- stored to the console waits for its byte, unless the byte came first,
+-- and the lines of the steps after it wait behind it. The end of the run
+-- waits for them too. Within a cycle the console byte goes before the
+-- step.
 --
 -- The writer keeps the register values of the step before, and a trace line
 -- lists R0-R14 where they differ. R15 is listed only when it is not the
@@ -67,6 +73,8 @@ end entity trace;
 
 architecture simulation of trace is
 
+   constant C_CONSOLE : std_logic_vector(31 downto 0) := X"FFFFFF00";
+
    -- Lower-case hex, as the emulator prints it.
    function hex(v : std_logic_vector) return string is
       constant C_DIGITS : string(1 to 16) := "0123456789abcdef";
@@ -104,13 +112,41 @@ architecture simulation of trace is
 begin
 
    p_trace : process
+      -- A step whose trace line waits: for the console byte of its own
+      -- store, or behind a step that does. text is null without G_TRACE.
+      type t_held;
+      type t_held_ptr is access t_held;
+      type t_held is record
+         text  : line;
+         await : boolean;                       -- Its console byte has not come
+         nxt   : t_held_ptr;
+      end record t_held;
+
       file     tf       : text;
       variable l        : line;                 -- Console output and the trace
       variable step_l   : line;                 -- The trace line of one step
+      variable end_l    : line;                 -- The line "Halted" or "Stopped"
       variable before_v : t_regs  := C_REGS_RESET;
       variable steps_v  : natural := 0;
       variable status_v : natural;
       variable halt_v   : t_halt;
+      variable head_v   : t_held_ptr;           -- The steps that wait, the oldest first
+      variable tail_v   : t_held_ptr;
+      variable held_v   : t_held_ptr;
+      variable early_v  : natural := 0;         -- Console bytes whose steps are not reported yet
+      variable await_v  : boolean;
+      variable ended_v  : boolean := false;     -- The last step is reported
+
+      -- Print the trace line of a step, if there is one.
+      procedure print(variable text : inout line) is
+      begin
+         if text /= null then
+            write(l, text.all);
+            writeline(tf, l);
+            deallocate(text);
+         end if;
+      end procedure print;
+
    begin
       file_open(tf, G_FILE_NAME, write_mode);
 
@@ -123,9 +159,25 @@ begin
             else
                write(l, character'val(to_integer(console_data_i)));
             end if;
+
+            if head_v = null then
+               -- The step of this byte is not reported yet.
+               early_v := early_v + 1;
+            else
+               -- The byte of the oldest step that waits. Its line follows,
+               -- and those behind it, up to the next that waits for a byte.
+               head_v.await := false;
+               while head_v /= null loop
+                  exit when head_v.await;
+                  print(head_v.text);
+                  held_v := head_v;
+                  head_v := head_v.nxt;
+                  deallocate(held_v);
+               end loop;
+            end if;
          end if;
 
-         if rst_i = '0' and retire_i.valid = '1' then
+         if rst_i = '0' and retire_i.valid = '1' and not ended_v then
             steps_v := steps_v + 1;
             halt_v  := HALT_NONE;
 
@@ -177,26 +229,50 @@ begin
             end if;
 
             -- Without G_TRACE, only the console output stays in l.
-            if G_TRACE then
-               write(l, step_l.all);
-               writeline(tf, l);
+            if not G_TRACE then
+               deallocate(step_l);
             end if;
-            deallocate(step_l);
+
+            -- A step that stored to the console waits for its byte, unless
+            -- the byte came before the report.
+            await_v := retire_i.skipped = '0' and retire_i.mem_we = '1' and
+                       retire_i.mem_addr = C_CONSOLE;
+            if await_v and early_v > 0 then
+               early_v := early_v - 1;
+               await_v := false;
+            end if;
+
+            if head_v = null and not await_v then
+               print(step_l);
+            else
+               held_v := new t_held'(text => step_l, await => await_v, nxt => null);
+               if head_v = null then
+                  head_v := held_v;
+               else
+                  tail_v.nxt := held_v;
+               end if;
+               tail_v := held_v;
+               step_l := null;
+            end if;
 
             if halt_v /= HALT_NONE then
-               write(l, "Halted (" & halt_text(halt_v) & ") after " &
-                        integer'image(steps_v) & " steps, PC=" & hex(before_v(15)));
+               write(end_l, "Halted (" & halt_text(halt_v) & ") after " &
+                            integer'image(steps_v) & " steps, PC=" & hex(before_v(15)));
                status_v := 0 when halt_v = HALT_HALT else 2;
-               exit main_loop;
+               ended_v  := true;
             elsif steps_v = G_MAX_STEPS then
-               write(l, "Stopped at the step limit after " & integer'image(steps_v) &
-                        " steps, PC=" & hex(before_v(15)));
+               write(end_l, "Stopped at the step limit after " & integer'image(steps_v) &
+                            " steps, PC=" & hex(before_v(15)));
                status_v := 3;
-               exit main_loop;
+               ended_v  := true;
             end if;
          end if;
+
+         -- The run ends once no line waits for a console byte.
+         exit main_loop when ended_v and head_v = null;
       end loop main_loop;
 
+      write(l, end_l.all);
       writeline(tf, l);
 
       for i in 0 to 15 loop

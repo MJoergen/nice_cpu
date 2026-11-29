@@ -1424,7 +1424,8 @@ program.
   the same way: it reads the cycle counter before and after each kind of
   jump, and checks the bubbles below. `test/readwait.nasm` is compared
   with the emulator, and `tb_core`'s line of read waits (The pipelined
-  core) must give 1 and 1 that went on, and 0 and 2 dropped.
+  core) must give 1 and 1 that went on, and 0 and 2 dropped: its reads
+  behind a skipped jump and behind a skipped control word must not wait.
 - 100 random programs from `test/random_prog.py`, each stopped at 300 steps,
   on a memory that stalls in 30% of the cycles. Besides random ALU and
   shift instructions, they use R15 with every side effect, the one-word

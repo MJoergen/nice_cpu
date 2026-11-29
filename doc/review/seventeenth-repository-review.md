@@ -72,6 +72,8 @@ Without the term, the 189 lines pass, and so do the proofs and covers of WRITE, 
 
 **Fix:** drop the term, with `make timing-spread` before and after.
 
+**Resolved.** The term is out of `uop_may_sr`. `test/readwait.nasm` has a fourth case, a conditional read behind a skipped `HALT`, which must not wait: with the term, `tb_core` counts 2 waits for the condition, where the check wants 1. `bench/pipecycles.py` and `bench/hazards.py` no longer count a control word as a writer of SR, and the model has a test of the same case, which agrees with the core step by step. All 597 lines of both cores, the link, and the trace pass in nvc, and the proofs and covers of WRITE, PREPARE, and DECODE, and the cover and the 12 cycles of the whole core. No benchmark has a skipped control word, so the cycles of `bench.c`, `hand.nasm`, the float programs, Dhrystone, and CoreMark on the core are those of §1.1. `make timing-spread` on the MEGA65 gives the core a median slack of 0.394 ns, where 0.434 after §1.1, which is noise by `SPREAD`, with a least of 0.041 ns, where 0.017, and the budget is met in 7 of 7 runs as before. The routed core of the boards' variant has 7533 LUTs, where 7519.
+
 ### 1.3 The event counters test for a step that halts
 
 `src/perf.vhd` counts a skip or a jump only for a step with `retire_i.halt = HALT_NONE`. Before the removal an `RTI` outside a routine was a jump that halted. Now only a control word halts, which is no jump (`writes_r15`) and, as it ran, no skip. So the term is implied by both cores. On a board it sits on `retire_o`, among the core's longest paths (§4.2).

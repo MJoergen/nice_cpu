@@ -248,7 +248,9 @@ package pipe_pkg is
    function uop_store(iw : std_logic_vector(31 downto 0);
                       k  : t_kind) return boolean;
 
-   -- Micro-operation k may change SR.
+   -- Micro-operation k may change SR: it writes R14, or is an operation
+   -- with the M bit. A control micro-operation halts or is skipped, and
+   -- changes nothing (ISA.md §5.3).
    function uop_may_sr(iw : std_logic_vector(31 downto 0);
                        k  : t_kind) return boolean;
 
@@ -513,7 +515,7 @@ package body pipe_pkg is
    function uop_may_sr(iw : std_logic_vector(31 downto 0);
                        k  : t_kind) return boolean is
    begin
-      return k = UOP_CTRL or uop_wreg(iw, k) = 14 or (k = UOP_OP and iw(25) = '1');
+      return uop_wreg(iw, k) = 14 or (k = UOP_OP and iw(25) = '1');
    end function uop_may_sr;
 
    function uop_may_jump(iw : std_logic_vector(31 downto 0);

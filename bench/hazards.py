@@ -53,7 +53,7 @@ class Instr:
     store: bool                # Writes memory
     words: int                 # The instruction word and its constant words
     uops: int                  # Micro-operations of MICROARCH.md §4
-    sr_write: bool             # Writes SR: M = 1, R14 written, or control
+    sr_write: bool             # Writes SR: M = 1 or R14 written
     redirect: bool             # Writes R15, or control
     early_jump: bool           # A jump that DECODE resolves (MICROARCH.md §5.4)
     r15_known: bool            # Reads R15 in mode 000 or 011, where DECODE knows PC
@@ -100,7 +100,7 @@ def decode(iw: int, c: int = 0) -> Instr:
         return d
     if (iw >> 26) & 3 == 3:
         return Instr(conditional, True, frozenset(), frozenset(), 0, False, 1, 1,
-                     True, True, False, False, False)
+                     False, True, False, False, False)
     m = (iw >> 25) & 1
     dm, dr = (iw >> 18) & 7, (iw >> 14) & 15
     sources = (((iw >> 11) & 7, (iw >> 7) & 15), ((iw >> 4) & 7, iw & 15))
@@ -425,7 +425,7 @@ def trace_lines(path: str) -> Iterator[str]:
 #                                      it is unconditional; reads R9 from the previous
 # j4:    0<0 R2, R6, 2[R6]             count through an adder, which WRITE reduces
 #        ADD R15, R15, R0              a jump to a computed target (the next instruction)
-#        HALT                          control: a jump, and SR counts as written
+#        HALT                          control: a jump
 TEST_TRACE = """\
 00000000 00005800 R1=00000005
 00000002 026080b0 R2=00000006
@@ -469,7 +469,7 @@ TEST_COUNTS = {
     "jump: writes R15, or control": 7,
     "conditional jump": 2,
     "jump that DECODE resolves": 1,
-    "writes SR": 3,
+    "writes SR": 2,
     "conditional, SR written by the previous instruction": 2,
     "conditional, SR written two back, not one": 0,
     "conditional with a data read, SR written by the previous": 0,

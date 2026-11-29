@@ -277,6 +277,8 @@ retires one into memory, a cycle sooner. The debug link stays version
   since the timer went. The trace writer holds the line of a step that
   stored to the console until its byte has come, and the end of the
   run likewise.
+- A data read behind a skipped control word does not wait a cycle for
+  SR on the pipelined core: a control word halts or changes nothing.
 - The FPU keeps the start of a function, and X and Y, in registers
   (#194, #211), runs its steps faster (#164), and reduces a huge
   argument of `SIN`, `COS`, and `TAN` (#185). It takes 10090 LUTs and

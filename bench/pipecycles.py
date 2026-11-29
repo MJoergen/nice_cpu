@@ -66,7 +66,7 @@ may enter a stage in the cycle its predecessor leaves it (valid/ready).
   (MICROARCH.md §7.4). A skipped writer counts as writing, as DECODE
   cannot tell.
 - Data reads are loaded in PREPARE (MICROARCH.md §5.3). A read waits until
-  the cycle after the last older SR writer (M = 1, R14 written, control)
+  the cycle after the last older SR writer (M = 1 or R14 written)
   has left WRITE ("SR stall"), whatever its condition: the core decides
   every read's condition first, though MICROARCH.md §5.2 exempts the
   condition "always". A read after a skipped jump may load in the cycle the
@@ -352,9 +352,7 @@ def decode(iw: int, c: int = 0) -> Info:
         info.uops = [op]
         return info
     if h.control:
-        u = Uop()
-        u.sr_write = True
-        info.uops = [u]
+        info.uops = [Uop()]
         return info
     uops = []
     pending = [i for i, (m, _) in enumerate(info.src) if m in MEMORY]
@@ -1232,6 +1230,18 @@ next            HALT
      # a cycle for the bus. The second SUB[M] is done 11, and the MOVE
      # without a condition waits the same way: done 14. HALT done 15.
      6, 16, {"startup": 6, "sr": 2, "readbus": 2}),
+    ("a read after a skipped control word does not wait for SR",
+     """                MOVE    R2, 0x100
+                SUB[M]  R1, R2, 1
+        ?Z      HALT
+        ?!Z     MOVE    R3, @R2
+                HALT
+""",
+     # MOVE R2 is done 6, the SUB 7, and the HALT, skipped, 8. It may not
+     # change SR, so the read loads in PREPARE in 8, the cycle after the
+     # SUB left WRITE, is on the bus in 9, and its data comes in 10, done
+     # 10: a cycle for the bus. HALT done 11.
+     5, 12, {"startup": 6, "readbus": 1}),
     ("push, push, pop: address register from the previous micro-op",
      """                MOVE    R13, 0x200
                 MOVE    @--R13, 1

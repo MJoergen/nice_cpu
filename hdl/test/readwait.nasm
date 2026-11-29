@@ -1,9 +1,9 @@
 ; The cycles in which PREPARE holds a data read back only for rule 1 or
 ; rule 2 of MICROARCH.md §5.3, which tb_core prints when the pipelined
 ; core halts (src/pipe_prepare.vhd). This program makes one of each that
-; goes on, one case that waits for neither, and one read on the wrong
+; goes on, two cases that wait for neither, and one read on the wrong
 ; path, which waits 2 cycles and is dropped. So the line must give 1, 1;
-; and 0, 2. Only the reads of the four cases read memory.
+; and 0, 2. Only the reads of the five cases read memory.
 PC              .EQU    R15
                 MOVE    R4, data
                 MOVE    R1, 1
@@ -21,7 +21,11 @@ PC              .EQU    R15
                 MOVE    R6, 3
                 SHL     R5, R5, R6
                 MOVE    R3, @R4
-; 4. A read after a jump to an address read from memory. PREPARE loads
+; 4. A read after a skipped control word, which changes nothing (ISA.md
+; §5.3), so the read does not wait for SR. Z is still 1.
+        ?!Z     HALT
+        ?Z      MOVE    R3, @R4
+; 5. A read after a jump to an address read from memory. PREPARE loads
 ; the jump's read in cycle t and passes the jump on to WRITE in t + 1,
 ; while the read is on the bus. The ACK comes in t + 2, and WRITE takes
 ; the target from DBUS's FIFO in t + 3 (MICROARCH.md §5.3) and flushes.

@@ -218,11 +218,15 @@ While a watchpoint is enabled, PREPARE issues no first data read of an instructi
 
 **Fix:** an issue. A property of `core_check` for it wants a model of the reads of a step, which is work of its own.
 
+**Resolved.** Filed as #223. Checked again on the tree with the fixes above: without the hold, PREPARE's proof and cover and the 12 cycles of the whole core pass, and in simulation the stops of `watches` and `watches_stall` fail. A cover of a pause after a hit is reached at step 10 of the whole core.
+
 ### 3.5 No step after a pause lies inside the bound
 
 `formal/pipeline.sby` checks 12 cycles, and says in its header that the first step after a pause comes at cycle 12 of its cover, and after a register write at 13. Before the removal they came at 9 and 10. So `f_go_report` and the exemption of the first step from a breakpoint are never met to their end in the whole core; `formal_pipe_write` covers the first, in WRITE alone. 13 cycles took 672 s where 12 take 228 to 298 s, on a loaded machine.
 
 **Fix:** an issue, as the cost is CI's: 13 cycles, or a start of the bounded check from a paused core.
+
+**Resolved.** Filed as #224, with the two ways to close it. With nothing else on the machine, the 12 cycles take 169 s.
 
 ## 4. What the documents say that is not so
 

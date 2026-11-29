@@ -35,10 +35,10 @@
 --   resume that starts it anew, also with a break in the same cycle;
 -- * the halt notice `h`, the registers and the halt kept while held, and
 --   the restart;
--- * the reserved words below R0, 0xFFFFFFD0 to 0xFFFFFFD3 and
---   0xFFFFFFD7, which read 0 and take no write, while paused and while
---   running, and bits 6 to 10 of the control register, which read 0
---   (DEBUG.md §6);
+-- * the reserved words below R0, 0xFFFFFFD0 to 0xFFFFFFD3, 0xFFFFFFD7,
+--   and 0xFFFFFFDC to 0xFFFFFFDF, which read 0 and take no write, while
+--   paused and while running, and the bits of the control register above
+--   bit 5, which read 0 (DEBUG.md §6);
 -- * the pause: bit 4, the notice `p` after and before the answer, the memory,
 --   the registers, and the console while paused, the registers while the
 --   core runs, a hold and a start that
@@ -1068,18 +1068,27 @@ begin
       check_mem(257, X"66666666", "write while paused");
       send(C_ESC & "RFFFFFFEF0001#42");
       expect(C_ESC & "rFFFFFFEF00011234560F#0D", "R15 while paused");
-      -- The reserved words read 0, and none of them takes a write. Bits 6
-      -- to 10 of the control register read 0.
-      send(C_ESC & "RFFFFFFD00003#2D");
-      expect(C_ESC & "rFFFFFFD00003000000000000000000000000#CD", "reserved words while paused");
-      send(C_ESC & "WFFFFFFD00003000000550000005500000055#D0");
-      expect(C_ESC & "kFFFFFFD00003#46", "W of the reserved words");
-      send(C_ESC & "WFFFFFFF0000100000798#CA");
-      expect(C_ESC & "kFFFFFFF00001#46", "W of bits 7 to 10");
-      send(C_ESC & "RFFFFFFD00003#2D");
-      expect(C_ESC & "rFFFFFFD00003000000000000000000000000#CD", "read only");
+      -- The reserved words below R0 read 0, and none of them takes a write:
+      -- 0xFFFFFFD0 to 0xFFFFFFD3, 0xFFFFFFD7, and 0xFFFFFFDC to 0xFFFFFFDF
+      -- (DEBUG.md §6). The 16 words from 0xFFFFFFD0 are read at once: the
+      -- registers of the watchpoints among them are 0 here, but their
+      -- number at 0xFFFFFFD5. The bits of the control register above bit 5
+      -- read 0.
+      send(C_ESC & "WFFFFFFD0000400000055000000550000005500000055#5B");
+      expect(C_ESC & "kFFFFFFD00004#47", "W of 0xFFFFFFD0 to 0xFFFFFFD3");
+      send(C_ESC & "WFFFFFFD7000100000055#C1");
+      expect(C_ESC & "kFFFFFFD70001#4B", "W of 0xFFFFFFD7");
+      send(C_ESC & "WFFFFFFDC000400000055000000550000005500000055#6E");
+      expect(C_ESC & "kFFFFFFDC0004#5A", "W of 0xFFFFFFDC to 0xFFFFFFDF");
+      send(C_ESC & "WFFFFFFF00001FFFFFFD8#52");
+      expect(C_ESC & "kFFFFFFF00001#46", "W of bits 6 to 31");
+      send(C_ESC & "RFFFFFFD00010#2B");
+      expect(C_ESC & "rFFFFFFD00010" &
+             "00000000000000000000000000000000" & "00000000000000020000000000000000" &
+             "00000000000000000000000000000000" & "00000000000000000000000000000000#4D",
+             "reserved words while paused");
       send(C_ESC & "RFFFFFFF00001#2D");
-      expect(C_ESC & "rFFFFFFF0000100000018#D6", "bits 6 to 10 read 0");
+      expect(C_ESC & "rFFFFFFF0000100000018#D6", "bits 6 to 31 read 0");
       -- A console byte waits for the program.
       send("K");
       expect_in("K", "console byte while paused");
@@ -1122,10 +1131,13 @@ begin
       -- While the core runs, the reserved words read 0 and take no write.
       send(C_ESC & "WFFFFFFD7000100000142#BE");
       expect(C_ESC & "kFFFFFFD70001#4B", "W of 0xFFFFFFD7 while running");
-      send(C_ESC & "RFFFFFFD70001#32");
-      expect(C_ESC & "rFFFFFFD7000100000000#D2", "0xFFFFFFD7 while running");
-      send(C_ESC & "RFFFFFFD00003#2D");
-      expect(C_ESC & "rFFFFFFD00003000000000000000000000000#CD", "reserved words while running");
+      send(C_ESC & "WFFFFFFDC000400000055000000550000005500000055#6E");
+      expect(C_ESC & "kFFFFFFDC0004#5A", "W of 0xFFFFFFDC while running");
+      send(C_ESC & "RFFFFFFD00010#2B");
+      expect(C_ESC & "rFFFFFFD00010" &
+             "00000000000000000000000000000000" & "00000000000000020000000000000000" &
+             "00000000000000000000000000000000" & "00000000000000000000000000000000#4D",
+             "reserved words while running");
       -- The registers are the running core's (DEBUG.md §6).
       send(C_ESC & "RFFFFFFEE0001#41");
       expect(C_ESC & "rFFFFFFEE00017777777E#27", "R14 while running");

@@ -1237,8 +1237,9 @@ notices `b`, `h`, `o`, `p`, and `x`, the clear, one that a dropped packet starte
 a `W` that wraps past `0xFFFFFFFF`, the hold and restart, and the pause: its
 notice after and before the answer, the memory and registers while paused,
 a hold and a start that keep or begin a pause, a go on, and a halt that
-goes first; bits 6 to 10 of the control register at 0 and the reserved
-words below R0 at 0, while the program runs, paused, and held; and the
+goes first; the bits of the control register above bit 5 at 0, and the 16
+words from `0xFFFFFFD0` read at once, with every reserved word among them
+at 0 after a write, while the program is paused and while it runs; and the
 step: `pause_o` low for exactly one cycle, bit 4 and the
 memory during the step, one `p` after it, a quick step, a hold during the
 step, a write with bit 5 that does not step, and a step into a halt; and
@@ -1288,7 +1289,8 @@ to the echo program with none lost, and a byte that a paused program's
 full buffer loses with `o`, with the go on behind it, the halt reason 2
 for the reserved control words, the commands 1, 2, 3, and 31, and for a
 `HALT` with bit 0 set, and the
-reserved words of the link, which read 0 and take no write. Its input buffer
+reserved words of the link while the core is held, which read 0 and take
+no write. Its input buffer
 holds 16 bytes, so that a flood fills it soon. The testbench shows three things a board must
 do: each master sees only its own STALL and ACK; the devices are reset at
 a start, when `hold_o` falls, and not while the processor is held, so that

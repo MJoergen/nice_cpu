@@ -52,9 +52,10 @@
 -- * with rx_flow_i, a flood of console bytes to the echo program, with
 --   none lost, and a byte for a paused program with a full buffer, which
 --   is lost with `o` after C_WAIT cycles, with the go on behind it;
--- * the reserved words below R0, 0xFFFFFFD0 to 0xFFFFFFD3 and
---   0xFFFFFFD7, which read 0 and take no write, running and held, and
---   bits 6 to 10 of the control register, which read 0;
+-- * the reserved words below R0 while held, the first and the last of
+--   0xFFFFFFD0 to 0xFFFFFFD3 and of 0xFFFFFFDC to 0xFFFFFFDF, and
+--   0xFFFFFFD7, which read 0 and take no write, and the bits of the
+--   control register above bit 5, which read 0;
 -- * the halt reason 2, with its notice, for the reserved control commands
 --   1, 2, 3, and 31, and a HALT with a bit of 20 to 0 set.
 -- The run stops with status 0 when every check passes, and 1 at the first
@@ -1117,29 +1118,30 @@ begin
       -- link's registers.
       send(C_ESC & "WFFFFFFCF0012" & C_W18 & "#" & cc("WFFFFFFCF0012" & C_W18));
       expect(C_ESC & "e5702#33", "e02 goes first");
-      -- The link's registers below R0 answer while running: the reserved
-      -- words read 0 and take no write.
+      -- The link's reserved words below R0 while the core is held: they
+      -- read 0 and take no write, the first and the last of each range
+      -- here, and the bits of the control register above bit 5 read 0.
+      -- tb_debug_link reads them all, paused and running.
+      send(C_ESC & "WFFFFFFF0000100000009#BB");
+      expect(C_ESC & "kFFFFFFF00001#46", "hold before the reserved words");
       send(C_ESC & "WFFFFFFD0000400000005" & "00000005" & "00000005" & "00000005#" &
            cc("WFFFFFFD0000400000005" & "00000005" & "00000005" & "00000005"));
       expect(C_ESC & "kFFFFFFD00004#" & cc("kFFFFFFD00004"),
-             "W of the reserved words while running");
-      send(C_ESC & "WFFFFFFD7000100000103#" & cc("WFFFFFFD7000100000103"));
-      expect(C_ESC & "kFFFFFFD70001#" & cc("kFFFFFFD70001"), "W of 0xFFFFFFD7 while running");
-      word_is(X"FFFFFFD0", X"00000000", "0xFFFFFFD0 while running");
-      word_is(X"FFFFFFD1", X"00000000", "0xFFFFFFD1 while running");
-      word_is(X"FFFFFFD2", X"00000000", "0xFFFFFFD2 while running");
-      word_is(X"FFFFFFD3", X"00000000", "0xFFFFFFD3 while running");
-      word_is(X"FFFFFFD7", X"00000000", "0xFFFFFFD7 while running");
-      -- Held, the same, and bits 6 to 10 of the control register read 0.
-      send(C_ESC & "WFFFFFFF0000100000009#BB");
-      expect(C_ESC & "kFFFFFFF00001#46", "hold before the reserved words");
+             "W of 0xFFFFFFD0 to 0xFFFFFFD3 while held");
       send(C_ESC & "WFFFFFFD7000100000103#" & cc("WFFFFFFD7000100000103"));
       expect(C_ESC & "kFFFFFFD70001#" & cc("kFFFFFFD70001"), "W of 0xFFFFFFD7 while held");
+      send(C_ESC & "WFFFFFFDC000400000005" & "00000005" & "00000005" & "00000005#" &
+           cc("WFFFFFFDC000400000005" & "00000005" & "00000005" & "00000005"));
+      expect(C_ESC & "kFFFFFFDC0004#" & cc("kFFFFFFDC0004"),
+             "W of 0xFFFFFFDC to 0xFFFFFFDF while held");
       word_is(X"FFFFFFD0", X"00000000", "0xFFFFFFD0 while held");
+      word_is(X"FFFFFFD3", X"00000000", "0xFFFFFFD3 while held");
       word_is(X"FFFFFFD7", X"00000000", "0xFFFFFFD7 while held");
-      send(C_ESC & "WFFFFFFF00001000007C9#" & cc("WFFFFFFF00001000007C9"));
-      expect(C_ESC & "kFFFFFFF00001#46", "W of bits 6 to 10");
-      word_is(X"FFFFFFF0", X"00000009", "bits 6 to 10 read 0");
+      word_is(X"FFFFFFDC", X"00000000", "0xFFFFFFDC while held");
+      word_is(X"FFFFFFDF", X"00000000", "0xFFFFFFDF while held");
+      send(C_ESC & "WFFFFFFF00001FFFFFFC9#" & cc("WFFFFFFF00001FFFFFFC9"));
+      expect(C_ESC & "kFFFFFFF00001#46", "W of bits 6 to 31");
+      word_is(X"FFFFFFF0", X"00000009", "bits 6 to 31 read 0");
       quiet("the reserved words");
 
 

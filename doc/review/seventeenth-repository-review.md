@@ -117,6 +117,8 @@ The formal job does not see it either: with every word of D0 to DF that has no r
 
 **Fix:** one read and one write of the 16 words from `0xFFFFFFD0` in `tb_debug_link`, where the registers among them have known values, in place of the checks word by word; `tb_link` keeps one.
 
+**Resolved.** `tb_debug_link` writes `0xFFFFFFD0`–`0xFFFFFFD3`, `0xFFFFFFD7`, and `0xFFFFFFDC`–`0xFFFFFFDF`, and then reads the 16 words from `0xFFFFFFD0` at once, while the core is paused and again while it runs. Only the number of watchpoints at `0xFFFFFFD5` is not 0 there. `tb_link` keeps the held case, with the first and the last word of each range. Both write every bit of the control register above bit 5, where they wrote bits 6 to 10. With the fault, a word that reads 0x55, both testbenches now fail for D0, D3, DC, and DF.
+
 ### 2.4 `tb_trace`'s `limit` run repeats `skip`
 
 The run `limit` was `nmi`, a step limit at the NMI. It is a step limit of 6 now, as `skip` is one of 4, and both take the same branch of `sim/trace.vhd`. No run has the case beside it: a halt in the step of the limit, which must print the halt and exit with its status.

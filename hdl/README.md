@@ -1828,7 +1828,7 @@ hold while it is paused, and going on clears them. A register write taken in
 ISA.md §4.3 applied, and nothing else changes them while paused.
 
 `formal_pipe_write` also proves PREPARE's assumptions about WRITE, with
-the model registers of PREPARE's proof: while WRITE runs, it holds the
+the model registers of PREPARE's proof: it holds the
 micro-operation PREPARE moved on until it retires it or flushes; SR
 changes only while WRITE holds a micro-operation that may change it, or
 with a flush or a reset, or in `PAUSED_ST`, where a register write may

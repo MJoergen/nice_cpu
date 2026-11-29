@@ -27,7 +27,7 @@
 -- nothing else changes the registers while paused.
 --
 -- It also proves the assumptions about WRITE that PREPARE's proof makes
--- with its model registers, with the same model: while WRITE runs, it
+-- with its model registers, with the same model: WRITE
 -- holds what PREPARE moved on, until it retires it or flushes; SR changes
 -- only while WRITE holds a micro-operation that may change it, or with a
 -- flush or a reset, or in PAUSED_ST, where a register
@@ -37,8 +37,8 @@
 -- or a reset. Each change can come in a cycle before
 -- the micro-operation retires: a micro-operation that takes two cycles
 -- writes its result and its condition in the first. And WRITE clears only
--- the valid bit of a micro-operation it drops, so the first holds only in
--- RUN_ST.
+-- the valid bit of a micro-operation it drops, so the first compares the
+-- rest of a valid one alone.
 --
 -- RESET
 -- The first cycle is a reset.
@@ -151,17 +151,13 @@ begin
    -- PREPARE's f_out_decoded
    -- psl f_decoded : assume always (rst_i = '0' and valid_i = '1') -> decoded_ok(uop);
 
-   -- Halted WRITE makes no access to the data bus, and accepts no
-   -- micro-operation.
-   -- psl f_halt_quiet : assert always w.mode = HALTED_ST -> (st = '0' and ready = '0');
+   -- A halted or paused WRITE makes no access to the data bus, and accepts
+   -- no micro-operation.
+   -- psl f_stop_quiet : assert always w.mode /= RUN_ST -> (st = '0' and ready = '0');
 
    -- Nothing leaves the halt but a reset: not a bus reply, not a
    -- micro-operation from PREPARE.
    -- psl f_halt_sticky : assert always (halted_d = '1' and rst_d = '0') -> w.mode = HALTED_ST;
-
-   -- A paused WRITE makes no access to the data bus, and accepts no
-   -- micro-operation either.
-   -- psl f_pause_quiet : assert always w.mode = PAUSED_ST -> (st = '0' and ready = '0');
 
    -- Once WRITE leaves PAUSED_ST, it reports a step before it pauses
    -- again. f_go_owed and f_go_paused make it inductive.
@@ -186,7 +182,7 @@ begin
    -- psl f_reg_write : assert always (rst_d = '0' and paused_d = '1') -> w.regs = regs_w;
 
    -- PREPARE's assumptions about WRITE (src/pipe_prepare.vhd)
-   -- psl f_takes : assert always (f_first = '0' and w.mode = RUN_ST) ->
+   -- psl f_takes : assert always f_first = '0' ->
    --    (w.uop.valid = f_uop.valid and (f_uop.valid = '0' or w.uop = f_uop));
    -- psl f_sr_stable : assert always (f_first = '0' and f_sr_free = '0') -> w.regs(14) = f_sr;
    -- psl f_cond_stable : assert always (f_first = '0' and f_cond_free = '0') ->
@@ -199,9 +195,9 @@ begin
    -- paused.
    -- psl f_wdecoded : assert always (rst_i = '0' and w.uop.valid = '1') -> decoded_ok(w.uop);
    -- psl f_exec : assert always (rst_i = '0' and w.exec_done = '1') ->
-   --    (w.uop.valid = '1' and w.uop.kind = UOP_OP and w.mode = RUN_ST and
+   --    (w.uop.valid = '1' and w.uop.kind = UOP_OP and
    --     (w.uop.inst.m(0) = "000" or w.uop.inst.m(0) = "001" or w.uop.inst.m(0) = "010"));
-   -- psl f_idle : assert always (rst_i = '0' and (w.mode = PAUSED_ST or w.mode = HALTED_ST)) ->
+   -- psl f_idle : assert always (rst_i = '0' and w.mode /= RUN_ST) ->
    --    w.uop.valid = '0';
 
    -- How deep the proof must see a halt, a store, a pause, and a step

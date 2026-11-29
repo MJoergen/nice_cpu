@@ -561,7 +561,7 @@ begin
 
       -- WRITE. formal/formal_pipe_write.vhd proves the first four of WRITE,
       -- with the same model.
-      -- psl f_takes : assume always (f_first = '0' and w_i.mode = RUN_ST) ->
+      -- psl f_takes : assume always f_first = '0' ->
       --    (w_i.uop.valid = f_uop.valid and (f_uop.valid = '0' or w_i.uop = f_uop));
       -- psl f_sr_stable : assume always (f_first = '0' and f_sr_free = '0') -> w_i.regs(14) = f_sr;
       -- psl f_cond_stable : assume always (f_first = '0' and f_cond_free = '0') ->

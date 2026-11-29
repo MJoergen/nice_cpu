@@ -195,6 +195,8 @@ All pass. `f_run`, `f_mode_free`, `f_idle`, `f_wdecoded`, `f_go_owed`, `f_brk_wa
 
 **Fix:** as listed.
 
+**Resolved.** `f_takes` has no mode, as an assertion of WRITE and as an assumption of PREPARE, and the header says what it compares. `f_stop_quiet` is the one property of a WRITE that does not run, in place of `f_halt_quiet` and `f_pause_quiet`. `f_exec` has no mode, and `f_idle` says `w.mode /= RUN_ST`. The proofs and covers of WRITE and PREPARE pass, and the 12 cycles and the cover of the whole core.
+
 ### 3.3 Checks that check nothing
 
 - **`f_fwhy_range`** of `formal_fetch_stats.vhd` assumes a flush cause below 4. There are four, in two bits, since the interrupt's went. The proof passes without it.

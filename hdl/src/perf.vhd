@@ -26,7 +26,8 @@
 -- store counter count the data reads and the stores that the core's data
 -- bus accepts. The skip and jump counters count the steps that the core
 -- reports on retire_i: a skipped instruction, and one that writes R15
--- (writes_r15 of nice_pkg), but no step that halts. A core reports a step
+-- (writes_r15 of nice_pkg). A step that halts is neither: only a control
+-- word halts, which ran and writes no register. A core reports a step
 -- no later than the cycle in which it counts its instruction on instret_i,
 -- and issues no read of a younger instruction before then, so a read of a
 -- counter counts what came before it, as a read of INSTR_LO does.
@@ -142,14 +143,11 @@ begin
 
    -- The events of this cycle
    p_events : process (all)
-      variable step_v : boolean;
    begin
-      step_v := retire_i.valid = '1' and retire_i.halt = HALT_NONE;
-
       events          <= (others => '0');
       events(C_READS) <= dbus_stb_i and not dbus_stall_i and not dbus_we_i;
       events(C_STORES) <= dbus_stb_i and not dbus_stall_i and dbus_we_i;
-      if step_v then
+      if retire_i.valid = '1' then
          events(C_SKIPS) <= retire_i.skipped;
          events(C_JUMPS) <= to_sl(retire_i.skipped = '0' and writes_r15(retire_i.iw));
       end if;

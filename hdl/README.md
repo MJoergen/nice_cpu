@@ -906,8 +906,10 @@ snapshot, and a read of the high word returns the snapshot's high word.
 The event counters take the core's `retire_o` on `retire_i`, and the
 core's own data bus on `dbus_stb_i`, `dbus_we_i`, and `dbus_stall_i`, not
 the debug link's. A data read or a store counts in the cycle that the bus
-accepts it. A step that does not halt counts as a skip if it was skipped,
-and as a jump if it writes R15 (`writes_r15` of `nice_pkg`). Both cores report a step no
+accepts it. A step counts as a skip if it was skipped,
+and else as a jump if it writes R15 (`writes_r15` of `nice_pkg`). A step
+that halts is neither: only a control word halts, which ran and writes
+no register. Both cores report a step no
 later than its `instret_o`, so a read of a counter counts what came before
 it, as in the emulator.
 
@@ -1178,8 +1180,8 @@ counter counts the cycles with `instret_i` high, and that a read of a high
 word returns the snapshot of the last read of the low word, across the
 wrap. It checks that the event counters count the reads and stores that
 the bus accepts but not a stalled one, the skipped steps, and a jump,
-the one-word `JMP`, `JMPR`, and `CALL` among them, but not one that
-halts or a reserved control word, and that each has its own
+the one-word `JMP`, `JMPR`, and `CALL` among them, but not a reserved
+control word, which halts, and that each has its own
 snapshot. It also checks the spare words, that
 writes change nothing, and reset.
 

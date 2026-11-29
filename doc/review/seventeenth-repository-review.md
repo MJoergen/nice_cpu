@@ -72,6 +72,8 @@ Without the term, the 189 lines pass, and so do the proofs and covers of WRITE, 
 
 **Fix:** drop the term, the three steps, and the halt of `formal_perf`'s model.
 
+**Resolved.** `perf.vhd` counts every step reported, and `formal_perf`'s model has no halt input. `tb_perf` loses the jump that halts and the skipped control word. It keeps the reserved control word that halts, which is not dropped as the fix said: without the term it is the step that shows that such a word is no jump. With `writes_r15` true for every reserved control word, `tb_perf` fails now, with five jumps for four. `tb_perf`, the runs `perf` and `events` of both cores, and the formal job pass.
+
 ## 2. Tests that lost what they tested
 
 ### 2.1 Watchpoint 1 never hits

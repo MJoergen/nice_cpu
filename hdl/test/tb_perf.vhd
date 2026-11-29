@@ -268,10 +268,10 @@ begin
       end if;
 
       -- The event counters: three reads and two stores accepted, one read
-      -- stalled; a skipped instruction, a skipped control command, a
-      -- skipped JMP of one word, a jump, a jump that halts, an instruction
-      -- that does not jump, a control command that halts, and the JMP, the
-      -- JMPR, and the CALL of one word. The low words wrap from 0xFFFFFFFF.
+      -- stalled; a skipped instruction, a skipped JMP of one word, a jump,
+      -- an instruction that does not jump, a reserved control command,
+      -- which halts and is no jump, and the JMP, the JMPR, and the CALL of
+      -- one word. The low words wrap from 0xFFFFFFFF.
       check(C_READ_LO, X"FFFFFFF0", "no data read yet");
       for i in 1 to 3 loop
          bus_cycle('0', '0');
@@ -280,10 +280,8 @@ begin
       bus_cycle('1', '0');
       bus_cycle('1', '0');
       step(C_MOVE_IW, skipped => '1');
-      step(C_CTRL_IW, skipped => '1');
       step(C_JMP_IW, skipped => '1');
       step(C_JUMP_IW);
-      step(C_JUMP_IW, halt => HALT_RESERVED);
       step(C_MOVE_IW);
       step(C_CTRL_IW, halt => HALT_RESERVED);
       step(C_JMP_IW);
@@ -291,7 +289,7 @@ begin
       step(C_CALL_IW);
       check(C_READ_LO, X"FFFFFFF3", "3 data reads");
       check(C_STORE_LO, X"FFFFFFF2", "2 stores");
-      check(C_SKIP_LO, X"FFFFFFF3", "3 skips");
+      check(C_SKIP_LO, X"FFFFFFF2", "2 skips");
       check(C_JUMP_LO, X"FFFFFFF4", "4 jumps");
       for i in 1 to 16 loop
          bus_cycle('0', '0');

@@ -13,8 +13,8 @@
 -- also checks the arithmetic of perf's, which subtracts 1500000 from
 -- 2000000 and from 1500000 in turn. The model counts the events of
 -- DEVICES.md §3 too: the data reads and stores that the core's bus accepts,
--- and of the steps reported that do not halt, the skipped ones and those
--- that write R15. Its rule for a jump is
+-- and of the steps reported, the skipped ones and those that write R15.
+-- Its rule for a jump is
 -- spelled out from the bits of the instruction word, apart from
 -- writes_r15 of nice_pkg, which perf uses. f_expect is what a
 -- read accepted in this cycle must return: the low word of a counter, the
@@ -46,10 +46,9 @@ entity formal_perf is
       rst_i     : in  std_logic;
       instret_i : in  std_logic;
       run_i     : in  std_logic;
-      -- A step reported on retire_i, and one that halts
+      -- A step reported on retire_i
       r_valid_i : in  std_logic;
       r_skip_i  : in  std_logic;
-      r_halt_i  : in  std_logic;
       r_iw_i    : in  std_logic_vector(31 downto 0);
       -- The core's data bus
       d_stb_i   : in  std_logic;
@@ -102,7 +101,6 @@ begin
    -- The events of this cycle, from the bits of the instruction word
    p_ev : process (all)
       variable jump_v : boolean;
-      variable step_v : boolean;
    begin
       -- A control instruction writes no register, but for the jump and
       -- the call of one word, commands 4 to 6, which write R15.
@@ -122,12 +120,11 @@ begin
                      (r_iw_i(6 downto 4) = "001" or r_iw_i(6 downto 4) = "010" or
                         r_iw_i(6 downto 4) = "101" or r_iw_i(6 downto 4) = "110"));
       end if;
-      step_v := r_valid_i = '1' and r_halt_i = '0';
 
       f_ev    <= "0000";
       f_ev(0) <= d_stb_i and not d_stall_i and not d_we_i;
       f_ev(1) <= d_stb_i and not d_stall_i and d_we_i;
-      if step_v then
+      if r_valid_i = '1' then
          if r_skip_i = '1' then
             f_ev(2) <= '1';
          elsif jump_v then
@@ -143,9 +140,6 @@ begin
       retire.valid   <= r_valid_i;
       retire.skipped <= r_skip_i;
       retire.iw      <= r_iw_i;
-      if r_halt_i = '1' then
-         retire.halt <= HALT_RESERVED;
-      end if;
    end process p_retire;
 
    with wb_addr_i select f_expect <=

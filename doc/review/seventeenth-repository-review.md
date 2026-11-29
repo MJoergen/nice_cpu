@@ -150,6 +150,14 @@ The test programs keep lines that served the interrupts:
 
 **Fix:** take the lines out, and name the bits as they are.
 
+### 2.7 The breakpoint at a jump's target hits nowhere
+
+Found on 2026-11-29 while §2.6 was fixed, and no trace of the interrupts. `breaks.nasm` lists the breakpoints "4 5 8 C", and C was its `HALT`, the target of the `?Z JMP` when it is taken. Since a jump is one word (commit 9e2cc84, `V3.0`) the `HALT` is at A, and C lies behind the program. The run stopped six times, never at a jump's target, and passed: the emulator did not stop there either, and `check_breaks` compares the two lists and nothing else. §2.1 passed for the same reason.
+
+**Fix:** the address, and the number of stops, counted by hand, beside the comparison.
+
+**Resolved.** The list is "4 5 8 A", the program's comments give its words as they are, and the run stops seven times on both cores, the last time at the `HALT`. `check_breaks` fails unless the emulator stops as often as `STOPS_breaks`, 7, or `STOPS_watches`, 16, say, which are counted by hand in the programs. With the old list the run fails: "the emulator stops 6 times, and 7 by hand".
+
 ## 3. The formal checks
 
 ### 3.1 Two assumptions that a stage's proof can hold

@@ -1533,15 +1533,18 @@ goes on from each stop at one, with `pause_i` 1 for a cycle. With
 `G_BREAK_LOG`, it writes `stop` and R0 to R15 in hex to that file at each
 stop. `test/break_stops.py` writes the same list for the emulator, from
 the `x` notices of its debug link, and `make test` compares the two for
-`test/breaks.nasm`. A stop is not a step, so the trace stays the
-emulator's.
+`test/breaks.nasm`. It also checks the number of stops against
+`STOPS_breaks` of the Makefile, counted by hand in the program, as a
+breakpoint that the program never reaches stops neither side. A stop is
+not a step, so the trace stays the emulator's.
 
 The generic `G_WATCH_AT` lists watchpoints, at most 4, each an address in
 hex and its kinds, `r`, `w`, or `rw`, such as `1Erw 102r`. `tb_core`
 gives the core them all enabled, and goes on from each stop after a hit
 as from a breakpoint. Its log line adds `w`, the lowest number that hit,
 and the address of the hit, and `test/break_stops.py --watch` writes the
-same from the `w` notices. `make test` compares the two for
+same from the `w` notices. `make test` compares the two, and their number
+with `STOPS_watches`, for
 `test/watches.nasm`, `watches`, and on a stalling memory,
 `watches_stall`: reads and writes in each addressing mode, two reads in
 one step, a skipped read, a read that must not pass a hit before it, a

@@ -242,9 +242,13 @@ SD_IMAGE = $(PYTHON) -c 'import sys; sys.stdout.buffer.write(bytes(o % 251 for o
 # run breaks_stall does the same on a stalling memory, and breaks_hold
 # adds pauses held for a random time, which must not change the trace.
 # A pause at a breakpoint is not a stop of the core's own, so that run's
-# list is not compared.
-BREAKS_breaks = 4 5 8 C
+# list is not compared. STOPS_breaks is the number of stops, counted by
+# hand in the program: a breakpoint that the program never reaches stops
+# neither the core nor the emulator, and the two lists stay equal.
+BREAKS_breaks = 4 5 8 A
 BREAKS_breaks_stall = $(BREAKS_breaks)
+STOPS_breaks = 7
+STOPS_breaks_stall = $(STOPS_breaks)
 BREAK_GENERICS = "-gG_BREAK_AT=$(BREAKS_breaks)" -gG_BREAK_LOG=stops.out
 
 # test/watches.nasm stops after the steps that hit the watchpoints of
@@ -255,15 +259,20 @@ BREAK_GENERICS = "-gG_BREAK_AT=$(BREAKS_breaks)" -gG_BREAK_LOG=stops.out
 # watchpoints hits. tb_core's
 # G_WATCH_AT sets them, and check_breaks compares the stops, with the
 # watchpoint and the address of each hit, with the emulator's. The run
-# watches_stall does the same on a stalling memory.
+# watches_stall does the same on a stalling memory. STOPS_watches is the
+# number of stops, eight in each of the two passes.
 WATCH_watches = 1Erw 1Fw FFFFFF20w 1Dr
 WATCH_watches_stall = $(WATCH_watches)
+STOPS_watches = 16
+STOPS_watches_stall = $(STOPS_watches)
 WATCH_GENERICS = "-gG_WATCH_AT=$(WATCH_watches)" -gG_BREAK_LOG=stops.out
 
 # $(1) is the name of the run, and $(2) the program.
 define check_breaks
 	@$(PYTHON) test/break_stops.py --emu $(EMU) --watch "$(WATCH_$(1))" $(2) "$(BREAKS_$(1))" \
 	  > $(RUNDIR)/stops.expected
+	@n=$$(wc -l < $(RUNDIR)/stops.expected); if [ "$$n" != "$(STOPS_$(1))" ]; then \
+	  echo "FAIL $(CORE) $(1) stops: the emulator stops $$n times, and $(STOPS_$(1)) by hand"; exit 1; fi
 	@if cmp -s $(RUNDIR)/stops.expected $(RUNDIR)/stops.out; then echo "PASS $(CORE) $(1) stops"; \
 	else echo "FAIL $(CORE) $(1) stops"; diff $(RUNDIR)/stops.expected $(RUNDIR)/stops.out; exit 1; fi
 

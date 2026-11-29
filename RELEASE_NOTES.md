@@ -137,8 +137,12 @@ retires one into memory, a cycle sooner. The debug link stays version
 - **The debug link** stays version `0x10`. A start over the link
   resets the sound and the sample player too, and both run on while
   the processor is paused, held, or halted (DEBUG.md §6).
-- **Timing**, out of context on the MEGA65 on 2026-11-26, in the
-  default flow. The pipelined core is that of `V3.0`. The FPU leaves
+- **Timing**, out of context on the MEGA65, in the default flow. On
+  2026-11-30, the pipelined core leaves a median of 0.394 ns over the
+  seven variants of `make timing-spread`, where the core of `V3.0`
+  left 0.255 ns, and all seven meet the budget, where four did. It is
+  larger: 7521 LUTs and 3209 registers at the median, where 7090 and
+  3212. On 2026-11-26, the FPU leaves
   0.460 ns on its own paths, where its budget is 1.0 ns, and 0.811 ns
   in the timing flow; over the seven orders of its functions of `make
   timing-spread UNIT=fpu`, the medians are 1.026 and 0.879 ns, and the
@@ -171,8 +175,8 @@ retires one into memory, a cycle sooner. The debug link stays version
   the cycle model got wrong at a read after an I/O store (#206), and
   how the FPU's timing came to its figures.
 - `decisions.md` has what was decided against: one math unit (#171),
-  `K` and `PICK` of the FPU in one cycle (#164), a read that loads in
-  the cycle after a store into the I/O range (#210), and what the
+  `K` and `PICK` of the FPU in one cycle (#164), a register between
+  the core and the counters, and what the
   sound's issues dropped, such as a busy flag that a program polls,
   the chip's timers, an MP3 decoder in RTL or a device for its
   filterbank (#217), and one WAV file for both streams.
@@ -181,6 +185,10 @@ retires one into memory, a cycle sooner. The debug link stays version
 - The sixteenth review, `doc/review/sixteenth-repository-review.md`,
   read the documents of this release. Its findings are fixed, and
   three issues came of them: #217, #218, and #219.
+- The seventeenth review, `doc/review/seventeenth-repository-review.md`,
+  read `hdl/` for what the removal of the interrupts left behind. Its
+  findings are fixed, and three issues came of them: #223, #224, and
+  #225.
 
 **Emulator (`niceemu`)**
 

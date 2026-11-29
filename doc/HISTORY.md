@@ -1092,7 +1092,18 @@ fewer, `float.c` 577066 and 558644, 3.2% fewer, and `float.c` with
 a run before and 2251 after, and CoreMark 1068822 cycles an iteration
 before and 1059426 after. The median slack of the core over the seven
 variants of `make timing-spread` on the MEGA65 was 0.255 ns before and
-0.434 ns after.
+0.434 ns after. The core grew, though it lost logic: at the median of
+the seven it took 7090 LUTs and 3212 registers before, and 7503 and
+3209 after. The two variants without watchpoints grew by 129 and 157
+LUTs, and the five with them by 349 to 418.
+
+The table of the spread in hdl/README.md was of the core of `V3.0`
+until then, of 2026-11-25. In the `default` flow the core had −0.005,
+0.255, and 0.434 ns, the least, the median, and the most, the inputs
+1.741, 2.379, and 2.996 ns, and the outputs 0.709, 2.246, and 2.597 ns.
+In the `timing` flow they had 0.079, 0.165, and 0.551 ns, 1.463, 2.143,
+and 2.735 ns, and 1.290, 2.251, and 2.770 ns. Four of the seven
+variants met the budget in each flow.
 
 The cycle model's averages for the FPU, 16 and 72 cycles, gave `float.c`
 within 0.3% of the core before the change, and within 0.8% with

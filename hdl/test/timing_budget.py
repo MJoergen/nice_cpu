@@ -67,11 +67,12 @@ BUDGET: dict[tuple[str, str], tuple[float, float, float, float]] = {
 
 # (unit, board, flow): the range, most less least, of the slack of the unit,
 # the inputs, and the outputs over the seven variants of make timing-spread,
-# in ns. The core's on the MEGA65 from V3.0, on 2026-11-25: in the default
-# flow the core has -0.005 to 0.434, the inputs 1.741 to 2.996, and the
-# outputs 0.709 to 2.597; in the timing flow 0.079 to 0.551, 1.463 to 2.735,
-# and 1.290 to 2.770. So the budget of the outputs lies inside the range of
-# both flows, and the core's inside that of the default flow. The FPU's on
+# in ns. The core's on the MEGA65 on 2026-11-30: in the default
+# flow the core has 0.041 to 0.534, the inputs 2.157 to 3.084, and the
+# outputs 2.430 to 3.295; in the timing flow 0.079 to 0.386, 1.373 to 2.616,
+# and 2.271 to 3.368. So every variant meets the budget in the default
+# flow, and the budget of the inputs lies inside the range of the timing
+# flow. The FPU's on
 # the MEGA65 on 2026-11-26, with X and Y in registers (#211) and the
 # reduction of a huge argument (#185), and its functions in seven orders
 # in the ROM: in the default flow the FPU has 0.460 to 1.252, the inputs
@@ -80,8 +81,8 @@ BUDGET: dict[tuple[str, str], tuple[float, float, float, float]] = {
 # inside the range of both flows. hdl/README.md shows the runs in two
 # tables, and the self-test checks that these are their ranges.
 SPREAD: dict[tuple[str, str, str], tuple[float, float, float]] = {
-    ("pipeline", "mega65", "default"): (0.44, 1.26, 1.89),
-    ("pipeline", "mega65", "timing"): (0.47, 1.27, 1.48),
+    ("pipeline", "mega65", "default"): (0.49, 0.93, 0.87),
+    ("pipeline", "mega65", "timing"): (0.31, 1.24, 1.10),
     ("fpu", "mega65", "default"): (0.79, 0.43, 0.0),
     ("fpu", "mega65", "timing"): (0.81, 1.06, 0.0),
 }
@@ -217,7 +218,7 @@ def self_test() -> None:
         with contextlib.redirect_stdout(io.StringIO()):
             report(d, "mega65", 10.0)
         assert json.loads((d / "budget.json").read_text())["status"] == "missed"
-        fake(d, "0.314", "2.254", "1.000")
+        fake(d, "0.314", "2.254", "1.400")
         assert judge(d, "mega65", 10.0)["within_spread"] is True
         assert "less than one run varies" in describe(judge(d, "mega65", 10.0))
         fake(d, "0.314", "2.254", "0.300")

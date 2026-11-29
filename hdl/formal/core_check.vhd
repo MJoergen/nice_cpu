@@ -80,14 +80,13 @@ architecture synthesis of core_check is
 
    signal retire_d : t_retire := C_RETIRE_NONE;
 
-   -- The cycle before, but for a reset then: paused_i, halted_i, pause_i,
-   -- and regs_i
+   -- The cycle before, but for a reset then: paused_i, halted_i, and
+   -- pause_i
    signal paused_d : std_logic := '0';
    signal halted_d : std_logic := '0';
    signal pause_d  : std_logic := '0';
-   signal regs_d   : t_regs;
-   -- regs_d with the register write of the cycle before, if the core takes
-   -- it: one while paused with pause_i at '1'
+   -- regs_i of the cycle before, with the register write of that cycle if
+   -- the core takes it: one while paused with pause_i at '1'
    signal regs_w   : t_regs;
    -- A register write was taken, and no step has been reported since
    signal wrote_r  : std_logic := '0';
@@ -200,7 +199,6 @@ begin
          paused_d <= paused_i and not rst_i;
          halted_d <= halted_i and not rst_i;
          pause_d  <= pause_i and not rst_i;
-         regs_d   <= regs_i;
          regs_w   <= regs_i;
          if reg_we_i = '1' and paused_i = '1' and pause_i = '1' then
             regs_w(to_integer(reg_idx_i)) <= regval(to_integer(reg_idx_i), reg_data_i);

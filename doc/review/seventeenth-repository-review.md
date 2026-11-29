@@ -210,6 +210,8 @@ All pass. `f_run`, `f_mode_free`, `f_idle`, `f_wdecoded`, `f_go_owed`, `f_brk_wa
 
 **Fix:** take them out, and make the covers start after the reset.
 
+**Resolved.** `f_fwhy_range` and `f_halt_state` are out, and so is `regs_d`. The comment above the multi-cycle core's invariants names what they say, without the wait. The four covers of DECODE want `rst_i = '0'`, and are reached in cycles 2 and 3. The proofs and covers of the fetch statistics, DECODE, and the multi-cycle core pass, and the cover of the whole core, which shares `core_check`.
+
 ### 3.4 The hold for a watchpoint has no formal check
 
 While a watchpoint is enabled, PREPARE issues no first data read of an instruction behind an older one in WRITE (`watch_ok`, MICROARCH.md §6.1). With `watch_ok := true`, PREPARE's proof and the 12 cycles of the whole core pass. The same fault for the pause, `pause_ok := true`, fails the bounded check at `f_brk_miss`. So the hold for a watchpoint is checked by simulation alone. The interrupts' hold sat in the same place, with a check of its own.

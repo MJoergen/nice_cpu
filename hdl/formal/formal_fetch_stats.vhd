@@ -93,7 +93,6 @@ begin
    -- psl default clock is rising_edge(clk_i);
    -- psl f_initial_reset : assume rst_i;
    -- psl f_cause_range : assume always cause_i < C_CAUSES;
-   -- psl f_fwhy_range : assume always fwhy_i < C_FLUSHES;
 
    -- psl f_off : assert always data_off = X"00000000";
 

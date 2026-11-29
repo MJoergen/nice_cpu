@@ -576,9 +576,10 @@ begin
       signal dbus_wait : boolean;
    begin
       -- The state has one of its 13 values, each bus is busy in its wait
-      -- states and only there, and a wait is at a boundary. Without this the k-induction of
-      -- formal/multicycle.sby starts from states that reset never leads
-      -- to, such as a pending fetch in HALTED_ST.
+      -- states and only there, and brk_wait is '1' only in PAUSED_ST.
+      -- Without this the k-induction of formal/multicycle.sby starts from
+      -- states that reset never leads to, such as a pending fetch in
+      -- HALTED_ST.
       dbus_wait <= state = SRC_WAIT_ST or state = DEST_WAIT_ST;
 
       -- psl default clock is rising_edge(clk_i);
@@ -590,9 +591,6 @@ begin
       --    rst_i = '0' -> (dbus_cyc_o = '1') = dbus_wait;
       -- psl f_brk_wait : assert always
       --    rst_i = '0' -> (brk_wait = '1' -> state = PAUSED_ST);
-      -- COND_ST sets a halt reason, which RETIRE_ST takes to HALTED_ST.
-      -- psl f_halt_state : assert always
-      --    rst_i = '0' -> (halt /= HALT_NONE -> (state = RETIRE_ST or state = HALTED_ST));
    end generate gen_formal;
 
 end architecture synthesis;

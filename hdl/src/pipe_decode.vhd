@@ -525,10 +525,12 @@ begin
       --    (f_open = g_open and f_since = g_since and
       --     (g_since = '0' or (f_inst = g_inst and f_kind = g_kind)));
 
-      -- psl c_three : cover {out_emit = '1' and inst_len(out_uop.inst.iw) = 4};
-      -- psl c_queue : cover {dec_q.valid = '1' and out_emit = '1' and out_uop.first = '0'};
-      -- psl c_skid : cover {skid_r.valid = '1' and dec_q.valid = '1' and out_emit = '1'};
-      -- psl c_redirect : cover {redirect_o = '1' and dec_r.valid = '1'};
+      -- psl c_three : cover {out_emit = '1' and inst_len(out_uop.inst.iw) = 4 and rst_i = '0'};
+      -- psl c_queue : cover
+      --    {dec_q.valid = '1' and out_emit = '1' and out_uop.first = '0' and rst_i = '0'};
+      -- psl c_skid : cover
+      --    {skid_r.valid = '1' and dec_q.valid = '1' and out_emit = '1' and rst_i = '0'};
+      -- psl c_redirect : cover {redirect_o = '1' and dec_r.valid = '1' and rst_i = '0'};
       -- psl c_flush : cover {flush_i = '1' and dec_q.valid = '1' and rst_i = '0'};
    end generate gen_formal;
 

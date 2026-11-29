@@ -162,9 +162,9 @@ to 64 bits, `(int64_t)a * b`, with one product of the math unit
 - `decisions.md` has what was decided against: one math unit (#171),
   `K` and `PICK` of the FPU in one cycle (#164), a read that loads in
   the cycle after a store into the I/O range (#210), and what the
-  sound's two issues dropped, such as a busy flag that a program
-  polls, the chip's timers, an MP3 decoder in RTL, and one WAV file
-  for both streams.
+  sound's issues dropped, such as a busy flag that a program polls,
+  the chip's timers, an MP3 decoder in RTL or a device for its
+  filterbank (#217), and one WAV file for both streams.
 - README.md's License section names ymfm, and says what the archives
   of a release have in `licenses/`.
 - The sixteenth review, `doc/review/sixteenth-repository-review.md`,

@@ -454,6 +454,13 @@ proposed again. The open items are the
   work, and the emulator would have to model it too. DMA needs a port
   of its own into the core's RAM, which costs timing where the margin
   at 100 MHz is small.
+- **A device for the synthesis filterbank of MP3** (#217), which would
+  take 32 subband samples and put 32 samples into the sample player's
+  FIFO. Helix, a fixed-point decoder, translated by nicewasm, decodes
+  128 kbit/s stereo at 44.1 kHz in 1.62 M cycles a frame on the
+  pipelined core, 62% of the 2.61 M a frame leaves at 100 MHz, as
+  nicewasm takes one product of the math unit for a product of two
+  extended words (#222). So MP3 needs no accelerator.
 - **A FIFO of 2048 samples, a highest rate of 96000 Hz, and rates below
   1000 Hz for the sample player** (#216). 2048 samples are less than two
   frames of an MP3 file, too few for a program that polls. Nothing

@@ -19,11 +19,7 @@ COUNT           .EQU    0xFFFFFF01      ; the read counter (DEVICES.md §1)
 SP              .EQU    R13
 PC              .EQU    R15
 
-                JMP     start           ; words 0,1
-
-                .ORG    0x300
-start           MOVE    SP, stack
-                MOVE    R14, 0x40000000  ; F0 = 1
+                MOVE    SP, stack
 
 ; 1. Each flag is set by a direct write of R14 and cleared by an instruction
 ; with M set, which the next instruction tests. Then it is set by an
@@ -78,8 +74,7 @@ start           MOVE    SP, stack
         ?Z      ADD     R1, R1, 1       ; 10
         ?X      ADD     R1, R1, 0x100
 ; The same through the side effects of two sources. s0 takes U from 0 to
-; 0xFFFFFF, and s1 carries from it into the flags, so that U is 0 again
-; when the instruction ends.
+; 0xFFFFFF, and s1 carries from it into the flags, which leaves U at 0.
                 MOVE    R14, 0x41000000  ; F0 = 1
                 ADD     R0, --R14, R14++  ; 0x41FFFFFF, then 0x42000000 + bit 24: X = 1
         ?X      ADD     R1, R1, 1       ; 11
@@ -87,11 +82,9 @@ start           MOVE    SP, stack
         ?C      ADD     R1, R1, 1       ; 12
         ?X      ADD     R1, R1, 0x100
 ; An instruction with M set and R14 as a register destination computes no
-; flags, though its result is 0. It clears F0 too, which the OR sets
-; again.
+; flags, though its result is 0.
                 MOVE[M] R14, 0          ; R14 = 0x01000000: Z = 0
         ?Z      ADD     R1, R1, 0x100
-                OR      R14, R14, 0x40000000
 ; An instruction without M keeps the flags.
                 CMP     R0, R0          ; Z = 1
                 ADD     R3, R0, 1
@@ -279,14 +272,13 @@ x4              ADD     R1, @--R15, 0[R15]
 x5              HALT
                 MOVE    R15--, x6+1     ; R15 = x6
                 HALT
-x6              MOVE    R14, 0x41000000  ; U = 0 again
 
 ; 5. Stores into the words just fetched (MICROARCH.md §5.5): a NOP over a
 ; HALT in the next word and up to six words further, through a constant
 ; address, a pointer, and R15, a new constant word for the next
 ; instruction, the target of a jump, and the storing instruction's own
 ; words.
-                MOVE    R12, 5
+x6              MOVE    R12, 5
                 MOVE    @n1, 0          ; 3 words
 n1              HALT
                 MOVE    @n2, 0

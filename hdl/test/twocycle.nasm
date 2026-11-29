@@ -68,14 +68,13 @@
 ; two-cycle destination R14, then readers
                 MOVE    R14++, 0x40000010  ; 0x41000011
                 MOVE    R2, R14
-        ?E      MOVE    R3, 1[R14]
-        ?!E     MOVE    R3, 0xBAD
+        ?F0     MOVE    R3, 1[R14]
+        ?!F0    MOVE    R3, 0xBAD
                 MOVE    R14--, 0x4A000000  ; 0x4AFFFFFF with bit 24: 0x4BFFFFFF
         ?Z      ADD     R2, R14, 1
         ?C      MOVE    R2, --R14
-        ?X      MOVE    R2, R14++
-        ?!X     MOVE    R2, 0xBAD
-                MOVE    R14, 0x40000000
+        ?X      MOVE    R2, R14++       ; R14 = 0x4D000000: X = 0
+        ?X      MOVE    R2, 0xBAD
 ; conditional two-cycle destinations right after the flag setters
                 CMP     R0, R0          ; Z = 1
         ?Z      MOVE    R5++, 9         ; R5 = 10
@@ -164,7 +163,7 @@ j2              ADD     R15++, R15, 1   ; r = next + 1, R15 = next + 2
                 ADD     R15--, R15, R1  ; r = next + 1, R15 = next
                 MOVE    R2, 0x44
                 HALT
-                .ORG    0x81000100      ; I = 1: SR as a pointer stays above the byte windows
+                .ORG    0x81000100      ; F1 = 1: SR as a pointer stays above the byte windows
 ; MOVE R15: the program is out of reach of a JMP of one word
 far             MOVE    R15, back1
 far2            MOVE    R15, back2

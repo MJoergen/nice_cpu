@@ -150,6 +150,8 @@ The test programs keep lines that served the interrupts:
 
 **Fix:** take the lines out, and name the bits as they are.
 
+**Resolved.** The lines are out: the `MOVE R14` of `breaks.nasm`, `watches.nasm`, `latecount.nasm` (two), `hazard.nasm`, `twocycle.nasm`, `r14cond.nasm` (two), `sidefx_prog.py`, and `pcfx_prog.py`; `hazard.nasm`'s `OR`, and its `x6`, whose label is on the next instruction now; the `JMP start` and the `.ORG` of the four programs; and the tails of `readorder.nasm` and `instret_late.nasm`, whose counts are right now. The breakpoints are "2 3 6 8" and the watchpoints "1Crw 1Dw FFFFFF20w 1Br", with the same stops. The bits and the conditions are F0 and F1 in `r14cond.nasm`, `twocycle.nasm`, and `jumpwords.nasm`. `pcfx_prog.py` keeps its trampoline at word 10: nothing says why it is there, and nothing is simpler with it elsewhere. One line of `twocycle.nasm` marked an instruction that runs with 0xBAD, as `R14++` clears X before it: it is `?X` now, and skipped. Every run of both cores passes in nvc, 597 lines, and the two terms that ASSUMPTIONS.md says `breaks` and `watches` catch still fail them when dropped.
+
 ### 2.7 The breakpoint at a jump's target hits nowhere
 
 Found on 2026-11-29 while §2.6 was fixed, and no trace of the interrupts. `breaks.nasm` lists the breakpoints "4 5 8 C", and C was its `HALT`, the target of the `?Z JMP` when it is taken. Since a jump is one word (commit 9e2cc84, `V3.0`) the `HALT` is at A, and C lies behind the program. The run stopped six times, never at a jump's target, and passed: the emulator did not stop there either, and `check_breaks` compares the two lists and nothing else. §2.1 passed for the same reason.

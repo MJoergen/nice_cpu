@@ -2,9 +2,7 @@
 ; with late shifts, two-cycle destinations, and skipped instructions.
 ; Every read of COUNT returns the reads of it so far.
 COUNT           .EQU    0xFFFFFF01
-                JMP     start
-                .ORG    0x100
-start           MOVE    R4, COUNT
+                MOVE    R4, COUNT
                 MOVE    @R4, 0
                 MOVE    R1, 0x9ABCDEF1
                 0<0     R2, @R4, @R4    ; s0 = 0, s1 = 1
@@ -27,7 +25,4 @@ start           MOVE    R4, COUNT
                 0<0     R2, @R5++, @R4  ; 2, 3
                 C>C     R2, @--R5, @R5++  ; 4, 5
                 MOVE    R2, @R4         ; 6
-                MOVE    R14, 0x40000000  ; F0 = 1
-                MOVE    R2, @R4         ; 7
-                MOVE    R6, @R4         ; 8
                 HALT

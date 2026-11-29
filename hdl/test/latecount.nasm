@@ -1,4 +1,3 @@
-                MOVE    R14, 0x40000000
 ; Shift counts PREPARE cannot reduce (MICROARCH.md §7.3): the count register
 ; written by the instruction before (SRC_LAST), by a two-cycle destination,
 ; by a late shift; counts through adders and memory on a register just
@@ -108,7 +107,6 @@
                 C<C[M]  R14, R0, 1      ; dest R14 register-direct: no flags; U = 0 or 1
         ?C      MOVE    R4, 0xC1
         ?!C     MOVE    R4, 0xC0
-                MOVE    R14, 0x41000000
 ; the C of one late shift feeds the next
                 CMP     R0, 1           ; C = 1
                 MOVE    R2, 1

@@ -109,7 +109,6 @@ def program() -> list[str]:
     lines = [
         "; Written by test/sidefx_prog.py. Every pair of side effects on one",
         "; register, within one instruction and in two.",
-        "                MOVE    R14, 0x40000000  ; F0 = 1, U = 0",
         f"                MOVE    R3, 0x{DATA + 4:X}",
     ]
     lines += single("R2", False)

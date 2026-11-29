@@ -245,7 +245,7 @@ SD_IMAGE = $(PYTHON) -c 'import sys; sys.stdout.buffer.write(bytes(o % 251 for o
 # list is not compared. STOPS_breaks is the number of stops, counted by
 # hand in the program: a breakpoint that the program never reaches stops
 # neither the core nor the emulator, and the two lists stay equal.
-BREAKS_breaks = 4 5 8 A
+BREAKS_breaks = 2 3 6 8
 BREAKS_breaks_stall = $(BREAKS_breaks)
 STOPS_breaks = 7
 STOPS_breaks_stall = $(STOPS_breaks)
@@ -261,7 +261,7 @@ BREAK_GENERICS = "-gG_BREAK_AT=$(BREAKS_breaks)" -gG_BREAK_LOG=stops.out
 # watchpoint and the address of each hit, with the emulator's. The run
 # watches_stall does the same on a stalling memory. STOPS_watches is the
 # number of stops, eight in each of the two passes.
-WATCH_watches = 1Erw 1Fw FFFFFF20w 1Dr
+WATCH_watches = 1Crw 1Dw FFFFFF20w 1Br
 WATCH_watches_stall = $(WATCH_watches)
 STOPS_watches = 16
 STOPS_watches_stall = $(STOPS_watches)

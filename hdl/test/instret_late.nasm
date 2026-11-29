@@ -1,9 +1,7 @@
 ; The instruction counter (DEVICES.md §3) read right after two-cycle
 ; destinations, late shifts, stores, and skipped instructions.
 INSTR           .EQU    0xFFFFFF42
-                JMP     start
-                .ORG    0x100
-start           MOVE    R4, INSTR
+                MOVE    R4, INSTR
                 MOVE    R1, 0x9ABCDEF1
                 MOVE    R2, @R4         ; 2
                 MOVE    R3++, 1
@@ -20,18 +18,17 @@ start           MOVE    R4, INSTR
         ?!Z     MOVE    R2, @R4         ; skipped
                 MOVE    R2, @R4         ; 15
         ?Z      MOVE    R2, @R4         ; 16
-                MOVE    R2, @R4         ; 17
                 JMP     j1
-j1              MOVE    R2, @R4         ; 19
+j1              MOVE    R2, @R4         ; 18
                 ADD     R15, R15, R0
-                MOVE    R2, @R4         ; 21
+                MOVE    R2, @R4         ; 20
                 MOVE    R6, R15++
                 HALT
-                MOVE    R2, @R4         ; 23
+                MOVE    R2, @R4         ; 22
                 MOVE    @j2, 0
 j2              HALT
-                MOVE    R2, @R4         ; 26
-                ADD     R2, @R4, R4++   ; 27
+                MOVE    R2, @R4         ; 25
+                ADD     R2, @R4, R4++   ; 26
                 MOVE    R2, @0xFFFFFF43  ; the high word
                 HALT
                 .ORG    0x1000

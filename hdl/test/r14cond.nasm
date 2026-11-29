@@ -2,9 +2,7 @@
 ; instructions and conditional reads; R14 as the source and the
 ; destination of shifts.
 COUNT           .EQU    0xFFFFFF01
-                JMP     start
-                .ORG    0x100
-start           MOVE    R10, scratch
+                MOVE    R10, scratch
                 MOVE    R11, COUNT
                 MOVE    @R11, 0
                 MOVE    R14, 0x48FFFFFF  ; Z = 1, U all ones
@@ -32,14 +30,13 @@ start           MOVE    R10, scratch
                 SUB[M]  R14--, R0, R0   ; register-direct: no flags; R14 = 0x01000000 then 0x01FFFFFF
         ?Z      MOVE    R2, 0xBAD
         ?!Z     MOVE    R3, @R10
-                MOVE[M] R14++, 0x4FFFFFFF  ; 0x4FFFFFFF then 0x51000000: N = 1, E = 1
+                MOVE[M] R14++, 0x4FFFFFFF  ; 0x4FFFFFFF then 0x51000000: N = 1, F0 = 1
         ?N      MOVE    R2, 6
-        ?E      MOVE    R3, @R10
+        ?F0     MOVE    R3, @R10
         ?Z      MOVE    R2, 0xBAD
                 MOVE    R1, @0x1[R14]   ; a read through SR with an adder, right after the two-cycle write
                 ADD     R1, R14++, R14  ; s0 = SR, R14 + 1, s1 = new SR
         ?!N     MOVE    R2, 0xBAD
-                MOVE    R14, 0x41000000  ; E = 1
 ; signed comparison with a read after it
                 MOVE    R1, 0x80000000
                 MOVE    R2, 1
@@ -56,10 +53,9 @@ start           MOVE    R10, scratch
                 CMP     R0, 1           ; C = 1: 0x45000000
                 0>0     R3, R14, 4      ; s0 = SR right after the flag write
                 0>0[M]  R3, R14, 4
-                0>0     R14, R14, 4     ; R14 = 0x04500000 | bit 24: C = 1, E = 0
+                0>0     R14, R14, 4     ; R14 = 0x04500000 | bit 24: C = 1, F0 = 0
         ?C      MOVE    R2, 7
-        ?E      MOVE    R2, 0xBAD
-                MOVE    R14, 0x41000000
+        ?F0     MOVE    R2, 0xBAD
                 CMP     R0, R0          ; Z = 1
         ?Z      0<0     R3, R1, @cnt    ; a conditional late shift with a read
         ?!Z     0<0     R3, R1, @cnt    ; skipped: no read

@@ -250,8 +250,7 @@ def program() -> list[str]:
         f"                .DAT    {', '.join(['0'] * TRAMPOLINE)}",
         "                ADD     R15, R12, start",
         f"                .ORG    0x{START:X}",
-        "start           MOVE    R14, 0x40000000  ; F0 = 1, U = 0",
-        "                MOVE    R1, 0",
+        "start           MOVE    R1, 0",
         "                MOVE    R15, b0",
     ]
     cases = list(itertools.product(range(8), repeat=3))

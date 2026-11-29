@@ -14,7 +14,9 @@
 -- that the count of requests in flight grows by at most the one the bus
 -- accepts, PREPARE's read or else the store that waits in st_r, when there
 -- is room, with the same model as PREPARE's; that the count stays in its
--- range; and when the bus accepts the store that waits.
+-- range; when the bus accepts the store that waits; and that a store
+-- waits only if WRITE queued one, or one waited that the bus did not
+-- accept.
 --
 -- The covers show four requests in flight, the FIFO of read data full,
 -- and a store that waits in st_r while four are in flight.
@@ -78,6 +80,13 @@ begin
    -- psl f_tag_grow : assert always f_first = '0' -> tag_cnt <= f_tag;
    -- psl f_st_acc : assert always
    --    st_acc = (st_valid and to_sl(tag_cnt < C_MAX_OUT) and not dbus_stall_i);
+   -- DBUS's half of PREPARE's f_st_queue: a store waits only if WRITE
+   -- queued one a cycle ago, or one waited then that the bus did not
+   -- accept, and none waits after a reset. formal_pipe_write.vhd has the
+   -- other half.
+   -- psl f_st_src : assert always (st_valid = '1' and rst_i = '0') ->
+   --    (prev(rst_i) = '0' and
+   --     (prev(st_i) = '1' or (prev(st_valid) = '1' and prev(st_acc) = '0')));
 
    -- psl c_four : cover {tag_cnt = C_MAX_OUT and rst_i = '0'};
    -- psl c_full : cover {rq_cnt = C_MAX_OUT and rst_i = '0'};

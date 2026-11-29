@@ -38,7 +38,10 @@
 -- the micro-operation retires: a micro-operation that takes two cycles
 -- writes its result and its condition in the first. And WRITE clears only
 -- the valid bit of a micro-operation it drops, so the first compares the
--- rest of a valid one alone.
+-- rest of a valid one alone. Two more need no model: WRITE takes no
+-- micro-operation in a cycle it flushes, and queues a store only from a
+-- valid micro-operation that stores, while PREPARE has no read on the
+-- bus.
 --
 -- RESET
 -- The first cycle is a reset.
@@ -189,6 +192,12 @@ begin
    --    (w.cond = f_cond or (f_cond_set = '1' and w.cond = f_cond_val));
    -- psl f_run : assert always (f_first = '0' and f_mode_free = '0' and f_mode = RUN_ST) ->
    --    w.mode = RUN_ST;
+   -- psl f_accept : assert always ready = '1' -> flush = '0';
+   -- WRITE's half of PREPARE's f_st_queue: it queues a store only from a
+   -- valid micro-operation that stores, while PREPARE has no read on the
+   -- bus. formal_pipe_dbus.vhd has the other half.
+   -- psl f_st_src : assert always st = '1' ->
+   --    (w.uop.valid = '1' and w.uop.store = '1' and rd_stb_i = '0');
    -- The invariants that make them inductive: the micro-operation agrees
    -- with its instruction word, the second cycle of one is of an operation
    -- with a register destination, and WRITE holds none while halted or

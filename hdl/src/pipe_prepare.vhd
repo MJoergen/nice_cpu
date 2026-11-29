@@ -471,9 +471,11 @@ begin
    -- never finds the condition false of an instruction that has made a
    -- data read (the data access rule of MICROARCH.md §5.3). The invariants
    -- after them make it all inductive. The proofs of DECODE, WRITE, and
-   -- DBUS prove most of the assumptions about them, all that need the
-   -- model registers here among them, and p_check in src/pipeline.vhd
-   -- asserts the rest in the whole core.
+   -- DBUS prove the assumptions about them, all that need the model
+   -- registers here among them. Two lie between the stages, that a flush
+   -- comes neither after a data read of the instruction here nor while
+   -- one waits to be issued, and p_check in src/pipeline.vhd asserts
+   -- them in the whole core.
 
    gen_formal : if G_FORMAL generate
       signal f_first     : std_logic := '1';   -- The first cycle
@@ -560,7 +562,8 @@ begin
       -- psl f_decoded : assume always seq_emit -> decoded_ok(uop_i);
 
       -- WRITE. formal/formal_pipe_write.vhd proves the first four of WRITE,
-      -- with the same model.
+      -- with the same model, and the last. p_check of src/pipeline.vhd
+      -- asserts f_keep and f_keep_read in the whole core.
       -- psl f_takes : assume always f_first = '0' ->
       --    (w_i.uop.valid = f_uop.valid and (f_uop.valid = '0' or w_i.uop = f_uop));
       -- psl f_sr_stable : assume always (f_first = '0' and f_sr_free = '0') -> w_i.regs(14) = f_sr;
@@ -574,7 +577,11 @@ begin
 
       -- DBUS: requests in flight, PREPARE's read among them, and the store
       -- that waits. formal/formal_pipe_dbus.vhd proves the first three of
-      -- DBUS, with the same model.
+      -- DBUS, with the same model. The last follows from a property of
+      -- DBUS and one of WRITE, f_st_src in the proof of each: a store
+      -- waits only if WRITE queued one a cycle ago or one waited then, and
+      -- WRITE queues one only from a valid micro-operation that stores,
+      -- while no read is on the bus.
       -- psl f_tags : assume always rst_i = '0' -> tag_cnt_i <= C_MAX_OUT;
       -- psl f_tag_grow : assume always f_first = '0' -> tag_cnt_i <= f_tag;
       -- psl f_st_acc : assume always

@@ -183,6 +183,10 @@ PREPARE's proof assumes four things that no stage's proof gives it, and `p_check
 
 **Fix:** assert them in the two proofs, and say so where the assumptions are.
 
+**Resolved.** WRITE's proof asserts `f_accept`. `f_st_queue` follows from two properties named `f_st_src`. WRITE's says that it queues a store only from a valid micro-operation that stores, while PREPARE has no read on the bus, which WRITE sees on `rd_stb_i`, so nothing of the assumption stays between the stages. DBUS's says that a store waits only if WRITE queued one a cycle ago, or one waited then that the bus did not accept, and that none waits after a reset. `p_check` no longer asserts the two, as it asserts none of the others that a stage's proof holds, and it keeps `f_keep` and `f_keep_read`. The comments at the assumptions and hdl/README.md say which proof holds which.
+
+Four faults in scratch copies fail the proofs: a store queued beside a read fails WRITE's `f_st_src`, an accept in a cycle with a flush fails `f_accept`, a store register that a read sets fails DBUS's `f_st_src`, and one that the reset leaves fails the bus checker's `f_reset` first. The proofs and covers of WRITE, DBUS, and PREPARE pass, the 12 cycles and the cover of the whole core, and all 597 lines of the simulations in nvc.
+
 ### 3.2 WRITE's properties with three modes
 
 `formal/formal_pipe_write.vhd`, since WRITE has no mode for a wait or a vector:

@@ -1812,7 +1812,8 @@ bus while the read is stalled. It also proves PREPARE's assumptions about
 DBUS: the count of requests in flight stays in its range, and grows by at
 most the one request the bus accepts, and the bus accepts the access that
 waits in `st_r` exactly when fewer than `C_MAX_OUT` are in flight and the
-bus does not stall.
+bus does not stall. And one waits there only if WRITE queued it the cycle
+before, or it waited then and the bus did not accept it.
 
 `formal_pipe_write` proves for every cycle, with every input free, that a
 halted WRITE stays halted until reset, and that neither a halted nor a
@@ -1835,6 +1836,9 @@ with a flush or a reset, or in `PAUSED_ST`, where a register write may
 set R14; WRITE's condition likewise, while it holds an instruction's
 first micro-operation, or else to the condition PREPARE found for the
 one it holds; and WRITE leaves `RUN_ST` only with a flush or a reset.
+Two more need no model: WRITE takes no micro-operation in a cycle it
+flushes, and it queues a store only from a valid micro-operation that
+stores, while PREPARE has no read on the bus.
 These are weaker than what PREPARE's proof assumed before: a
 micro-operation of two cycles changes SR and the condition in its first,
 and WRITE clears only the valid bit of a micro-operation it drops. The
@@ -1845,9 +1849,13 @@ its instruction word, is what PREPARE's proof asserts as `f_out_decoded`.
 So every assumption of a stage proof is proven of the stage it names, or
 checked in the whole core by `p_check` in `src/pipeline.vhd`, on every
 simulation and in `formal_pipeline`. DECODE's proof discharges PREPARE's
-assumptions about DECODE, and the proofs of WRITE and DBUS most of those
-about them, all that need PREPARE's model registers among them. `p_check`
-asserts the rest: `f_keep`, `f_keep_read`, `f_accept`, and `f_st_queue`.
+assumptions about DECODE, and the proofs of WRITE and DBUS those about
+them, all that need PREPARE's model registers among them. One,
+`f_st_queue`, that a store waits in DBUS only if one could have come,
+follows from a property of each of the two proofs, `f_st_src`. `p_check`
+asserts the two that lie between the stages, `f_keep` and `f_keep_read`:
+no flush comes after a data read of the instruction in PREPARE, nor
+while one waits to be issued.
 
 `formal_pipeline` puts `core_check` on the pipelined core, with 8 requests
 waiting at most on the instruction bus and 4 on the data bus. The core's

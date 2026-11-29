@@ -1538,8 +1538,9 @@ and the address of the hit, and `test/break_stops.py --watch` writes the
 same from the `w` notices. `make test` compares the two for
 `test/watches.nasm`, `watches`, and on a stalling memory,
 `watches_stall`: reads and writes in each addressing mode, two reads in
-one step, a skipped read, a read that must not pass a hit before it, an
-I/O store, and a jump through memory.
+one step, a skipped read, a read that must not pass a hit before it, a
+read and a write of a word whose writes alone are watched, an I/O store,
+and a jump through memory. Each of the four watchpoints hits.
 
 With the generic `G_RETIRE_LOG`, `tb_core` writes a retire log: a line
 for each step the core reports, with the cycle it is reported in,

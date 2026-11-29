@@ -82,6 +82,8 @@ With a fault in both cores, "watchpoint 1 never hits", the four runs of `watches
 
 **Fix:** a store to `OTHER` after its read. Tried: `w 1` comes twice, and the fault then fails the four runs.
 
+**Resolved.** `test/watches.nasm` stores to `OTHER` after it reads it, so each pass has a stop at watchpoint 1, and the list is `1Erw 1Fw FFFFFF20w 1Dr`. The four runs of `watches` pass on both cores, with `w 1` twice in each list of stops. In a copy with the fault, a watchpoint 1 that never hits in either core, the four lists of stops fail.
+
 ### 2.2 The random programs loop
 
 `RANDOM_STEPS` is 3000, for 30 seeds. The steps were the range over which the interrupt requests of a run were spread. A random program has little to run for that long: 28 of the 30 reach the limit, and 21 end in one loop of at most 13 instructions for their last 2735 steps or more. Seed 30 runs one word, a `?!F1 JMPR` to itself, 2983 times: a jump back may pick itself as its target. A loop closed by `?!F1` or `?!F0` never ends unless R14 is written.

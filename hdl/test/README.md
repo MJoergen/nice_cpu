@@ -54,7 +54,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [shiftjump.nasm](shiftjump.nasm) | Every shift with R15 as its destination, `0<0` among them, whose opcode is `MOVE`'s. |
 | [pausepatch.nasm](pausepatch.nasm) | A word of code that `tb_core` writes while the core is paused, with its hand-checked trace in [pausepatch.expected](pausepatch.expected). |
 | [breaks.nasm](breaks.nasm) | Stops at breakpoints in a loop, at a data read, at a false condition, and at a jump target. |
-| [watches.nasm](watches.nasm) | Stops at watchpoints: at a read and a write of one word, two reads in one step, a store into the math unit, and a jump through a table. |
+| [watches.nasm](watches.nasm) | Stops at each of four watchpoints: at a read and a write of one word, two reads in one step, a write of a word whose reads are not watched, a store into the math unit, and a jump through a table. |
 | [break_stops.py](break_stops.py) | Lists the stops of a program at its breakpoints and watchpoints on the emulator, over the debug link, as `tb_core` lists the core's. |
 | [bubble.nasm](bubble.nasm) | Measures the bubbles of the pipelined core with the cycle counter, and checks itself. |
 | [readwait.nasm](readwait.nasm) | Data reads that wait for their condition and for an older micro-operation, which `tb_core` counts on the pipelined core. |

@@ -249,12 +249,14 @@ BREAK_GENERICS = "-gG_BREAK_AT=$(BREAKS_breaks)" -gG_BREAK_LOG=stops.out
 
 # test/watches.nasm stops after the steps that hit the watchpoints of
 # WATCH_watches: reads and writes in each addressing mode, two reads in
-# one step, a skipped read, a read that must not pass a hit before it, an
-# I/O store, and a jump through memory (doc/DEBUG.md §6). tb_core's
+# one step, a skipped read, a read that must not pass a hit before it, a
+# read and a write of a word whose writes alone are watched, an I/O
+# store, and a jump through memory (doc/DEBUG.md §6). Each of the four
+# watchpoints hits. tb_core's
 # G_WATCH_AT sets them, and check_breaks compares the stops, with the
 # watchpoint and the address of each hit, with the emulator's. The run
 # watches_stall does the same on a stalling memory.
-WATCH_watches = 1Crw 1Dw FFFFFF20w 1Br
+WATCH_watches = 1Erw 1Fw FFFFFF20w 1Dr
 WATCH_watches_stall = $(WATCH_watches)
 WATCH_GENERICS = "-gG_WATCH_AT=$(WATCH_watches)" -gG_BREAK_LOG=stops.out
 

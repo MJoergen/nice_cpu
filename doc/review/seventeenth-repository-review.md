@@ -265,6 +265,8 @@ hdl/README.md's table of ports says "Simulation only" of `retire_o`, and `hdl/ti
 - **A pause that lets the pipeline drain**, in place of the flush at the boundary. It is a new design with no saving in sight.
 - **R14 and `@R0` as destinations as often as the others in the random programs.** Their share of the instructions run changes by a point.
 
+**Resolved.** The first, which was measured, is in [decisions.md](decisions.md), as §4.2 now tells a reader that `make timing` does not see those paths. The other three stay here.
+
 ## 6. What was checked, and found right
 
 - **The debugger's stops.** The count of commits, rule 4, `after_go`, `brk_wait`, and the step boundary of WRITE all serve the pause, the breakpoints, and the watchpoints, and came for them (#48). Each mode of `tb_core` has a part of its own: pulses that are withdrawn, a pause that is held, single steps, and a pause that meets a breakpoint.

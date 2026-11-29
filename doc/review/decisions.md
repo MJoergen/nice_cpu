@@ -462,3 +462,11 @@ proposed again. The open items are the
 - **One WAV file with both streams of the sound** (#216), mixed at
   55930 Hz. It would need a conversion of the player's rate, and would
   not be exact, so `--pcm-wav` writes a file of its own.
+- **A register between the core and the counters** (seventeenth review
+  §5), for `instret_o`, `retire_o`, and the bus events, whose paths
+  `make timing` does not see. It can be done with no change to what a
+  program reads: the counters take every input a cycle late and return
+  their next value. It gains nothing that can be measured. In a build of
+  the core with the counters, out of context, the worst path into them
+  went from 1.20 to 1.48 ns of slack, inside the range of a placement,
+  where the core's own worst had 0.53 ns.

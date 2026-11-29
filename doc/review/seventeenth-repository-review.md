@@ -135,6 +135,8 @@ The run `limit` was `nmi`, a step limit at the NMI. It is a step limit of 6 now,
 
 **Fix:** one command and the `HALT` in `tb_link`, and the right name for the host.
 
+**Resolved.** `tb_link` runs two programs for the halt reason 2: the control command 31, and the `HALT` with bit 0 set. The steps at the end of `tb_debug_link` are named for what they check, a host that turns no feature on, which gets no notice but `h`.
+
 ### 2.6 Set-up for E, VBASE, and the vector tables
 
 The test programs keep lines that served the interrupts:

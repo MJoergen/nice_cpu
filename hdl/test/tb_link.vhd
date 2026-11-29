@@ -56,8 +56,8 @@
 --   0xFFFFFFD0 to 0xFFFFFFD3 and of 0xFFFFFFDC to 0xFFFFFFDF, and
 --   0xFFFFFFD7, which read 0 and take no write, and the bits of the
 --   control register above bit 5, which read 0;
--- * the halt reason 2, with its notice, for the reserved control commands
---   1, 2, 3, and 31, and a HALT with a bit of 20 to 0 set.
+-- * the halt reason 2, with its notice, for the reserved control command
+--   31 and a HALT with bit 0 set.
 -- The run stops with status 0 when every check passes, and 1 at the first
 -- that fails.
 
@@ -1145,12 +1145,9 @@ begin
       quiet("the reserved words");
 
 
-      -- The halt reason 2 (DEBUG.md §6), as niceemu halts with it: the
-      -- reserved control commands 2, 1, and 3, the last one, 31, and a
-      -- HALT with bit 0 set, which is reserved too.
-      halts_with("0C400000", "0001", '2', "control command 2");
-      halts_with("0C200000", "0001", '2', "control command 1");
-      halts_with("0C600000", "0001", '2', "control command 3");
+      -- The halt reason 2 (DEBUG.md §6), as niceemu halts with it: a
+      -- reserved control command, 31, and a HALT with bit 0 set, which is
+      -- reserved too. emulator/test/reserved.nasm runs every command.
       halts_with("0FE00000", "0001", '2', "control command 31");
       halts_with("0C000001", "0001", '2', "a HALT with bit 0 set");
 

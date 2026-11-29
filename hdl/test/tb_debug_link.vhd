@@ -58,7 +58,8 @@
 --   the lowest number ahead of a breakpoint at a stop of the core's own
 --   and after a step, the stop register and the address of the hit until
 --   the go on, and a reset that clears them;
--- * a host of version 1, which loads, starts, and restarts (DEBUG.md §9);
+-- * a host that turns no feature on, which loads, starts, and restarts,
+--   and gets no notice but `h` (DEBUG.md §9);
 -- * the side client: the memory while held, reads all the time beside the
 --   host's packets, a clear between two words of a host's W, a start, the
 --   errors and the registers while running, and a pause and a step that
@@ -1509,28 +1510,28 @@ begin
          severity failure;
       quiet("reset");
 
-      -- A host of version 1 (DEBUG.md §9): it writes bits 0 to 3 of the
-      -- control register only, loads, starts, and restarts, and gets no
-      -- notice but h.
+      -- A host that turns no feature on (DEBUG.md §9): it writes bits 0 to
+      -- 3 of the control register only, loads, starts, and restarts, and
+      -- gets no notice but h.
       core_halt <= '0';
       send(C_ESC & "WFFFFFFF000010000000D#C6");
-      expect(C_ESC & "kFFFFFFF00001#46", "old host: clear");
+      expect(C_ESC & "kFFFFFFF00001#46", "plain host: clear");
       send(C_ESC & "W00000100000111223344#2D");
-      expect(C_ESC & "k000001000001#AD", "old host: load");
+      expect(C_ESC & "k000001000001#AD", "plain host: load");
       for run in 1 to 2 loop
          send(C_ESC & "WFFFFFFF0000100000008#BA");
-         expect(C_ESC & "kFFFFFFF00001#46", "old host: start");
+         expect(C_ESC & "kFFFFFFF00001#46", "plain host: start");
          core_halt <= '1';
-         expect(C_ESC & "h01#C9", "old host: halt");
+         expect(C_ESC & "h01#C9", "plain host: halt");
          send(C_ESC & "RFFFFFFF00002#2E");
-         expect(C_ESC & "rFFFFFFF000020000000A00000001#60", "old host: control and reason");
+         expect(C_ESC & "rFFFFFFF000020000000A00000001#60", "plain host: control and reason");
          send(C_ESC & "WFFFFFFF000010000000D#C6");
-         expect(C_ESC & "kFFFFFFF00001#46", "old host: clear after the halt");
+         expect(C_ESC & "kFFFFFFF00001#46", "plain host: clear after the halt");
          core_halt <= '0';
       end loop;
       send(C_ESC & "R000001000001#94");
-      expect(C_ESC & "r00000100000100000000#34", "old host: cleared");
-      quiet("old host");
+      expect(C_ESC & "r00000100000100000000#34", "plain host: cleared");
+      quiet("plain host");
 
       -- The side client (contract g of debug_link): it reaches the memory
       -- while the processor is held, and the host sees what it wrote.

@@ -1287,7 +1287,7 @@ go on from the written R15, also at an enabled breakpoint, and `e04` while
 held, halted, and running, and with `rx_flow_i`, a flood of console bytes
 to the echo program with none lost, and a byte that a paused program's
 full buffer loses with `o`, with the go on behind it, the halt reason 2
-for the reserved control words, the commands 1, 2, 3, and 31, and for a
+for a reserved control word, the command 31, and for a
 `HALT` with bit 0 set, and the
 reserved words of the link while the core is held, which read 0 and take
 no write. Its input buffer

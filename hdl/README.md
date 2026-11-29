@@ -1298,9 +1298,10 @@ the link can reach them; and an instruction ACK that comes after a hold
 reset the core is ignored, as Wishbone ignores an ACK while CYC is low.
 
 `tb_trace` runs four times, each against the emulator on the same
-program: with the full trace, without the trace, and stopped at two
-step limits. The output and exit status of each run must match the
-emulator's exactly.
+program: with the full trace, without the trace, stopped at a step
+limit, and with the limit at the step that halts, which ends as a halt
+and not at the limit. The output and exit status of each run must match
+the emulator's exactly.
 
 `tb_core` runs these programs on the core that its generic `G_CORE` names:
 `pipeline` by default, or `multicycle`. Both cores have the same ports,

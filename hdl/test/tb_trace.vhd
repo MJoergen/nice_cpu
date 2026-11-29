@@ -123,7 +123,6 @@ begin
    p_core : process
       variable regs_v : t_regs := C_REGS_RESET;
       variable iw_v   : std_logic_vector(31 downto 0);
-      variable data_v : std_logic_vector(31 downto 0);
       variable step_v : t_retire;
 
       -- One Wishbone read on the instruction bus, of the pair that holds the
@@ -144,7 +143,7 @@ begin
          end if;
       end procedure fetch;
 
-      -- One Wishbone access on the data bus. A read leaves its data in data_v.
+      -- One Wishbone access on the data bus.
       procedure access_data(we   : std_logic;
                             addr : std_logic_vector(31 downto 0);
                             data : std_logic_vector(31 downto 0)) is
@@ -158,7 +157,6 @@ begin
          dbus_stb      <= '0';
          wait until rising_edge(clk) and dbus_ack = '1';
          dbus_cyc      <= '0';
-         data_v        := dbus_data_in;
       end procedure access_data;
 
       -- Report a step for one cycle.

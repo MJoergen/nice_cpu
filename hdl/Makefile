@@ -138,14 +138,14 @@ $(OPM_RUNS:%=run/opm/%): run/opm/%:
 # tb_trace stands in for the core and runs test/trace.nasm. Each run's output
 # and exit status must equal those of the emulator on the same program, with
 # the same steps. The runs are: the full trace; no trace; a step limit
-# right after the skipped instruction; and a step limit right before the
-# halt.
+# right after the skipped instruction; and a step limit at the step that
+# halts, which ends as a halt.
 TRACE_RUNS = full quiet skip limit
 GENERICS_quiet = -gG_TRACE=false
 GENERICS_skip  = -gG_MAX_STEPS=4
 OPTS_skip      = -t -n 4
-GENERICS_limit = -gG_MAX_STEPS=6
-OPTS_limit     = -t -n 6
+GENERICS_limit = -gG_MAX_STEPS=7
+OPTS_limit     = -t -n 7
 OPTS_full      = -t
 
 define check_trace

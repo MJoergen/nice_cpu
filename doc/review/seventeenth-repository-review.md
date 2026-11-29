@@ -125,6 +125,8 @@ The run `limit` was `nmi`, a step limit at the NMI. It is a step limit of 6 now,
 
 **Fix:** the limit at 7, the step of the halt. Tried: it passes, with "Halted (reserved control instruction) after 7 steps".
 
+**Resolved.** The run `limit` has its limit at 7, the step of the halt, and must end as the emulator's does: "Halted (reserved control instruction) after 7 steps" and the exit status 2. A `sim/trace.vhd` that stops at the limit before it looks at the halt fails the run, and passed the old one. `tb_trace`'s variable for the data of a read, which nothing read, is gone.
+
 ### 2.5 Five programs for one halt reason, and a host of version 1
 
 `tb_link` runs five programs for the halt reason 2: the control commands 1, 2, 3, and 31, and a `HALT` with bit 0 set. They replaced the tests of the reasons 3 and 4. Each core has one branch for them, `iw(25 downto 0) /= 0`, the link sees one code, and `emulator/test/reserved.nasm` runs every command on both cores.

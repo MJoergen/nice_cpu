@@ -27,10 +27,13 @@
 -- bus accepts. The skip and jump counters count the steps that the core
 -- reports on retire_i: a skipped instruction, and one that writes R15
 -- (writes_r15 of nice_pkg). A step that halts is neither: only a control
--- word halts, which ran and writes no register. A core reports a step
--- no later than the cycle in which it counts its instruction on instret_i,
--- and issues no read of a younger instruction before then, so a read of a
--- counter counts what came before it, as a read of INSTR_LO does.
+-- word halts, which ran and writes no register. A read of a counter
+-- counts what came before it, as a read of INSTR_LO does: a core issues
+-- no read of a younger instruction before it has counted the older one
+-- on instret_i. It counts a skipped instruction, which makes no read, in
+-- the cycle it reports it, and it issues no younger read while a write
+-- of R15 has not retired. The pipelined core counts an instruction with
+-- a data read before it reports it.
 --
 -- A read of a low word returns the low word of its counter as it is in the
 -- cycle the read is accepted, and copies the whole counter into the

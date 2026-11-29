@@ -840,7 +840,9 @@ system built from them must follow these rules:
   waits on the bus. The event counters take the core's `retire_o` and its
   own data bus, before the debug link joins it. A read or a store counts
   when the bus accepts it, and a skip or a jump in the cycle of its
-  retire report, which is no later than its `instret_o`, so a
+  retire report. That is the cycle of its `instret_o` for a skipped
+  instruction, which makes no read, and no younger read is issued
+  behind a write of R15 (§5.3, rule 2). So a
   read of a counter counts the same events as in the emulator.
   `emulator/test/events.nasm` checks this on both cores.
 - **Clock.** `hdl/src/tod.vhd` at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES §10),

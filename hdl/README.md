@@ -909,9 +909,11 @@ the debug link's. A data read or a store counts in the cycle that the bus
 accepts it. A step counts as a skip if it was skipped,
 and else as a jump if it writes R15 (`writes_r15` of `nice_pkg`). A step
 that halts is neither: only a control word halts, which ran and writes
-no register. Both cores report a step no
-later than its `instret_o`, so a read of a counter counts what came before
-it, as in the emulator.
+no register. A read of a counter counts what came before it, as in the
+emulator. The pipelined core counts an instruction with a data read on
+`instret_o` before it reports it, but a skipped instruction makes no
+read, so it is counted and reported in one cycle, and no younger read is
+issued behind a write of R15 (MICROARCH.md §5.3, rule 2).
 
 The microsecond counter counts in the cycles that the cycle counter counts.
 An accumulator adds 1000000 in each of them. When the sum reaches the

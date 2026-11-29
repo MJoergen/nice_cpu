@@ -232,6 +232,8 @@ While a watchpoint is enabled, PREPARE issues no first data read of an instructi
 
 **Fix:** the three sentences, with that reason.
 
+**Resolved.** `src/perf.vhd`, MICROARCH.md §8, and hdl/README.md give the reason that holds: a core issues no read of a younger instruction before it has counted the older one, a skipped instruction makes no read and is counted in the cycle it is reported, and no younger read is issued behind a write of R15. They say that the pipelined core counts an instruction with a data read before it reports it.
+
 ### 4.2 `retire_o` is read on a board
 
 hdl/README.md's table of ports says "Simulation only" of `retire_o`, and `hdl/timing.tcl` leaves its paths out, "which only the trace and the statistics read". The event counters read it (DEVICES.md §3), and a board wires it to them. In a build of the core with the counters, out of context, the worst path into them had 1.20 ns of slack, from WRITE's micro-operation into the jump counter, where the core's own worst had 0.53 ns.

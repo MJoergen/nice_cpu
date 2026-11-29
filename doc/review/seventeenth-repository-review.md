@@ -22,7 +22,17 @@ A search of `hdl/` for the removed names (`interrupt`, `irq`, `nmi`, `vbase`, `i
 
 Four ideas were weighed and are not proposed (§5), one of them measured.
 
-Nothing is fixed, committed, or filed: this file and its line in REFERENCES.md are the only changes to the tree.
+**Every finding is closed** on `dev-V3.1`, with a commit for each or for a pair, and a **Resolved** paragraph under each. Every store of the pipelined core retires as it goes into DBUS's register (§1.1): the float benchmark takes 3.2% fewer cycles, and 4.8% fewer with the FPU inline. A control word no longer counts as a change of SR (§1.2), and the event counters count every step (§1.3). Watchpoint 1 hits (§2.1), the random programs are 100 of 300 steps (§2.2), every reserved word of the link is read (§2.3), `tb_trace`'s limit is at the step that halts (§2.4), two programs stand for the halt reason 2 (§2.5), and the set-up of the interrupts is out of the test programs (§2.6). One finding came while fixing: the breakpoint at a jump's target hit nowhere (§2.7). The proofs of WRITE and DBUS hold two of PREPARE's assumptions for every cycle (§3.1), WRITE's properties say the same with less (§3.2), and the checks that checked nothing are out (§3.3). The sentences of §4 are put right, and the idea that was measured is in decisions.md (§5).
+
+Three issues came of it: #223, a formal check of the hold for a watchpoint (§3.4); #224, a step after a pause inside the bound of the whole core's check (§3.5); and #225, why the core grew.
+
+**Three things are worse than before, or not known.** The pipelined core is larger since §1.1: 7521 LUTs at the median of `make timing-spread`, where 7090, with the registers as before. It lost logic there, and the cause was not found (#225). The cycle model is within 4% of the core for `float.c` with `--inline-fpu`, where it was within 1%, by two errors that canceled. And the 1.62 M cycles a frame of the MP3 decoder of #217 were not measured again, as its sources are not in the repository.
+
+The timing is no worse. Over the seven variants of `make timing-spread` on the MEGA65, the core's median slack is 0.394 ns in the `default` flow, where 0.255, and 0.183 ns in the `timing` flow, where 0.165, and the budget is met in 7 and 6 of the 7 runs, where 4 and 4. hdl/README.md has the table of both flows, run on the head.
+
+On the result `make test` passes, with 1845 lines of `PASS`, and so do every `make typecheck`, `make -C hdl lint`, the 45 jobs of `make -C hdl formal`, the 653 programs of `make -C hdl programs` on each core in nvc, and `release.py figures`. The benchmark's programs, Dhrystone, and CoreMark ran on the pipelined core in nvc after §1.2, with their results checked. Not run: `make slow` as a whole, with those programs on the multi-cycle core, whose RTL changed only in a comment and a property, and `make -C emulator window-test` and `make ymfmcheck`, which the fixes do not touch.
+
+What is left is the release's: the push of `dev-V3.1`, a green CI run on the new head, and `release.py check`, whose stamp is of an older head. The table of hdl/README.md for what a system may add to the core's ports is of 2026-11-25, one run of each flow and board, and was not run again. On the MEGA65, the seven runs of each flow now leave `dbus_ack_i` 1.4 to 3.1 ns and `instret_o` 2.3 to 3.5 ns, inside the nanosecond that the table allows itself. The board needs no change: there only the counters read `instret_o` and `retire_o`.
 
 ## 1. Rules and terms that the interrupts left
 

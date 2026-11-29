@@ -1,6 +1,6 @@
 # hdl/formal
 
-The formal checks: the checkers of the ports, and a wrapper and a SymbiYosys job for each unit that is checked. The sound and its sample player have none. [hdl/README.md](../README.md#the-formal-checks) says how to run them and what each proves.
+The formal checks: the checkers of the ports, and a wrapper and a SymbiYosys job for each unit that is checked. [hdl/README.md](../README.md#the-formal-checks) says how to run them and what each proves.
 
 | File | What it is |
 |---|---|
@@ -41,5 +41,9 @@ The formal checks: the checkers of the ports, and a wrapper and a SymbiYosys job
 | [mpu.sby](mpu.sby) | The SymbiYosys job for it. |
 | [formal_fpu.vhd](formal_fpu.vhd) | The FPU, with a free stand-in for its arithmetic unit, with checks of its bus port, and with `G_STACK`, of its stack, whose properties are in `src/fpu.vhd`. |
 | [fpu.sby](fpu.sby) | The SymbiYosys job for it: the bus for every command (`prove`), and the bus and the stack for the commands of the stack (`prove_stack`). |
+| [formal_opm.vhd](formal_opm.vhd) | The sound, with free stand-ins for its sample clock and its engine, with checks of its bus port and its FIFO, whose properties are in `src/opm.vhd`. |
+| [opm.sby](opm.sby) | The SymbiYosys job for it: the proof with the FIFO of 64 writes, and the covers with a FIFO of 4. |
+| [formal_pcm.vhd](formal_pcm.vhd) | The sample player with checks of its bus port and its FIFO, whose properties are in `src/pcm.vhd`. |
+| [pcm.sby](pcm.sby) | The SymbiYosys job for it: the proof with the FIFO of 4096 samples, and the covers with a FIFO of 4 at 1 MHz. |
 | [formal_debug_link.vhd](formal_debug_link.vhd) | The debug link with checks of its ports, whose other properties are in `src/debug_link.vhd`. |
 | [debug_link.sby](debug_link.sby) | The SymbiYosys job for it: the proofs with a free side client, and the covers without one (`cover`) and with one (`cover_side`). |

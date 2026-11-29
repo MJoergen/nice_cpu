@@ -831,14 +831,20 @@ which `emulator/test/opm_tables.py --vhdl` writes from the model's, and
 `make test` checks that it is current (`make opmcheck`).
 
 `make timing UNIT=opm` places the sound alone, out of context
-([Timing](#timing)). On the MEGA65 with the default flow, on 2026-11-27,
-it leaves +1.939 ns on its own paths, +5.798 ns at its inputs, and
+([Timing](#timing)). On the MEGA65 with the default flow, on 2026-11-29,
+it leaves +2.552 ns on its own paths, +5.039 ns at its inputs, and
 +7.958 ns at its outputs. It takes 1451 LUTs, 172 of them distributed
 RAM, 774 registers, 3 block RAMs of 18 Kb, and 1 DSP: the ROMs of the
 sine, of the exponential, and of the phase steps, and the multiplier of
 the phase step.
 
-`tb_opm` checks it against the vectors of the model (What the tests check).
+`tb_opm` checks it against the vectors of the model (What the tests check),
+and `formal/opm.sby` proves its port and its FIFO, with free stand-ins
+for the sample clock and the engine (The formal checks). The generic
+`G_FIFO_BITS`, 6 by default, gives the FIFO 2 ** `G_FIFO_BITS` writes:
+DEVICES.md §12.3 wants 64, and the job's covers take 4. `G_FORMAL`
+puts the stand-ins in and adds the properties. A system leaves both as
+they are.
 
 ## The sample player
 
@@ -873,7 +879,11 @@ On the MEGA65 with the default flow, on 2026-11-27, it leaves +4.133 ns
 on its own paths, +5.399 ns at its inputs, and +5.138 ns at its outputs.
 It takes 184 LUTs, 137 registers, and 4 block RAMs of 36 Kb.
 
-`tb_pcm` checks it (What the tests check).
+`tb_pcm` checks it (What the tests check), and `formal/pcm.sby` proves
+its port and its FIFO (The formal checks). The generic `G_FIFO_BITS`,
+12 by default, gives the FIFO 2 ** `G_FIFO_BITS` samples: DEVICES.md
+§12.7 wants 4096, and the job's covers take 4. `G_FORMAL` adds the
+properties. A system leaves both as they are.
 
 ## The performance counters
 
@@ -1584,16 +1594,15 @@ formal/UNIT/TASK` runs one task, for example `make formal/pipe_fetch/prove`.
 | `fpu` | The FPU's port for every command, and its stack against a model of DEVICES.md §11.4 for the commands of the stack. | k-induction, Boolector | seconds, and about 12 minutes for `prove_stack` |
 | `mpu` | The math unit's port, its waits, its quotients and remainders for every pair of operands, its bit counts, and its square root. | k-induction, Boolector | about 2 minutes |
 | `debug_link` | The debug link's ports and the guarantees of its header, with and without a ROM. | k-induction of depth 4, Yices | seconds |
+| `opm` | The sound's port and FIFO: each request gets one ACK, and a held write ends at the next sample. | k-induction of depth 4, Yices | seconds |
+| `pcm` | The sample player's port and FIFO, as for the sound. | k-induction of depth 4, Yices | seconds |
 
 Each job also has a `cover` task, with Yices, or Boolector for
 `nice_pkg`, and `debug_link` a `cover_side` for its side client. The
 times are those of one `make formal` with Yosys 0.56, all jobs at once
 on 20 CPUs. The paragraphs below say what each job assumes and asserts.
 
-The sound and its sample player, `opm.vhd` and `pcm.vhd`, have no job
-(#219). Their test benches alone check their ports, with the write that
-a full FIFO holds: `tb_opm` and `tb_pcm` (What the tests check). The
-FPU's arithmetic unit has none either, as `formal_fpu` puts a free
+The FPU's arithmetic unit has no job, as `formal_fpu` puts a free
 stand-in in its place, below.
 
 `formal_multicycle` connects the multi-cycle core to `core_check`, which
@@ -2034,3 +2043,33 @@ Boolector proves `prove` in seconds and `prove_stack` by k-induction of
 depth 5 in about 12 minutes, or 20 beside other jobs. The covers show a read of
 X_W that waits for the unit, a write that waits for a command, and
 three ACKs owed at once.
+
+`formal_opm` checks the sound with free stand-ins for its sample clock
+and its engine, which `src/opm.vhd` puts in place of the accumulator
+and `src/opm_engine.vhd` under `G_FORMAL`: a sample is due in any
+cycle, and the engine is ready again in any cycle after a start or a
+reset. It assumes what the simulation asserts, that a sample is due
+only once the one before it has started. So the proof covers the bus
+and the FIFO, and `tb_opm` checks the samples and their rate. With a
+count of the ACKs owed, it asserts that at most one is owed, that an
+ACK comes only when one is, that STALL is high exactly while a write is
+held, and that every other request is acknowledged in the next cycle.
+A write is held only while the FIFO is full, or was full in the cycle
+before, when a sample took a write from it. A held write goes in at the
+latest in the cycle after the next sample, and is acknowledged in the
+cycle after it goes in. How long that is, at most a sample's time, is
+the sample clock's, which `tb_opm` checks. A reset leaves no request held and no ACK. `prove`
+runs with the FIFO of 64 writes, and `cover`, with `G_FIFO_BITS` 2, a
+FIFO of 4, shows a held write that ends with its ACK at a sample, a
+write that goes into the FIFO that a reset by a program emptied, and a
+sample. The properties are in `src/opm.vhd`, as they name its
+registers; `formal_opm` has the assumptions on the master.
+
+`formal_pcm` checks the sample player with its own sample clock, as the
+bus does not depend on it, and asserts what `formal_opm` does of the
+sound. A held write also needs the rate not 0, so that a sample
+comes, and the rate is 0 or 1000 to 48000. `prove` runs with the FIFO
+of 4096 samples at 100 MHz, and `cover` with a FIFO of 4 at 1 MHz, so
+that a sample comes 21 cycles after a write of the rate 48000. It shows a held write that
+ends with its ACK at a sample, a write to a full FIFO that the rate 0
+drops, and a write after a reset by a program.

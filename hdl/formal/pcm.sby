@@ -1,0 +1,27 @@
+# The sample player (formal_pcm.vhd, and the properties under G_FORMAL in
+# pcm.vhd). "prove" proves the assertions of the bus and the FIFO for
+# every cycle by k-induction, with the FIFO of 4096 samples at 100 MHz.
+# "cover" reaches each cover statement, with a FIFO of 4 at 1 MHz.
+
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+prove: depth 4
+cover: mode cover
+cover: depth 30
+
+[engines]
+smtbmc yices
+
+[script]
+plugin -i ghdl
+prove: ghdl --std=08 -fpsl pcm.vhd formal_pcm.vhd -e formal_pcm
+cover: ghdl --std=08 -fpsl -gG_FIFO_BITS=2 -gG_CLK_HZ=1000000 pcm.vhd formal_pcm.vhd -e formal_pcm
+prep -top formal_pcm
+
+[files]
+../src/pcm.vhd
+formal_pcm.vhd

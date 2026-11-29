@@ -132,7 +132,7 @@ to 64 bits, `(int64_t)a * b`, with one product of the math unit
   in the timing flow; over the seven orders of its functions of `make
   timing-spread UNIT=fpu`, the medians are 1.026 and 0.879 ns, and the
   budget lies inside the range of both flows. It still meets 100 MHz.
-  On 2026-11-27, the sound leaves 1.939 ns, 5.798 ns at its inputs,
+  On 2026-11-29, the sound leaves 2.552 ns, 5.039 ns at its inputs,
   and 7.958 ns at its outputs, and the sample player 4.133, 5.399, and
   5.138 ns: both meet the FPU's budget, which they share.
 - Zig stays 0.17.0.
@@ -252,8 +252,12 @@ to 64 bits, `(int64_t)a * b`, with one product of the math unit
   1 DSP, and the player 184 LUTs, 137 registers, and 4 block RAMs of
   36 Kb.
 - `tb_opm` replays the model's vectors on the sound, each of 20000
-  samples with two resets by a program, and `tb_pcm` checks the player. Neither has a formal check
-  (#219).
+  samples with two resets by a program, and `tb_pcm` checks the player.
+  `formal/opm.sby` and `formal/pcm.sby` prove the ports and the FIFOs of
+  both (#219): each request gets one ACK, in order, and a held write
+  ends at the next sample. The sound's engine and sample clock are free
+  stand-ins in the proof, under the new generic `G_FORMAL`, and
+  `G_FIFO_BITS` makes the FIFOs short for the covers.
 - The FPU keeps the start of a function, and X and Y, in registers
   (#194, #211), runs its steps faster (#164), and reduces a huge
   argument of `SIN`, `COS`, and `TAN` (#185). It takes 10090 LUTs and

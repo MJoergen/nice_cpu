@@ -38,6 +38,18 @@
 -- RESET
 -- Reset, by rst_i or by a write of the status, empties the FIFO, sets
 -- the rate to 0, and clears the underrun flag and the accumulator.
+--
+-- FORMAL
+-- With G_FORMAL, the assertions below hold for formal/formal_pcm.vhd,
+-- which leaves every input free. f_owed counts the requests accepted and
+-- not yet acknowledged, and they say that at most one is owed, that
+-- STALL is high exactly while a write is held, that every other request
+-- is acknowledged in the next cycle, that a write is held only while the
+-- FIFO is full and the rate is not 0, so that a sample comes, that a
+-- held write goes in at the next sample and is acknowledged in the cycle
+-- after, and that a reset leaves none held. G_FIFO_BITS = 2 and a clock
+-- of 1 MHz make the FIFO short and the samples close enough for the
+-- covers. tb_pcm checks the samples and their rate.
 
 library ieee;
    use ieee.std_logic_1164.all;
@@ -48,7 +60,12 @@ entity pcm is
       -- The frequency of clk_i in hertz. A sample is due once in
       -- G_CLK_HZ / rate cycles, at least 20 at 1 MHz and 48000 Hz, and
       -- the sum of the accumulator fits 29 bits up to 268 MHz.
-      G_CLK_HZ : natural range 1000000 to 268000000 := 100000000
+      G_CLK_HZ    : natural range 1000000 to 268000000 := 100000000;
+      -- The FIFO holds 2 ** G_FIFO_BITS samples. DEVICES.md §12.7 wants
+      -- 4096; a formal check takes fewer.
+      G_FIFO_BITS : natural range 2 to 12                := 12;
+      -- The assertions of the bus, for formal/formal_pcm.vhd.
+      G_FORMAL    : boolean                              := false
    );
    port (
       clk_i          : in  std_logic;
@@ -72,7 +89,7 @@ end entity pcm;
 
 architecture synthesis of pcm is
 
-   constant C_DEPTH    : natural               := 4096;
+   constant C_DEPTH    : natural               := 2 ** G_FIFO_BITS;
    constant C_LIMIT    : unsigned(28 downto 0) := to_unsigned(G_CLK_HZ, 29);
    constant C_MIN_RATE : natural               := 1000;
    constant C_MAX_RATE : natural               := 48000;
@@ -80,8 +97,8 @@ architecture synthesis of pcm is
    type t_ram is array (0 to C_DEPTH - 1) of std_logic_vector(31 downto 0);
 
    signal ram     : t_ram;
-   signal head_r  : unsigned(11 downto 0) := (others => '0');
-   signal count_r : unsigned(12 downto 0) := (others => '0');
+   signal head_r  : unsigned(G_FIFO_BITS - 1 downto 0) := (others => '0');
+   signal count_r : unsigned(G_FIFO_BITS downto 0)     := (others => '0');
 
    signal rate_r     : unsigned(15 downto 0) := (others => '0');
    signal acc_r      : unsigned(28 downto 0) := (others => '0');
@@ -142,7 +159,7 @@ begin
    begin
       if rising_edge(clk_i) then
          if push = '1' then
-            ram(to_integer(head_r + count_r(11 downto 0))) <= push_data;
+            ram(to_integer(head_r + count_r(G_FIFO_BITS - 1 downto 0))) <= push_data;
          end if;
          if pop = '1' then
             q_r <= ram(to_integer(head_r));
@@ -180,7 +197,7 @@ begin
 
    accept     <= wb_cyc_i and wb_stb_i and not hold_r;
    wb_stall_o <= hold_r;
-   full       <= count_r(12);
+   full       <= count_r(G_FIFO_BITS);
    clear      <= '1' when accept = '1' and wb_we_i = '1' and wb_addr_i = "100" and
                           wb_data_i(31) = '1' else
                  '0';
@@ -242,7 +259,7 @@ begin
                   elsif wb_addr_i = "100" then
                      wb_data_o(31 downto 16) <= std_logic_vector(to_unsigned(C_DEPTH, 16));
                      wb_data_o(15)           <= underrun_r;
-                     wb_data_o(12 downto 0)  <= std_logic_vector(count_r);
+                     wb_data_o(12 downto 0)  <= std_logic_vector(resize(count_r, 13));
                   end if;
                end if;
             end if;
@@ -260,5 +277,56 @@ begin
          end if;
       end if;
    end process p_port;
+
+
+   -----------------------------------------------------------------------------
+   -- The properties, for formal/formal_pcm.vhd.
+   -----------------------------------------------------------------------------
+
+   gen_formal : if G_FORMAL generate
+      signal f_owed : natural range 0 to 2 := 0;
+      signal f_fast : std_logic;            -- A request that no write holds up
+   begin
+
+      f_fast <= '0' when wb_we_i = '1' and wb_addr_i = "010" and full = '1' and rate_r /= 0 else
+                '1';
+
+      p_owed : process (clk_i)
+      begin
+         if rising_edge(clk_i) then
+            if accept = '1' and wb_ack_o = '0' and f_owed < 2 then
+               f_owed <= f_owed + 1;
+            elsif accept = '0' and wb_ack_o = '1' and f_owed > 0 then
+               f_owed <= f_owed - 1;
+            end if;
+
+            if rst_i = '1' then
+               f_owed <= 0;
+            end if;
+         end if;
+      end process p_owed;
+
+      -- psl default clock is rising_edge(clk_i);
+
+      -- psl f_count : assert always count_r <= C_DEPTH;
+      -- psl f_rate : assert always rate_r = 0 or (rate_r >= C_MIN_RATE and rate_r <= C_MAX_RATE);
+      -- psl f_owed_max : assert always f_owed <= 1;
+      -- psl f_ack_owed : assert always wb_ack_o -> f_owed = 1;
+      -- psl f_stall : assert always wb_stall_o = '1' -> (f_owed = 1 and wb_ack_o = '0');
+      -- psl f_stall_wait : assert always (f_owed = 1 and wb_ack_o = '0') -> wb_stall_o = '1';
+      -- psl f_fast_ack : assert always {accept and f_fast and not rst_i} |=> {wb_ack_o};
+      -- psl f_hold_full : assert always hold_r -> (count_r >= C_DEPTH - 1 and rate_r /= 0);
+      -- psl f_hold_ends : assert always {hold_r and due_r and not rst_i} |=> {push or not hold_r};
+      -- psl f_hold_ack : assert always
+      --    {hold_r and push and not rst_i} |=> {wb_ack_o and not hold_r};
+      -- psl f_ack_reset : assert always rst_i |=> not wb_ack_o and not wb_stall_o;
+
+      -- psl c_held : cover {hold_r and not due_r; hold_r[*2]; due_r; push; wb_ack_o};
+      -- psl c_drop : cover
+      --    {accept = '1' and wb_we_i = '1' and wb_addr_i = "010" and full = '1' and rate_r = 0;
+      --     wb_ack_o};
+      -- psl c_clear_write : cover {clear; push = '1' and count_r = 0};
+
+   end generate gen_formal;
 
 end architecture synthesis;

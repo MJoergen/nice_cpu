@@ -94,7 +94,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("first", type=int, nargs="?")
     p.add_argument("last", type=int, nargs="?")
-    p.add_argument("--steps", type=int, default=3000, help="the step limit (default 3000)")
+    p.add_argument("--steps", type=int, default=300, help="the step limit (default 300)")
     p.add_argument("--generator", default=os.path.join(HERE, "random_prog.py"))
     p.add_argument("-v", "--verbose", action="store_true", help="a line for each seed")
     p.add_argument("--test", action="store_true", help="check that the hazards shown are rows of MICROARCH.md §5.6")

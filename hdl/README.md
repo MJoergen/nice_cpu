@@ -81,7 +81,7 @@ GHDL 6.0.0-dev and GHDL 4.1.0 (mcode backend). CI installs 4.1.0, the
 | `make timing-spread` | `make timing` in seven variants at once, and the least, median, and most of each slack: seven counts of breakpoints and watchpoints, or with `UNIT=fpu` seven orders of the FPU's functions in its ROM ([Timing](#timing)). | 4 minutes on 20 CPUs, 9 with `FLOW=timing` (2026-11-25); for the FPU 4 and 5 (2026-11-26) |
 | `make programs` | The runtime's and the translator's test programs, and random modules of `translator/test/fuzz.py`, on `CORE`; `SHARD=I/N` runs the Ith of N shares. | 7 minutes on the pipelined core in nvc on 20 CPUs (2026-11-14), and 15 and 24 on the two cores in CI; several times longer in GHDL |
 | `make random` | More random programs, with `RANDOM_SEEDS`, `RANDOM_STEPS`, and `RANDOM_STALL`. | |
-| `make random-sweep` | Seeds 1 to `RANDOM_LAST` (1000) of `make random` on each core of `CORES`. | an hour or more |
+| `make random-sweep` | Seeds 1 to `RANDOM_LAST` (1000) of `make random` on each core of `CORES`. | 4 minutes |
 | `make typecheck` | mypy on the Python scripts. | seconds |
 
 `CORE` is `pipeline` by default, or `multicycle`, and `CORES` both.
@@ -1399,7 +1399,7 @@ program.
   stalls, as `cputest_pause`; `cputest`, `sd`, `eth`, and `breaks` with
   pauses held for a random time, as `cputest_hold` and so on; and
   `cputest` and `reads` one step at a time, as `cputest_step` and
-  `reads_step`, the second on a memory that stalls. The first 8 random
+  `reads_step`, the second on a memory that stalls. The first 30 random
   programs run again with random pauses and with held ones, as
   `random_pause_N` and `random_hold_N`.
 - On the pipelined core only, `test/fstats.nasm`, also on a memory that
@@ -1415,13 +1415,16 @@ program.
   jump, and checks the bubbles below. `test/readwait.nasm` is compared
   with the emulator, and `tb_core`'s line of read waits (The pipelined
   core) must give 1 and 1 that went on, and 0 and 2 dropped.
-- 30 random programs from `test/random_prog.py`, each stopped at 3000 steps,
+- 100 random programs from `test/random_prog.py`, each stopped at 300 steps,
   on a memory that stalls in 30% of the cycles. Besides random ALU and
   shift instructions, they use R15 with every side effect, the one-word
   `JMP`, `JMPR`, and `CALL`, `HALT`, the reserved control words, and the
   read counter. Most jumps skip only a
   few instructions, and sources often read a register that one of the
-  last three instructions wrote. A random program may read any address, and now and then one reaches the cycle counter at
+  last three instructions wrote. A program mostly ends in a loop that a
+  jump back closes, after a third of its instructions on average,
+  and more steps add little: so the runs are many and short, and the 100
+  run 11169 different instructions in 29687 steps. A random program may read any address, and now and then one reaches the cycle counter at
   `0xFFFFFF40`, where the core counts cycles and the emulator counts steps
   (DEVICES.md §3). The microsecond counter at `0xFFFFFF44` and the clock of
   the time of day at `0xFFFFFF46`–`0xFFFFFF49` differ likewise. So these
@@ -1488,7 +1491,7 @@ with the emulator's. `--sim` picks GHDL or nvc. `--stall PERCENT` sets `G_STALL`
 `make random` runs more random programs, with the seeds, step count, and
 stall rate given as variables:
 
-    make random RANDOM_SEEDS="$(seq 31 90)" RANDOM_STALL=60 RANDOM_STEPS=5000
+    make random RANDOM_SEEDS="$(seq 101 200)" RANDOM_STALL=60 RANDOM_STEPS=1000
 
 When a run fails, `test/trace_reads.py` helps to see why. It takes the
 program and the two traces, replays the emulator's trace to the first

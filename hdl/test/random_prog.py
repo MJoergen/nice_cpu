@@ -8,8 +8,8 @@ ISA.md §10.4. Word 0 jumps to the program at CODE, away from the small
 addresses that registers often hold, and the program ends with a jump back
 to its start.
 
-The instructions are random, with these limits, so that a run lasts long
-enough to be worth comparing:
+The instructions are random, with these limits, so that a run reaches
+much of the program:
 - Ordinary instructions read R15 only in the modes without a side effect,
   and never write it. The other uses of R15 come from templates that keep
   PC on the program (see r15_template): forward jumps, also with an ALU
@@ -22,8 +22,10 @@ enough to be worth comparing:
   of data reads are compared too. A store through a register can still
   reach the program by chance; both models then run the changed program.
 - The jumps of one word go forward like the others, JMP and CALL, or
-  back like the predicted ADD R15, R15, c, JMPR (ISA.md §5.3). A CALL
-  pushes through R13, which points into the data region.
+  back like the predicted ADD R15, R15, c, JMPR (ISA.md §5.3). A jump
+  back goes to one of the BACK_SPAN instructions before it, and not to
+  itself, where it would run for the rest of the steps. A CALL pushes
+  through R13, which points into the data region.
 - The other control instructions are rare: HALT and the reserved control
   words, which halt the processor. They always have a condition, so that
   they halt now and then.
@@ -32,12 +34,17 @@ enough to be worth comparing:
 - A source or base register is often one that the last three
   instructions wrote, so that a register is often read right after it is
   written (MICROARCH.md §5.1).
-- Most forward jumps skip only a few instructions, so that most of the
-  program runs before the jump back to its start.
+- Most forward jumps skip only a few instructions, so that more of the
+  program runs.
 - The program starts by pointing R1 to R13 into the data region, so that
   fewer stores reach the low words. The words below DATA restart the
   program, so that a jump to a small address, or a run of NOPs from one,
   soon goes back to it.
+
+A run mostly ends in a loop that a jump back closes, after a third of
+the program's instructions on average, whatever its steps. So the runs
+of make test are many and short (RANDOM_SEEDS and RANDOM_STEPS of the
+Makefile).
 
 test/random_stats.py shows how the runs spend their steps, and how often
 they make the hazards of MICROARCH.md §5. The same seed always gives the
@@ -182,8 +189,8 @@ def r15_template(rng: random.Random, cond: int, recent: list[list[int]]) -> list
 def back_jump(rng: random.Random) -> list[int]:
     """A conditional ADD R15, R15, c, with R15 in either source, which
     DECODE predicts taken for a negative c. A -5 leaves the offset to a
-    start among the last BACK_SPAN instructions, worked out in main(). The
-    C and M bits are 0, so that the result is R15 + c."""
+    start among the BACK_SPAN instructions before it, worked out in main().
+    The C and M bits are 0, so that the result is R15 + c."""
     cond = rng.randrange(1, 16)
     if rng.random() < 0.5:
         s0, s1 = 15, 0x30
@@ -260,7 +267,7 @@ def main() -> None:
             if j == 0 and word <= SHORT_MARK:
                 cond, cmd = (SHORT_MARK - word) >> 3, (SHORT_MARK - word) & 7
                 if cmd == SHORT_JMPR:
-                    t = rng.choice(starts[max(0, i - BACK_SPAN) : i + 1])
+                    t = rng.choice(starts[max(0, i - BACK_SPAN) : i])
                 else:
                     near = starts[i + 1 : i + JUMP_SPAN]
                     t = rng.choice(near if near and rng.random() < NEAR else starts[i + 1:])
@@ -269,7 +276,7 @@ def main() -> None:
             elif j > 0 and word == -5:
                 # R15 is the address after the constant, so the offset is
                 # the target less that.
-                back = starts[max(0, i - BACK_SPAN) : i + 1]
+                back = starts[max(0, i - BACK_SPAN) : i]
                 words[j] = (rng.choice(back) - (starts[i] + len(words))) & 0xFFFFFFFF
             elif j > 0 and word in (-1, -2, -3, -4):
                 near = starts[i + 1 : i + JUMP_SPAN]

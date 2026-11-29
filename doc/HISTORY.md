@@ -211,6 +211,18 @@ seed 27, where a register reached the emulator's character ROM at
 runs now pass `--no-font` to the emulator, which makes its font RAM and
 character ROM ordinary memory, as `--no-cycle-counter` does the counters.
 
+Until `V3.1`, `make test` ran 30 random programs for 3000 steps each, and
+the first 8 again with pauses. The steps were the range over which the
+interrupt requests of a run were spread. Without interrupts they bought
+little: a program ends in a loop that a jump back closes, and ran 34% of
+its instructions in 3000 steps as in 300. Of the 30, 21 spent their last
+2735 steps or more in a loop of at most 13 instructions, and seed 30 ran
+one word 2983 times, a `JMPR` back to itself. So the 30 runs reached
+3393 different instructions in 86187 steps. Since the seventeenth review
+there are 100 programs of 300 steps, 30 of them again with pauses, and no
+jump back goes to itself: 11169 different instructions in 29687 steps,
+in less than half the time.
+
 ## The size and speed of translated code
 
 The code that the translator writes is about half the size it was, after four steps with no change

@@ -100,6 +100,8 @@ The seeds 1 to 8 run again with pauses, and four of them pause inside a loop of 
 
 **Fix:** more seeds of fewer steps, and no jump back to itself.
 
+**Resolved.** `make test` runs 100 random programs of 300 steps, and the first 30 of them again with pauses and with held ones. A jump back no longer picks itself, in either kind of jump back of `random_prog.py`. The 100 runs reach 11169 different instructions in 29687 steps, where the 30 reached 3393 in 86187, and they take less than half the time: 24 s for 56 s in GHDL on the pipelined core. The share of a program that runs stays at 34%, as a loop on `?!F1` or `?!F0` still ends a run, and that is why the runs are many and short. The docstring says so now. Seeds 1 to 1000 pass on both cores, and `make random-sweep` takes 4 minutes where it took an hour.
+
 ### 2.3 The link's reserved words
 
 DEBUG.md §6 reserves `0xFFFFFFD0`–`0xFFFFFFD3`, `0xFFFFFFD7`, and `0xFFFFFFDC`–`0xFFFFFFDF`. The tests read the words that were registers: `tb_debug_link` reads D0 to D2 and D7, and `tb_link` D0 to D3 and D7. They are the checks of the saved PC, the saved SR, and the NMI request, converted (commit 4f642da). With a fault, a reserved word that reads 0x55:

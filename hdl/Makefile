@@ -393,7 +393,9 @@ endef
 
 # Random programs from test/random_prog.py, each run for RANDOM_STEPS steps
 # on a memory that stalls in RANDOM_STALL
-# percent of the cycles, and compared in the same way. A random program
+# percent of the cycles, and compared in the same way. A program mostly
+# ends in a loop after a third of its instructions, whatever its steps
+# (test/random_stats.py), so the runs are many and short. A random program
 # may read any address, so the cycle counter, which the core and the
 # emulator count differently, is memory in both: G_CYCLE_COUNTER=false and
 # --no-cycle-counter. The emulator's fonts, which the cores do not have,
@@ -407,9 +409,9 @@ endef
 # pauses held for a random time, as random_hold_N (G_PAUSE and
 # G_PAUSE_HOLD of test/tb_core.vhd), which must not change the trace. In check_random, $(2)
 # is any more generics, and $(3) the suffix of the name.
-RANDOM_SEEDS = $(shell seq 1 30)
-PAUSE_SEEDS = $(shell seq 1 8)
-RANDOM_STEPS = 3000
+RANDOM_SEEDS = $(shell seq 1 100)
+PAUSE_SEEDS = $(shell seq 1 30)
+RANDOM_STEPS = 300
 RANDOM_STALL = 30
 
 $(BUILD)/random_%.bin: test/random_prog.py
@@ -572,7 +574,7 @@ run/shown:
 runs: run/split run/jobserver run/budget run/reads run/shown $(UNITS:%=run/unit/%) $(FPU_UNIT_RUNS:%=run/fpu_unit/%) $(FPU_RUNS) $(OPM_RUNS:%=run/opm/%) $(LINK_RUNS) $(TRACE_RUNS:%=run/trace/%) $(foreach c,$(CORES),$(RUNS_$(c)))
 
 # More random programs than make test runs, for example
-#     make random RANDOM_SEEDS="$$(seq 31 90)" RANDOM_STALL=60 RANDOM_STEPS=5000
+#     make random RANDOM_SEEDS="$$(seq 101 200)" RANDOM_STALL=60 RANDOM_STEPS=1000
 # test/trace_reads.py shows the data reads of the first instruction where
 # the emulator's trace and the core's differ.
 random: emulator analyze

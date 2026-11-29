@@ -1,0 +1,226 @@
+# Seventeenth review of the repository, at commit 19b5b4f
+
+Reviewed on 2026-11-29: `hdl/` after the removal of the interrupts (#162, `V3.0`, commit 596491c), at the head of `dev-V3.1`, commit 19b5b4f ("Review: no device for MP3's filterbank"). The question was what the removal leaves behind in the RTL, the simulation, and the formal checks: what can be simpler, which rules the interrupts imposed that nothing needs now, and which tests are redundant, vacuous, or have lost what they tested.
+
+**How it was checked.** I read both cores whole, with `pipe_pkg`, `nice_pkg`, `trace_pkg`, `perf.vhd`, the formal wrappers of WRITE and of the cores' ports, ISA.md, MICROARCH.md, ASSUMPTIONS.md, and the removal's diff of each. Three fork agents took the rest, each in a scratch copy of the tree: the simulation of the cores (`tb_core`, the Makefile, the scripts, and every program of `hdl/test/`), the formal checks (every `.sby` file, wrapper, and `gen_formal` block), and the debug link with the devices beside the cores. I checked each of their findings against the tree, or by a run of my own, before it went in here.
+
+A search of `hdl/` for the removed names (`interrupt`, `irq`, `nmi`, `vbase`, `in_service`, `rti`, `timer`, `wstep`, the saved PC and SR) finds nothing. What follows was found by a change tried in a copy, and never in the tree: a term dropped or a rule loosened, with the runs of the cores in nvc and the formal jobs with sby and Yosys 0.56; a fault put into a core or a device, to see which test fails; and the covers of each job, to see the cycle each is reached in. On the unchanged tree the runs of the pipelined core, `tb_link` on it, and `tb_trace` pass, 189 lines of `PASS`. The benchmarks ran on the pipelined core in nvc, unchanged and with the change of §1.1. Vivado ran twice for §5. `make -C hdl test` in GHDL, `make lint`, and CI's Yosys were not run on any trial.
+
+## Summary
+
+**The removal was thorough.** No port, state, register, or device of the interrupts is left in `hdl/`, and nothing in the debug link's RTL: its reserved words are the default of a read mux, with no register behind them. What remains is of the second order.
+
+**One rule lost its reason** (§1.1). A store into the I/O range waits in WRITE until the bus accepts it. The timer needed that, and no device does now; only the trace writer's order of a console byte and its line. Without the rule the float benchmark takes 3.2% fewer cycles on the pipelined core, and 4.8% fewer with the FPU inline, since each operand of the FPU is such a store.
+
+**Two terms are dead** (§1.2, §1.3): a control word counts as a change of SR, which `INT` and `RTI` were, and the event counters test for a jump that halts, which `RTI` was. Without the first, WRITE's proof checks what it does not check today: that a control word leaves SR alone.
+
+**Five tests lost what they tested** (§2). Watchpoint 1 watched the read of a vector, and now hits in no run (§2.1). The random programs ran 3000 steps for the interrupt requests spread over them, and spend most of them in a loop of a few instructions (§2.2). The checks of the link's reserved words follow the registers that went, and leave four words unread (§2.3). A run of `tb_trace` and some steps of `tb_link` and `tb_debug_link` repeat others (§2.4, §2.5). And the test programs keep the set-up of E, of VBASE, and of the vector tables (§2.6).
+
+**The formal checks can say more with less** (§3). Two of the four assumptions that only the bounded check held are facts of one stage now (§3.1), some properties of WRITE are simpler with three modes (§3.2), and one assumption, four covers, a signal, and a property of the multi-cycle core check nothing (§3.3). Two gaps are older than the removal: the hold of the reads for a watchpoint has no formal check (§3.4), and no step after a pause lies inside the bound of the whole core's check (§3.5).
+
+**Some sentences are not so** (§4): the order of a step's report and its count, and that only the simulation reads `retire_o`.
+
+Four ideas were weighed and are not proposed (§5), one of them measured.
+
+Nothing is fixed, committed, or filed: this file and its line in REFERENCES.md are the only changes to the tree.
+
+## 1. Rules and terms that the interrupts left
+
+### 1.1 A store into the I/O range waits for the bus
+
+A store into memory retires when it goes into DBUS's register. A store into the I/O range, `0xFFFFFF00` and above, retires only when the bus accepts it, a cycle later at the earliest: `w_r.busy` in `src/pipe_write.vhd`, MICROARCH.md §5.3, and ASSUMPTIONS.md item 7. The rule had two reasons. The timer counted steps, and had to see a store in the cycle of its step; the timer is gone. And the trace writer prints a console byte before the line of its step (`src/trace_pkg.vhd`, contract d), which only the simulation needs.
+
+No device needs the rule:
+
+- `mpu`, `fpu`, `opm`, `pcm`, `sd_regs`, `net_regs`, `eth_regs`, and `wb_dmux` have no port for a step, a retire, or a run.
+- `perf.vhd` ignores every write, and counts a store when the bus accepts it. `tod.vhd` and `fetch_stats.vhd` work by cycles.
+- The debug link takes `paused_o` and `halted_o`, which rise only once the bus is quiet.
+- A read after the store waits for it, by rule 3 of §5.3.
+
+MICROARCH.md §5.3 gives one more reason, that "a device sees the store in the cycle its instruction is counted on `instret_o`". That is not so today: an instruction with a data read is counted when the bus accepts its last read, before its store.
+
+In a copy of the tree where every store retires as it goes into the register, 182 of the 189 lines pass. The seven that fail are `console`, `input`, `fpudec` and its three variants, and `random 15`. In the four whose diffs were read, a console byte comes one trace line late, and nothing else differs. The cycles on the pipelined core, each program with its results checked:
+
+| Program | Now | Without the rule | |
+|---|---|---|---|
+| `bench.c` | 2341190 | 2333026 | −0.35% |
+| `hand.nasm` | 1247655 | 1246245 | −0.11% |
+| `float.c` | 577066 | 558644 | −3.2% |
+| `float.c` with `--inline-fpu` | 331137 | 315206 | −4.8% |
+
+[decisions.md](decisions.md) has "A store into the math unit that retires when it goes into the register", dropped as too little for a special case of the I/O range, on the figures of the first two rows. Without the rule there is no special case: one goes. The float programs gain ten times as much, as every operand of the FPU is a store into the I/O range. And a read loads right after such a store, as after a store into memory, which #210 asked for and was dropped for the decode it needed in PREPARE.
+
+No formal property names `busy`. The timing and the size were not measured.
+
+**Fix:** let every store retire as it goes into the register, and take `busy` out of WRITE. The trace writer holds the line of a step that stored to the console until the byte has come, and the last line of a run likewise. `bench/pipecycles.py`, the figures, MICROARCH.md §5.3, ASSUMPTIONS.md item 7, contract d, and the two entries of decisions.md follow, with `make timing-spread` before and after.
+
+### 1.2 `uop_may_sr` counts a control word
+
+`uop_may_sr` of `src/pipe_pkg.vhd` says that a micro-operation may change SR: one that writes R14, an operation with the M bit, and any control word, `k = UOP_CTRL`. The last was for `INT` and `RTI`. A control word that runs now halts, and one that is skipped changes nothing (ISA.md §5.3).
+
+The term costs a cycle at times: behind a skipped control word, PREPARE waits one cycle more for the condition, and for R14 as an operand. And it hides a fault. PREPARE's model of SR (`f_sr_free`) lets SR change under any micro-operation that `may_sr` marks, so a control word that cleared SR without a halt passes WRITE's proof today. Without the term the same fault fails `f_sr_stable`.
+
+Without the term, the 189 lines pass, and so do the proofs and covers of WRITE, PREPARE, and DECODE and the cover and the 12 cycles of the whole core.
+
+**Fix:** drop the term, with `make timing-spread` before and after.
+
+### 1.3 The event counters test for a step that halts
+
+`src/perf.vhd` counts a skip or a jump only for a step with `retire_i.halt = HALT_NONE`. Before the removal an `RTI` outside a routine was a jump that halted. Now only a control word halts, which is no jump (`writes_r15`) and, as it ran, no skip. So the term is implied by both cores. On a board it sits on `retire_o`, among the core's longest paths (§4.2).
+
+`tb_perf` reports "a jump that halts", which no core does, and two steps with a reserved control word, one skipped and one that halts. The two were the steps of the counter of interrupt entries. With `writes_r15` true for every reserved control word, `tb_perf` passes, so they catch nothing; without them it passes, and still fails without the term.
+
+**Fix:** drop the term, the three steps, and the halt of `formal_perf`'s model.
+
+## 2. Tests that lost what they tested
+
+### 2.1 Watchpoint 1 never hits
+
+`WATCH_watches` of `hdl/Makefile` was `20rw 102r FFFFFF20w 1Fr`: watchpoint 1 watched the read of a vector. It is `1Crw 1Dw FFFFFF20w 1Br` now, and watchpoint 1 watches the writes of `OTHER`, which `test/watches.nasm` only reads. That read is a good test, of the kind that must not hit. But no run has a hit of watchpoint 1: `stops.out` has `w 0`, `w 2`, and `w 3`. `tb_link` uses watchpoint 0 alone.
+
+With a fault in both cores, "watchpoint 1 never hits", the four runs of `watches` pass with their stops, and so does `tb_link` on both cores. The same fault for watchpoint 0, and the kinds ignored or swapped, each fail them.
+
+**Fix:** a store to `OTHER` after its read. Tried: `w 1` comes twice, and the fault then fails the four runs.
+
+### 2.2 The random programs loop
+
+`RANDOM_STEPS` is 3000, for 30 seeds. The steps were the range over which the interrupt requests of a run were spread. A random program has little to run for that long: 28 of the 30 reach the limit, and 21 end in one loop of at most 13 instructions for their last 2735 steps or more. Seed 30 runs one word, a `?!F1 JMPR` to itself, 2983 times: a jump back may pick itself as its target. A loop closed by `?!F1` or `?!F0` never ends unless R14 is written.
+
+The distinct instructions run, for the same steps of the emulator in all:
+
+| Seeds and steps | Distinct instructions |
+|---|---|
+| 30 of 3000 | 3393 |
+| 90 of 1000 | 10692 |
+| 300 of 300 | 32233 |
+
+The seeds 1 to 8 run again with pauses, and four of them pause inside a loop of 2 to 9 instructions. The docstring of `test/random_prog.py` says that "most of the program runs", and the seeds 1 to 30 run 34% of their instructions.
+
+**Fix:** more seeds of fewer steps, and no jump back to itself.
+
+### 2.3 The link's reserved words
+
+DEBUG.md §6 reserves `0xFFFFFFD0`–`0xFFFFFFD3`, `0xFFFFFFD7`, and `0xFFFFFFDC`–`0xFFFFFFDF`. The tests read the words that were registers: `tb_debug_link` reads D0 to D2 and D7, and `tb_link` D0 to D3 and D7. They are the checks of the saved PC, the saved SR, and the NMI request, converted (commit 4f642da). With a fault, a reserved word that reads 0x55:
+
+| Word | `tb_debug_link` | `tb_link` |
+|---|---|---|
+| D1 | fails | fails |
+| D3 | passes | fails |
+| DC | passes | passes |
+| DF | passes | passes |
+
+The formal job does not see it either: with every word of D0 to DF that has no register free to read anything, its two proofs pass.
+
+**Fix:** one read and one write of the 16 words from `0xFFFFFFD0` in `tb_debug_link`, where the registers among them have known values, in place of the checks word by word; `tb_link` keeps one.
+
+### 2.4 `tb_trace`'s `limit` run repeats `skip`
+
+The run `limit` was `nmi`, a step limit at the NMI. It is a step limit of 6 now, as `skip` is one of 4, and both take the same branch of `sim/trace.vhd`. No run has the case beside it: a halt in the step of the limit, which must print the halt and exit with its status.
+
+**Fix:** the limit at 7, the step of the halt. Tried: it passes, with "Halted (reserved control instruction) after 7 steps".
+
+### 2.5 Five programs for one halt reason, and a host of version 1
+
+`tb_link` runs five programs for the halt reason 2: the control commands 1, 2, 3, and 31, and a `HALT` with bit 0 set. They replaced the tests of the reasons 3 and 4. Each core has one branch for them, `iw(25 downto 0) /= 0`, the link sees one code, and `emulator/test/reserved.nasm` runs every command on both cores.
+
+`tb_debug_link` ends with "a host of version 1", which writes bits 0 to 3 of the control register only. DEBUG.md §9 turns such a host away since major 1. What the steps check is the rule of §9 for a new minor: a host that turns nothing on gets no notice but `h`.
+
+**Fix:** one command and the `HALT` in `tb_link`, and the right name for the host.
+
+### 2.6 Set-up for E, VBASE, and the vector tables
+
+The test programs keep lines that served the interrupts:
+
+- **`MOVE R14, 0x40000001`** in `breaks.nasm` and `watches.nasm`, and **`MOVE R14, 0x40000000`** at the start of `latecount.nasm` and `hazard.nasm` and in `sidefx_prog.py` and `pcfx_prog.py`: E set, or VBASE. `latecount.nasm` sets "E = 1 again" once more, and `twocycle.nasm` and `r14cond.nasm` have a line each.
+- **`hazard.nasm`** holds U at 0 at the end of each instruction, which kept VBASE a valid table: an `OR` after `MOVE[M] R14, 0`, and `x6`, whose comment "U = 0 again" is wrong, as the line clears F1 and Z. Without them the program still ends with R12 = 0.
+- **`JMP start` and an `.ORG`** over vector tables that are gone, in `r14cond.nasm`, `readorder.nasm`, `instret_late.nasm`, and `hazard.nasm`, where the comment "words 0,1" is of a jump of two words. `pcfx_prog.py` keeps its trampoline at word 10 because words 8 and 9 were vectors.
+- **The tails where `INT` stood**, in `readorder.nasm` and `instret_late.nasm`, repeat reads above them.
+- **`instret_late.nasm`'s comments** give each count one too low. Without the `JMP start` they are right.
+- **E, I, `?E`, and `?I`** as names, in `r14cond.nasm`, `twocycle.nasm`, and `jumpwords.nasm`. The conditions are `?F0` and `?F1`.
+
+**Fix:** take the lines out, and name the bits as they are.
+
+## 3. The formal checks
+
+### 3.1 Two assumptions that a stage's proof can hold
+
+PREPARE's proof assumes four things that no stage's proof gives it, and `p_check` of `src/pipeline.vhd` asserts them in the whole core, for 12 cycles and in simulation: `f_keep`, `f_keep_read`, `f_accept`, and `f_st_queue`. Two are facts of one stage:
+
+- **`f_accept`**, that WRITE takes no micro-operation in a cycle it flushes, passes as an assertion of WRITE's proof.
+- **`f_st_queue`**, since the store register carries stores alone: WRITE's half, a store only from a valid micro-operation that stores, passes in WRITE's proof, and DBUS's half, a store that waits only after one came or was held, in DBUS's. What stays between the stages is that PREPARE has no read on the bus then.
+
+**Fix:** assert them in the two proofs, and say so where the assumptions are.
+
+### 3.2 WRITE's properties with three modes
+
+`formal/formal_pipe_write.vhd`, since WRITE has no mode for a wait or a vector:
+
+- `f_takes` needs no `w.mode = RUN_ST`, in the assertion and in PREPARE's assumption. The header's sentence that it "holds only in RUN_ST" is not so.
+- `f_halt_quiet` and `f_pause_quiet` are one property of `w.mode /= RUN_ST`.
+- The mode in `f_exec` follows from `f_idle`.
+
+All pass. `f_run`, `f_mode_free`, `f_idle`, `f_wdecoded`, `f_go_owed`, `f_brk_wait`, and `f_wch_any` are needed as they are.
+
+**Fix:** as listed.
+
+### 3.3 Checks that check nothing
+
+- **`f_fwhy_range`** of `formal_fetch_stats.vhd` assumes a flush cause below 4. There are four, in two bits, since the interrupt's went. The proof passes without it.
+- **Four covers of DECODE**, `c_three`, `c_queue`, `c_skid`, and `c_redirect`, are reached in the reset cycle, on registers that are free there. With `rst_i = '0'` they are reached in cycle 2 or 3. This is older than the removal.
+- **`regs_d`** of `core_check.vhd` is assigned and never read.
+- **`f_halt_state`** of `multicycle.vhd` was needed by the proof of `waiting_o`. The proofs pass without it, and the comment above it still says "a wait is at a boundary".
+
+**Fix:** take them out, and make the covers start after the reset.
+
+### 3.4 The hold for a watchpoint has no formal check
+
+While a watchpoint is enabled, PREPARE issues no first data read of an instruction behind an older one in WRITE (`watch_ok`, MICROARCH.md §6.1). With `watch_ok := true`, PREPARE's proof and the 12 cycles of the whole core pass. The same fault for the pause, `pause_ok := true`, fails the bounded check at `f_brk_miss`. So the hold for a watchpoint is checked by simulation alone. The interrupts' hold sat in the same place, with a check of its own.
+
+**Fix:** an issue. A property of `core_check` for it wants a model of the reads of a step, which is work of its own.
+
+### 3.5 No step after a pause lies inside the bound
+
+`formal/pipeline.sby` checks 12 cycles, and says in its header that the first step after a pause comes at cycle 12 of its cover, and after a register write at 13. Before the removal they came at 9 and 10. So `f_go_report` and the exemption of the first step from a breakpoint are never met to their end in the whole core; `formal_pipe_write` covers the first, in WRITE alone. 13 cycles took 672 s where 12 take 228 to 298 s, on a loaded machine.
+
+**Fix:** an issue, as the cost is CI's: 13 cycles, or a start of the bounded check from a paused core.
+
+## 4. What the documents say that is not so
+
+### 4.1 The order of a step's report and its count
+
+`src/perf.vhd`, MICROARCH.md §8, and hdl/README.md say that a core reports a step no later than it counts it on `instret_o`, so that a read of an event counter counts what came before it. In the pipelined core it is the other way around for an instruction with a data read: it is counted when the bus accepts its last read, and reported when it retires. `tb_core` asserts that order. The conclusion holds for another reason: a skipped step makes no read, so it is counted where it is reported, and no younger read loads behind a write of R15 (§5.3, rule 2).
+
+**Fix:** the three sentences, with that reason.
+
+### 4.2 `retire_o` is read on a board
+
+hdl/README.md's table of ports says "Simulation only" of `retire_o`, and `hdl/timing.tcl` leaves its paths out, "which only the trace and the statistics read". The event counters read it (DEVICES.md §3), and a board wires it to them. In a build of the core with the counters, out of context, the worst path into them had 1.20 ns of slack, from WRITE's micro-operation into the jump counter, where the core's own worst had 0.53 ns.
+
+**Fix:** say who reads it, and what `make timing` leaves out.
+
+### 4.3 Small points
+
+- **hdl/README.md, `G_WATCH_AT`:** the example `1Erw 102r` names the vector.
+- **hdl/README.md, `tb_debug_link`:** the reserved words "while the program runs, paused, and held"; held is in `tb_link`.
+- **hdl/README.md, the link:** the list of the reserved words lacks `0xFFFFFFF7`, and "bits 6 to 10" of the control register read 0 where DEBUG.md §6 says so of every bit above 5.
+- **hdl/README.md, DBUS's proof:** "the access that waits in `st_r`" is a store.
+- **hdl/README.md, the probes:** `pcm` and `sound` are not among the probes that the cores leave out.
+
+**Fix:** as listed.
+
+## 5. What was weighed, and is not proposed
+
+- **A register between the core and the counters**, for `instret_o`, `retire_o`, and the bus events. It can be done with no change to what a program reads: the counters take every input a cycle late and return their next value, and the runs of both cores and the unit tests pass, 382 lines. It gains nothing that can be measured: the worst path into the counters went from 1.20 to 1.48 ns, inside the range of a placement.
+- **`BOUNDARY` of the multi-cycle core joined with `RETIRE`.** It would save a cycle in each instruction of the core that is kept simple.
+- **A pause that lets the pipeline drain**, in place of the flush at the boundary. It is a new design with no saving in sight.
+- **R14 and `@R0` as destinations as often as the others in the random programs.** Their share of the instructions run changes by a point.
+
+## 6. What was checked, and found right
+
+- **The debugger's stops.** The count of commits, rule 4, `after_go`, `brk_wait`, and the step boundary of WRITE all serve the pause, the breakpoints, and the watchpoints, and came for them (#48). Each mode of `tb_core` has a part of its own: pulses that are withdrawn, a pause that is held, single steps, and a pause that meets a breakpoint.
+- **`instret_o`** in the cycle of the count, which a read of `INSTR_LO` needs.
+- **DBUS**: its tags tell the ACK of a read from that of a store, and its register carries stores alone.
+- **The debug link**: no register, decode, or state of the interrupts is left, and nicedbg uses none of the reserved words. `perf.vhd` and `fetch_stats.vhd` were renumbered without holes.
+- **The proofs are not vacuous.** Seven faults put into WRITE each fail at the property expected, and a cover of every assertion's condition is reached in the proofs of the five stages, the multi-cycle core, the whole core, `perf`, and `fetch_stats`.
+- **`tb_core`, `wb_mem`, `trace.vhd`, the Makefile, and the scripts** have no generic, port, process, or target of the interrupts.
+- **What #162 decided** stays decided: SR's bits as storage, and the control commands 1 to 3 reserved (decisions.md).

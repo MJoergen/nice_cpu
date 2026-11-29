@@ -25,11 +25,13 @@
 --    line of the step until its byte has come, so that the byte comes
 --    before the line, as in the emulator.
 --
--- The report is for simulation. The pipelined core forms it from WRITE's
--- next state, before the register, so its paths are among the longest of
--- the core. A design on an FPGA reads the registers from regs_o instead,
--- and the halt reason from halt_reason_o. So t_halt is a port type of both
--- cores too, and t_regs the type of regs_o.
+-- The report is for the trace writer, in simulation. The event counters
+-- (src/perf.vhd) read valid, skipped, and iw of it, on an FPGA too. The
+-- pipelined core forms it from WRITE's next state, before the register,
+-- so the paths of regs are among the longest of the core. A design on an
+-- FPGA reads the registers from regs_o instead, and the halt reason from
+-- halt_reason_o. So t_halt is a port type of both cores too, and t_regs
+-- the type of regs_o.
 
 library ieee;
    use ieee.std_logic_1164.all;

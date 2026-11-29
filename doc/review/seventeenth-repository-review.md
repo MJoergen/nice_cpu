@@ -240,6 +240,8 @@ hdl/README.md's table of ports says "Simulation only" of `retire_o`, and `hdl/ti
 
 **Fix:** say who reads it, and what `make timing` leaves out.
 
+**Resolved.** hdl/README.md's table of ports and its text, `src/trace_pkg.vhd`, and MICROARCH.md §6 say that the event counters read `valid`, `skipped`, and `iw` of the report, on a board too, and that the registers of the report are what a design must not read. `hdl/timing.tcl` and the README's account of `make timing` say that the paths into the event counters and the fetch statistics are not in its build, and so not in its reports.
+
 ### 4.3 Small points
 
 - **hdl/README.md, `G_WATCH_AT`:** the example `1Erw 102r` names the vector.

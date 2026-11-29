@@ -634,7 +634,8 @@ registers, a mux whose select comes from flip-flops.
 
 `halt_reason_o` is the reason of the step that halted the core, a
 `t_halt`, while `halted_o` is 1, and `HALT_NONE` before. So a system need
-not catch it from `retire_o`, which is for simulation.
+not catch it from `retire_o`, which is for the trace writer and the
+event counters (§8).
 
 ## 7. Datapath details
 

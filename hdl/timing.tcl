@@ -20,7 +20,10 @@
 # or to an output is the time left to the system around the unit: for the
 # data bus, its address decode, its block RAMs, and its read mux. Those
 # paths go to timing_in.rpt and timing_out.rpt. They leave out retire_o
-# and stats_o, which only the trace and the statistics read. The 50 worst
+# and stats_o. The trace reads retire_o in simulation alone, but on a
+# board the event counters read its valid, skipped, and iw, and the fetch
+# statistics read stats_o: the paths into those counters are not in this
+# build, and so not in its reports. The 50 worst
 # input paths of the core all start at rst_i on some parts, so
 # timing_ack.rpt has its worst paths from dbus_ack_i alone. The FPU's
 # inputs are its Wishbone port, whose requests come from the system's

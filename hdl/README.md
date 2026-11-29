@@ -148,7 +148,7 @@ and the same three generics: a system instantiates `pipeline` of
 | `halted_o`, `halt_reason_o` | 1 once the core has halted and no bus cycle is open, and why, a `t_halt` of `src/trace_pkg.vhd` (below). |
 | `instret_o` | 1 for one cycle for each completed instruction, for the instruction counter (DEVICES.md §3). |
 | `regs_o` | R0 to R15 from the core's registers, a `t_regs`, for a monitor that shows them (below). |
-| `retire_o` | One report per step, a `t_retire`, for the trace writer. Simulation only. |
+| `retire_o` | One report per step, a `t_retire`, for the trace writer in simulation, and for the event counters (DEVICES.md §3), which read its `valid`, `skipped`, and `iw` (below). |
 | `stats_o` | The pipelined core only: what the core did two cycles before, a `t_fetch_events` of `src/pipe_pkg.vhd`, for the fetch statistics. |
 
 `halted_o` is 1 once the core has halted and no bus cycle is open: CYC
@@ -223,9 +223,12 @@ them open.
 `regs_o` gives R0 to R15 from the core's registers, for a monitor that
 shows them. In the cycle after a step is reported on `retire_o`, they are
 the registers of that report. `tb_core` and the formal checks of both
-cores' ports check that. `retire_o` is for simulation: in the pipelined
-core it comes from WRITE's next state, before the register, so a design
-that reads it adds WRITE's longest paths to its own.
+cores' ports check that. `retire_o` is for the trace writer, in
+simulation. A board reads three of its fields, `valid`, `skipped`, and
+`iw`, for the event counters of `src/perf.vhd`, and nothing else of it:
+in the pipelined core the report comes from WRITE's next state, before
+the register, so a design that reads its registers adds WRITE's longest
+paths to its own.
 
 The pipelined core needs more of its system than the multi-cycle core. The
 rules are in full in MICROARCH.md §8, and the formal checkers and the header
@@ -261,7 +264,10 @@ watchpoints, `G_WATCHES`, 4 by default. The reports go to
 It prints the worst register-to-register path and leaves the 50 worst in
 `timing.rpt`. It does the same for the paths from an input, in
 `timing_in.rpt`, and to an output, in `timing_out.rpt`, but for `retire_o`
-and `stats_o`. Their delays outside the core are 0, so their slack is the
+and `stats_o`: it does not see the paths into the event counters and the
+fetch statistics, which read them on a board and are not in this build.
+The delays outside the core are 0, so the slack of a path from an input
+or to an output is the
 time left to the system around the core: for the data bus, its address
 decode, its block RAMs, and its read mux. Last, it prints
 `timing_groups.rpt`: the endpoints with less than 1 ns of slack, counted by

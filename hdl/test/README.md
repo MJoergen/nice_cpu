@@ -55,6 +55,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [pausepatch.nasm](pausepatch.nasm) | A word of code that `tb_core` writes while the core is paused, with its hand-checked trace in [pausepatch.expected](pausepatch.expected). |
 | [breaks.nasm](breaks.nasm) | Stops at breakpoints in a loop, at a data read, at a false condition, and at a jump target. |
 | [watches.nasm](watches.nasm) | Stops at each of four watchpoints: at a read and a write of one word, two reads in one step, a write of a word whose reads are not watched, a store into the math unit, and a jump through a table. |
+| [storewatch.nasm](storewatch.nasm) | Stops after each of two stores in a row that hit a watchpoint, on a stalling memory, where the second store waits for room in DBUS's register (MICROARCH.md §5.3). |
 | [break_stops.py](break_stops.py) | Lists the stops of a program at its breakpoints and watchpoints on the emulator, over the debug link, as `tb_core` lists the core's. |
 | [bubble.nasm](bubble.nasm) | Measures the bubbles of the pipelined core with the cycle counter, and checks itself. |
 | [readwait.nasm](readwait.nasm) | Data reads that wait for their condition and for an older micro-operation, which `tb_core` counts on the pipelined core. |

@@ -267,6 +267,13 @@ STOPS_watches = 16
 STOPS_watches_stall = $(STOPS_watches)
 WATCH_GENERICS = "-gG_WATCH_AT=$(WATCH_watches)" -gG_BREAK_LOG=stops.out
 
+# test/storewatch.nasm stops after each of two stores in a row that hit
+# a watchpoint, on a stalling memory, where the second may find DBUS's
+# register full and must wait before it begins (MICROARCH.md §5.3).
+# STOPS_storewatch_stall is two stops in each of 20 passes.
+WATCH_storewatch_stall = 1001w
+STOPS_storewatch_stall = 40
+
 # $(1) is the name of the run, and $(2) the program.
 define check_breaks
 	@$(PYTHON) test/break_stops.py --emu $(EMU) --watch "$(WATCH_$(1))" $(2) "$(BREAKS_$(1))" \
@@ -505,6 +512,7 @@ $(eval $(call core_run,$(1),breaks_stall,$(BUILD)/breaks.bin,$(BREAK_GENERICS) -
 $(eval $(call core_run,$(1),breaks_hold,$(BUILD)/breaks.bin,$(BREAK_GENERICS) -gG_PAUSE=5 -gG_PAUSE_HOLD=40 -gG_SEED=37))
 $(eval $(call core_run,$(1),watches,$(BUILD)/watches.bin,$(WATCH_GENERICS),check_core check_breaks))
 $(eval $(call core_run,$(1),watches_stall,$(BUILD)/watches.bin,$(WATCH_GENERICS) -gG_STALL=30 -gG_SEED=59,check_core check_breaks))
+$(eval $(call core_run,$(1),storewatch_stall,$(BUILD)/storewatch.bin,"-gG_WATCH_AT=$(WATCH_storewatch_stall)" -gG_BREAK_LOG=stops.out -gG_STALL=60 -gG_SEED=8,check_core check_breaks))
 $(eval $(call core_run,$(1),instret,$(BUILD)/instret.bin))
 $(eval $(call core_run,$(1),todbus,$(BUILD)/todbus.bin))
 $(eval $(call core_run,$(1),todbus_stall,$(BUILD)/todbus.bin,-gG_STALL=30 -gG_SEED=57))

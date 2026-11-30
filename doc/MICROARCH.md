@@ -311,6 +311,9 @@ bus accepts it. The register is free again in that cycle, so a store can
 follow a store in every cycle. So no path runs from WRITE's decision to
 store into the system's address decode and its memories in one cycle
 ([review/pipeline-timing.md](review/pipeline-timing.md), Stores).
+A store that finds the register full, with a store that the bus has not
+accepted, waits in WRITE before it begins: it changes nothing until the
+register frees, and checks no watchpoint (§6.1).
 
 A store retires when it goes into the register, into memory or into the
 I/O range. The bus accepts it a cycle later at the earliest, so a device
@@ -610,7 +613,9 @@ The multi-cycle core checks each access as it starts it, and pauses in
 `BOUNDARY`. The pipelined core registers the inputs a cycle late, so no
 path runs from the link to the compares. WRITE checks the accesses of
 each micro-op as it runs it: the reads at the addresses that PREPARE
-formed and passed on, and the store. But
+formed and passed on, and the store, which begins only when DBUS's
+register has room for it (§5.3), so that the pause after its hit never
+comes before it. But
 PREPARE issues reads ahead of WRITE, so the reads of the next
 instruction could be on the bus before WRITE has seen a hit of the one
 before. So while a watchpoint is enabled, PREPARE issues no first data

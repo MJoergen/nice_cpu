@@ -773,6 +773,15 @@ stop after the step needs no exemption after a go on, and the host sees
 the value written. The address of the hit, `0xFFFFFFD6`, makes up for R15,
 which has moved on by then.
 
+Until 2026-11-30, a store of the pipelined core that found DBUS's store
+register full checked its watchpoints in each cycle it waited there. A
+hit set `wch_any`, and the core paused at the next step boundary, which
+came before the store, and dropped it. The core stopped once before
+the store and once after it, where the emulator stops once. The store
+waits for room before it begins since then
+([Stores into the I/O range](#stores-into-the-io-range)). No test had
+two stores in a row with a watchpoint on the second.
+
 ## An NMI from the link
 
 Until 2026-11-10, nothing raised an NMI but the test options, `--nmi`
@@ -1104,6 +1113,22 @@ until then, of 2026-11-25. In the `default` flow the core had −0.005,
 In the `timing` flow they had 0.079, 0.165, and 0.551 ns, 1.463, 2.143,
 and 2.735 ns, and 1.290, 2.251, and 2.770 ns. Four of the seven
 variants met the budget in each flow.
+
+A store that found DBUS's register full began in WRITE, and its
+register writes were undone until the register had room. Since
+2026-11-30 it waits before it begins (#225), which also ends a stop
+before the store at a watchpoint ([Watchpoints](#watchpoints)). The
+same function written that way takes 7179 LUTs at the median, 89 more
+than before the retire, where the code before took 7521. Vivado
+decomposed the next values of the registers otherwise: the old code
+with `busy` never set, which Vivado removes as a constant, was as
+small as before the retire, so the logic did not need the LUTs.
+Before #225, the table of the spread had 0.041, 0.394, and 0.534 ns for
+the core in the `default` flow, the inputs 2.157, 2.610, and 3.084 ns,
+and the outputs 2.430, 2.968, and 3.295 ns. In the `timing` flow they
+had 0.079, 0.183, and 0.386 ns, 1.373, 2.105, and 2.616 ns, and 2.271,
+2.645, and 3.368 ns, and six of the seven variants met the budget,
+where five do after it.
 
 The cycle model's averages for the FPU, 16 and 72 cycles, gave `float.c`
 within 0.3% of the core before the change, and within 0.8% with

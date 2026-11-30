@@ -375,7 +375,14 @@ begin
                   n_v.regs(wreg_v) := regval(wreg_v, wval_v);
                   n_v.last         := regval(wreg_v, wval_v);
                end if;
-            elsif bavail_v >= nr_v then
+            -- A store begins when its read data has come and DBUS's
+            -- register has room for it, but for the first cycles of a
+            -- shift count, which store nothing. Until then it changes
+            -- nothing, and checks no watchpoint, so that a pause after a
+            -- hit never comes before a store that has not happened
+            -- (MICROARCH.md §5.3).
+            elsif bavail_v >= nr_v and (u_v.store = '0' or room_v or
+                                        (u_v.cnt_late = '1' and w_r.cnt_step /= 2)) then
                -- The sources (ISA.md §4.1): from memory, from S0 and S1 for
                -- the operation, or as PREPARE formed them
                if rd_v(1) = '1' then
@@ -419,8 +426,7 @@ begin
 
                   -- The data accesses of the micro-operation, against the
                   -- watchpoints: its reads, at the addresses that PREPARE
-                  -- formed, and its store. A store that waits for the bus
-                  -- comes here again, and hits the same.
+                  -- formed, and its store.
                   whit_v := (others => '0');
                   if rd_v(1) = '1' then
                      whit_v := whit_v or watch_hits(base_v(1), 0, wch_addr_i, wch_en_i);
@@ -536,21 +542,15 @@ begin
                      n_v.regs(14) := flags(n_v.regs(14), fres_v);
                   end if;
 
-                  -- The store, into DBUS's register when it is free
-                  -- or frees itself now. It retires then, into memory or
+                  -- The store, into DBUS's register, which is free or
+                  -- frees itself now. It retires then, into memory or
                   -- into the I/O range, and the bus takes it later
                   -- (MICROARCH.md §5.3).
                   if store_v then
-                     done_v := room_v;
-                     if room_v then
-                        st_o <= '1';
-                     else
-                        pop_o <= 0;
-                        why_v := W_STORE;
-                     end if;
+                     st_o <= '1';
 
                      -- A store into a word fetched but not retired
-                     if done_v and hit_v then
+                     if hit_v then
                         flush_v := true;
                         fwhy_v  := C_FLUSH_STORE;
                      end if;
@@ -568,11 +568,14 @@ begin
                      why_v          := W_ADJUST;
                   end if;
                end if;
-            else
+            elsif bavail_v < nr_v then
                -- The read data has not come, or comes now but goes
                -- through DBUS's FIFO, a cycle later: W_LATE, which the
                -- pipeline tells from late_o and the ACK
                why_v := W_READ;
+            else
+               -- A store waits for room in DBUS's register.
+               why_v := W_STORE;
             end if;
          end if;
 

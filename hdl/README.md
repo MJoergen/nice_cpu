@@ -324,16 +324,16 @@ seven variants are the FPU with its functions rotated by 0, 2, 4, 6, 8,
 
 | MEGA65, 10 ns | core | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.041, 0.394, 0.534 ns | 2.157, 2.610, 3.084 ns | 2.430, 2.968, 3.295 ns | 7 of 7 |
-| `timing` flow | 0.079, 0.183, 0.386 ns | 1.373, 2.105, 2.616 ns | 2.271, 2.645, 3.368 ns | 6 of 7 |
+| `default` flow | 0.109, 0.312, 0.564 ns | 2.164, 2.597, 3.252 ns | 2.416, 3.014, 3.353 ns | 7 of 7 |
+| `timing` flow | 0.070, 0.271, 0.419 ns | 1.859, 2.154, 2.539 ns | 1.945, 2.453, 3.021 ns | 5 of 7 |
 
 So every variant meets the budget in the `default` flow, and the budget
-of the inputs lies inside the range of the `timing` flow: the variant
-with 2 breakpoints and 4 watchpoints leaves 1.373 ns there, where the
-budget is 1.5 ns. The
+of the outputs lies inside the range of the `timing` flow: the variant
+with 4 breakpoints and no watchpoints leaves 1.945 ns there, at
+`instret_o`, where the budget is 2.2 ns. The
 variant of the boards, 4 of each, which `make timing` runs, leaves the
-core 0.394 ns in the `default` flow and 0.193 ns in the `timing` flow.
-The core takes 7521 LUTs and 3209 registers at the median of the
+core 0.274 ns in the `default` flow and 0.070 ns in the `timing` flow.
+The core takes 7179 LUTs and 3208 registers at the median of the
 `default` flow.
 A change that moves a median by less than the range is noise. `SPREAD`
 in `timing_budget.py` holds the ranges of this table and of the FPU's
@@ -1571,6 +1571,10 @@ with `STOPS_watches`, for
 one step, a skipped read, a read that must not pass a hit before it, a
 read and a write of a word whose writes alone are watched, an I/O store,
 and a jump through memory. Each of the four watchpoints hits.
+`test/storewatch.nasm`, `storewatch_stall`, hits a watchpoint with the
+second of two stores in a row, on a memory that stalls so often that
+the second store finds DBUS's register full and waits for room. The
+core must stop after it has happened, as the emulator does.
 
 With the generic `G_RETIRE_LOG`, `tb_core` writes a retire log: a line
 for each step the core reports, with the cycle it is reported in,

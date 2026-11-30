@@ -138,11 +138,11 @@ retires one into memory, a cycle sooner. The debug link stays version
   resets the sound and the sample player too, and both run on while
   the processor is paused, held, or halted (DEBUG.md §6).
 - **Timing**, out of context on the MEGA65, in the default flow. On
-  2026-11-30, the pipelined core leaves a median of 0.394 ns over the
+  2026-11-30, the pipelined core leaves a median of 0.312 ns over the
   seven variants of `make timing-spread`, where the core of `V3.0`
   left 0.255 ns, and all seven meet the budget, where four did. It is
-  larger: 7521 LUTs and 3209 registers at the median, where 7090 and
-  3212. On 2026-11-26, the FPU leaves
+  a little larger: 7179 LUTs and 3208 registers at the median, where
+  7090 and 3212. On 2026-11-26, the FPU leaves
   0.460 ns on its own paths, where its budget is 1.0 ns, and 0.811 ns
   in the timing flow; over the seven orders of its functions of `make
   timing-spread UNIT=fpu`, the medians are 1.026 and 0.879 ns, and the
@@ -285,6 +285,12 @@ retires one into memory, a cycle sooner. The debug link stays version
   since the timer went. The trace writer holds the line of a step that
   stored to the console until its byte has come, and the end of the
   run likewise.
+- A store that finds DBUS's store register full waits in WRITE before
+  it begins (#225). It checked its watchpoints while it waited, so the
+  pipelined core could stop before a store that hit one, and again
+  after it, since `V2.0`. `test/storewatch.nasm` stops after two
+  stores in a row on a stalling memory. The change also takes back
+  most of the LUTs that the core gained with the stores' retire.
 - A data read behind a skipped control word does not wait a cycle for
   SR on the pipelined core: a control word halts or changes nothing.
 - The FPU keeps the start of a function, and X and Y, in registers

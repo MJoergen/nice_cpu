@@ -122,7 +122,9 @@ core does and why. MICROARCH.md has since taken up items 1, 9, 10, and 12 to 15.
     their induction, but proves the other three. The whole core is too
     deep for that without many more invariants, so
     `formal/pipeline.sby` checks its ports and its own assertions for the
-    first 12 cycles after reset. The simulation tests check the same
+    first 12 cycles after reset, and for 12 cycles from a core that the
+    reset leaves paused, under the generic `G_PAUSED`, so that the bound
+    holds a step after a pause. The simulation tests check the same
     assertions on every run.
 11. **Some registers have no reset, on purpose.** WRITE's `s0val`,
     `s1val`, `last`, `m33sum`, and `cnt`, PREPARE's `rd_addr_r`, DBUS's
@@ -185,7 +187,10 @@ core does and why. MICROARCH.md has since taken up items 1, 9, 10, and 12 to 15.
     the addresses of its reads that PREPARE formed, and its store
     (MICROARCH.md §6.1). Only there is it known
     that the access belongs to a step that runs: PREPARE's reads are
-    committed, but a skipped instruction makes none. The inputs are
+    committed, but a skipped instruction makes none. A store begins only
+    when DBUS's register has room for it (MICROARCH.md §5.3), so WRITE
+    never pauses before it with the hits of a step that has not run.
+    The inputs are
     registered in `pipeline.vhd`, so the compares start at flip-flops,
     and their result feeds only the D inputs of `w_r.wch` and of
     `w_r.wch_any`, its OR. `w_r.wch_pc` follows the address of each step
@@ -199,7 +204,10 @@ core does and why. MICROARCH.md has since taken up items 1, 9, 10, and 12 to 15.
     no first data read while an older instruction is in WRITE, nor
     while `w_r.wch` has a bit set. The cost is a cycle or more for each
     instruction with a data read, and only while a watchpoint is
-    enabled. Dropping the term fails `watches`.
+    enabled. Dropping the term fails `watches`, and `f_wch_last` of
+    `formal/core_check.vhd` in the `bmc` task of `formal/pipeline.sby`:
+    the core pauses a step late, so the last step reported is not the
+    one that hit.
 19. **A hit goes before a pause request**, and the first step after a go
     on is not exempt (DEBUG.md §6). The hit is of the step just ended,
     and its stop is what niceemu reports, whatever else is pending. WRITE

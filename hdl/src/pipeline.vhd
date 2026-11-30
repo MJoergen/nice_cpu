@@ -111,10 +111,11 @@
 -- and enable bits, a cycle late, so that no path runs from its inputs to
 -- the compares. WRITE checks the data accesses of each micro-operation as
 -- it runs it: its reads, at the addresses that PREPARE formed and passed
--- on, and its store. A hit sets a bit of w_r.wch and the address of the
--- step, w_r.wch_pc. At the next step boundary, WRITE pauses on its own,
--- with brk_wait
--- as at a breakpoint, and the go on clears w_r.wch. While a watchpoint is
+-- on, and its store. A micro-operation whose store waits for DBUS's
+-- register runs once the store goes in, and hits only then. A hit sets a
+-- bit of w_r.wch and the address of the step, w_r.wch_pc. At the next
+-- step boundary, WRITE pauses on its own, with brk_wait as at a
+-- breakpoint, and the go on clears w_r.wch. While a watchpoint is
 -- enabled, PREPARE issues no first data read of an instruction while an
 -- older one is in WRITE, nor while w_r.wch has a bit set, so that no read
 -- of the next instruction can begin before the boundary after a hit
@@ -159,7 +160,9 @@
 --
 -- RESET
 -- Synchronous. It sets the state of ISA.md §8.1, empties the pipeline, and
--- drops any bus request. Memory is not changed.
+-- drops any bus request. Memory is not changed. G_PAUSED, for a formal
+-- check alone, leaves the core paused after it, as a pause on pause_i
+-- does (src/pipe_write.vhd).
 
 library ieee;
    use ieee.std_logic_1164.all;
@@ -173,6 +176,8 @@ entity pipeline is
    generic (
       -- Adds the invariants that a formal proof needs.
       G_FORMAL  : boolean := false;
+      -- The reset leaves the core paused, for a formal check alone.
+      G_PAUSED  : boolean := false;
       -- The number of breakpoints, 0 to C_BREAKS_MAX (doc/DEBUG.md §6)
       G_BREAKS  : natural range 0 to C_BREAKS_MAX := 0;
       -- The number of watchpoints, 0 to C_WATCHES_MAX (doc/DEBUG.md §6)
@@ -512,6 +517,9 @@ begin
 
 
    i_pipe_write : entity work.pipe_write
+      generic map (
+         G_PAUSED => G_PAUSED
+      )
       port map (
          clk_i        => clk_i,
          rst_i        => rst_i,

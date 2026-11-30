@@ -21,11 +21,14 @@
 -- watchpoints with free addresses and enable bits: the core pauses
 -- without pause_i only when R15 was an enabled breakpoint or after a step
 -- that hit a watchpoint, and then stays paused until pause_i has been
--- '1'; the hits hold while it is paused and are gone once it goes on; and it never runs an
+-- '1'; it pauses right after the step that hit, with no step between,
+-- which PREPARE's hold of the reads for a watchpoint ensures; the hits
+-- hold while it is paused and are gone once it goes on; and it never runs an
 -- instruction at an enabled breakpoint without a stop first, but as the
 -- first step after pause_i was '1'. The pipeline is too deep for
 -- k-induction without many invariants, so pipeline.sby checks a bounded
--- number of cycles from reset. formal_pipe_write proves the last for
+-- number of cycles from reset, and from a core paused at reset
+-- (G_PAUSED, below). formal_pipe_write proves the last for
 -- every cycle at the level of WRITE. That a halted core makes no data
 -- access holds for every cycle too, by the proofs of WRITE's halt,
 -- PREPARE's f_rd_run, and the definition of halted_o.
@@ -38,17 +41,24 @@
 --
 -- RESET
 -- The first cycle is a reset, so the core starts from the state of
--- ISA.md §8.1.
+-- ISA.md §8.1. G_PAUSED leaves the core paused after it, as after a pause
+-- on pause_i, for the bmc_paused task of pipeline.sby: a step after a
+-- pause comes some 8 cycles earlier than from a running core, and so
+-- inside the bound, with the go on's exemption from a breakpoint and its
+-- report before the next pause.
 
 library ieee;
    use ieee.std_logic_1164.all;
 
+   use work.nice_pkg.all;
    use work.trace_pkg.all;
 
 entity formal_pipeline is
    generic (
       -- false ties reg_we_i to '0'
-      G_REG_WRITES : boolean := true
+      G_REG_WRITES : boolean := true;
+      -- The core is paused after a reset
+      G_PAUSED     : boolean := false
    );
    port (
       clk_i        : in  std_logic;
@@ -97,7 +107,8 @@ architecture synthesis of formal_pipeline is
    -- The breakpoints of the cycle before
    signal brk_addr_d : t_brk_addrs;
    signal brk_en_d   : std_logic_vector(C_BREAKS_MAX - 1 downto 0);
-   -- pause_i has been '1' since the last step was reported
+   -- pause_i has been '1' since the last step was reported, or since a
+   -- reset with G_PAUSED
    signal asked_r    : std_logic := '0';
 
    -- addr is an enabled breakpoint.
@@ -136,9 +147,19 @@ begin
    --    not hit(brk_addr_i, brk_en_i, retire.addr);
 
 
+   -- From a core paused at reset, it goes on, reports a step, and pauses
+   -- again, so the bound of bmc_paused holds the end of f_go_report.
+   gen_paused : if G_PAUSED generate
+      -- psl c_go_pause : cover {rst_i = '0' and paused = '1';
+      --    (rst_i = '0' and paused = '0')[+];
+      --    rst_i = '0' and paused = '1'};
+   end generate gen_paused;
+
+
    i_pipeline : entity work.pipeline
       generic map (
          G_FORMAL  => true,
+         G_PAUSED  => G_PAUSED,
          G_BREAKS  => C_BREAKS,
          G_WATCHES => C_WATCHES
       )
@@ -183,7 +204,8 @@ begin
       generic map (
          G_IBUS_PENDING => 8,
          G_DBUS_PENDING => 4,
-         G_BREAKS       => C_BREAKS
+         G_BREAKS       => C_BREAKS,
+         G_PAUSED       => G_PAUSED
       )
       port map (
          clk_i        => clk_i,
@@ -209,12 +231,14 @@ begin
          brk_addr_i   => brk_addr_i,
          brk_en_i     => brk_en_i,
          wch_hit_i    => wch_hit,
+         wch_pc_i     => wch_pc,
          reg_we_i     => reg_we,
          reg_idx_i    => reg_idx_i,
          reg_data_i   => reg_data_i,
          ibus_wait_o  => open,
          dbus_wait_o  => open,
-         own_o        => open
+         own_o        => open,
+         last_o       => open
       ); -- i_core_check
 
 
@@ -229,8 +253,9 @@ begin
          elsif retire.valid = '1' then
             asked_r <= '0';
          end if;
+         -- A pause on pause_i, with G_PAUSED
          if rst_i = '1' then
-            asked_r <= '0';
+            asked_r <= to_sl(G_PAUSED);
          end if;
       end if;
    end process p_brk_d;

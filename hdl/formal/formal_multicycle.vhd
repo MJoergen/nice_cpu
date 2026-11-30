@@ -13,10 +13,10 @@
 -- and only a report clears that. Two breakpoints and two watchpoints,
 -- with free addresses and enable bits: the core pauses without pause_i
 -- only when R15 was an enabled breakpoint or after a step that hit a
--- watchpoint, and then stays paused until pause_i has been '1'. The two
--- assertions here tie the checkers' counts to the core's buses, for the
--- k-induction, and the covers show a go on from a breakpoint, and a stop
--- after a hit.
+-- watchpoint, and then stays paused until pause_i has been '1', right
+-- after the step that hit. Two assertions here tie the checkers' counts
+-- to the core's buses, and two tie a hit to the address of its step, for
+-- the k-induction. The cover shows a go on from a breakpoint.
 --
 -- RESET
 -- The first cycle is a reset, so the core starts from the state of
@@ -73,6 +73,10 @@ architecture synthesis of formal_multicycle is
 
    signal wch_hit : std_logic_vector(C_WATCHES_MAX - 1 downto 0);
    signal wch_pc  : std_logic_vector(31 downto 0);
+   -- The address of the last step reported, from core_check, and the
+   -- step reported in the cycle before
+   signal last     : std_logic_vector(31 downto 0);
+   signal retire_d : std_logic := '0';
 
 begin
 
@@ -86,8 +90,16 @@ begin
    -- psl f_dbus_wait : assert always rst_i = '0' ->
    --    (dbus_wait = 1) = (dbus_cyc = '1' and dbus_stb = '0');
 
+   -- A hit is of the step at retire.addr, which the core reports at its
+   -- end, until it pauses after it, and the cycle after a report the
+   -- address is still that of the step reported. So f_wch_last of
+   -- core_check is inductive.
+   -- psl f_wch_step : assert always
+   --    (rst_i = '0' and wch_hit /= (wch_hit'range => '0') and paused = '0') ->
+   --    wch_pc = retire.addr;
+   -- psl f_last_step : assert always (rst_i = '0' and retire_d = '1') -> last = retire.addr;
+
    -- psl c_brk_go : cover {own; (paused = '1')[*]; paused = '0' and rst_i = '0'};
-   -- psl c_wch : cover {own and wch_hit /= "0000"};
 
 
    i_multicycle : entity work.multicycle
@@ -162,12 +174,21 @@ begin
          brk_addr_i   => brk_addr_i,
          brk_en_i     => brk_en_i,
          wch_hit_i    => wch_hit,
+         wch_pc_i     => wch_pc,
          reg_we_i     => reg_we_i,
          reg_idx_i    => reg_idx_i,
          reg_data_i   => reg_data_i,
          ibus_wait_o  => ibus_wait,
          dbus_wait_o  => dbus_wait,
-         own_o        => own
+         own_o        => own,
+         last_o       => last
       ); -- i_core_check
+
+   p_retire_d : process (clk_i)
+   begin
+      if rising_edge(clk_i) then
+         retire_d <= retire.valid and not rst_i;
+      end if;
+   end process p_retire_d;
 
 end architecture synthesis;

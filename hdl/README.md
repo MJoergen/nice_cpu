@@ -127,7 +127,8 @@ warns about lines over 100 columns.
 ## Integrating the core
 
 Both cores have the same ports, but for the pipelined core's `stats_o`,
-and the same three generics: a system instantiates `pipeline` of
+and the same three generics, and the pipelined core a fourth, for a
+formal check alone: a system instantiates `pipeline` of
 `src/pipeline.vhd`, or `multicycle` of `src/multicycle.vhd`, with these.
 
 | Generic | Default | What it is |
@@ -135,6 +136,7 @@ and the same three generics: a system instantiates `pipeline` of
 | `G_FORMAL` | `false` | Adds the invariants that a formal proof needs ([The formal checks](#the-formal-checks)). A system leaves it false. |
 | `G_BREAKS` | 0 | The number of breakpoints, 0 to 8 (DEBUG.md §6). |
 | `G_WATCHES` | 0 | The number of watchpoints, 0 to 4 (DEBUG.md §6). |
+| `G_PAUSED` | `false` | The pipelined core only: the reset leaves the core paused, as a pause on `pause_i` does, for the `bmc_paused` task of `formal/pipeline.sby`. A system leaves it false. |
 
 | Port | What it is |
 |---|---|
@@ -1569,8 +1571,9 @@ with `STOPS_watches`, for
 `test/watches.nasm`, `watches`, and on a stalling memory,
 `watches_stall`: reads and writes in each addressing mode, two reads in
 one step, a skipped read, a read that must not pass a hit before it, a
-read and a write of a word whose writes alone are watched, an I/O store,
-and a jump through memory. Each of the four watchpoints hits.
+read and a write of a word whose writes alone are watched, the write
+right after a store that hits nothing, an I/O store, and a jump through
+memory. Each of the four watchpoints hits.
 `test/storewatch.nasm`, `storewatch_stall`, hits a watchpoint with the
 second of two stores in a row, on a memory that stalls so often that
 the second store finds DBUS's register full and waits for room. The
@@ -1618,7 +1621,7 @@ formal/UNIT/TASK` runs one task, for example `make formal/pipe_fetch/prove`.
 | `pipe_prepare` | PREPARE: its data reads go out only when the core is certain to run the instruction. | k-induction, Yices | seconds |
 | `pipe_dbus` | DBUS: read data in the order of the ACKs, none lost. | k-induction, Yices | seconds |
 | `pipe_write` | WRITE: a halt stays, a paused WRITE does nothing, a step comes after a pause, the breakpoints and the watchpoints, a register write, and PREPARE's assumptions about WRITE. | k-induction, Yices | seconds |
-| `pipeline` | The ports of the pipelined core and its own assertions, for 12 cycles after reset. | `bmc` of 12 cycles, ABC | 3 minutes, and 5 beside the other jobs |
+| `pipeline` | The ports of the pipelined core and its own assertions, for 12 cycles after reset, and for 12 from a core paused at reset. | `bmc` and `bmc_paused` of 12 cycles, ABC | 3 minutes, and 5 beside the other jobs; 1.5 for `bmc_paused` |
 | `wb_dmux` | The data bus decoder: the ACKs come back in order, from one slave at a time. | PDR | seconds |
 | `tod` | The clock of the time of day: its bus port, and the microseconds below 1000000. | k-induction of depth 10, Yices | seconds |
 | `sd_regs` | The SD card controller's bus and engine ports, with and without the held ACK. | k-induction of depth 10, Yices | seconds |
@@ -1668,8 +1671,10 @@ halted at once; and once `paused_o` falls, it reports a step on
 breakpoints and two watchpoints, whose addresses and enable bits are
 free, it asserts that the core pauses without `pause_i` only when R15 was
 an enabled breakpoint or `wch_hit_o` has a bit set, and then stays paused
-until `pause_i` has been 1, and that `wch_hit_o` holds while the core is
-paused and is 0 once it goes on.
+until `pause_i` has been 1, that a pause with a bit of `wch_hit_o` set
+comes right after the step that hit, as the last step reported is at
+`wch_pc_o`, and that `wch_hit_o` holds while the core is paused and is 0
+once it goes on.
 
 `formal_wb_dmux` checks the data bus decoder with three slaves and up to
 three ACKs owed. Every input is free. It assumes that the master raises
@@ -1894,9 +1899,15 @@ and reaches a step after one at step 13. It also asserts that no
 instruction at an enabled breakpoint retires without a stop first, but
 as the first step after `pause_i` was 1. The pipeline is too deep for k-induction without many more invariants, so its `bmc` task
 checks only the first 12 cycles after reset. They hold a first store,
-a pause, and a halt. The first step after a pause comes later, as the
-go on fetches from R15 again, so the `cover` task runs for 14 cycles
-and reaches it at step 12. The
+a pause, a halt, and a pause after a watchpoint's hit, at step 10. The
+first step after a pause comes later, as the go on fetches from R15
+again, so the `cover` task runs for 14 cycles and reaches it at step 12.
+So the `bmc_paused` task checks 12 cycles from a core that the reset
+leaves paused, as a pause on `pause_i` does, with the generic `G_PAUSED`
+of the core, which only the formal checks set. Its first step after the
+go on comes at step 9, and a pause after it at step 11, so its bound
+holds the exemption of that step from a breakpoint and the report before
+the next pause. Its `cover_paused` task shows them within 13 cycles. The
 rules of a halted core and the report after a pause hold for every cycle
 through `formal_pipe_write`. The 12 cycles take 3 minutes with Yosys 0.56
 and its ABC, 5 beside the other jobs of `make formal`, and each further

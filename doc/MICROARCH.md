@@ -1077,7 +1077,11 @@ in the whole core by `p_check` in `hdl/src/pipeline.vhd`, on every
 simulation run and in the bounded check. The proof of WRITE proves what
 PREPARE's proof assumes of it, and that of DBUS what it assumes of DBUS,
 with the same model registers. For the whole pipelined core, the port checks and the
-core's own assertions hold for the first 12 cycles after reset, and the
+core's own assertions hold for the first 12 cycles after reset, and for
+12 from a core paused at reset, whose bound holds a step after the go
+on. Among them, a pause after a watchpoint's hit comes right after the
+step that hit, which rule 4 of §5.3 and the wait of a store for room
+ensure. The
 simulation tests check the same assertions on every run. The most
 important of them is the data access rule of §5.3: every data access
 belongs to an instruction that retires, which the core asserts as no

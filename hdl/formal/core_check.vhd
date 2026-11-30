@@ -14,12 +14,18 @@
 -- core pauses without pause_i only when R15 was an enabled breakpoint, or
 -- after a step that hit a watchpoint, which wch_hit_i shows, and then
 -- stays paused until pause_i has been '1'. The hits hold while the core
--- is paused, and are gone once it goes on (doc/DEBUG.md §6). The covers
--- show a step reported, a store, a halt, a pause, a step after a pause, a
--- pause at a breakpoint, and a step after a register write.
+-- is paused, and are gone once it goes on (doc/DEBUG.md §6). The core
+-- pauses right after the step that hit: when it pauses with a hit, the
+-- last step reported is at wch_pc_i, so no further step ran first, which
+-- a read of the next instruction issued before the hit was seen would
+-- make it do (MICROARCH.md §6.1). The covers show a step
+-- reported, a store, a halt, a pause, a step after a pause, a pause at a
+-- breakpoint, a pause after a hit, and a step after a register write.
 --
 -- INTERFACE CONTRACTS -- these are requirements on the environment:
 -- a) The first cycle is a reset, so the registers here start from it.
+--    G_PAUSED says that the core is paused after a reset, as after a
+--    pause on pause_i, so that pause is not one of the core's own.
 
 library ieee;
    use ieee.std_logic_1164.all;
@@ -35,7 +41,9 @@ entity core_check is
       G_IBUS_PENDING : positive := 1;
       G_DBUS_PENDING : positive := 1;
       -- The breakpoints of the core
-      G_BREAKS       : natural  := 2
+      G_BREAKS       : natural  := 2;
+      -- The core is paused after a reset
+      G_PAUSED       : boolean  := false
    );
    port (
       clk_i        : in  std_logic;
@@ -65,6 +73,8 @@ entity core_check is
       reg_data_i   : in  std_logic_vector(31 downto 0);
       -- The watchpoints that the step before a pause hit
       wch_hit_i    : in  std_logic_vector(C_WATCHES_MAX - 1 downto 0) := (others => '0');
+      -- The address of the step that hit
+      wch_pc_i     : in  std_logic_vector(31 downto 0) := (others => '0');
 
       -- The requests that wait for their ACK on each bus, for the
       -- invariants of a particular core
@@ -72,7 +82,10 @@ entity core_check is
       dbus_wait_o  : out natural range 0 to G_DBUS_PENDING + 1;
       -- paused_i rose while pause_i was '0' in the cycle before: a pause of
       -- the core's own
-      own_o        : out boolean
+      own_o        : out boolean;
+      -- The address of the last step reported, for the invariants of a
+      -- particular core
+      last_o       : out std_logic_vector(31 downto 0)
    );
 end entity core_check;
 
@@ -93,6 +106,8 @@ architecture synthesis of core_check is
 
    -- paused_i has fallen, and no step has been reported since
    signal owed_r : std_logic := '0';
+   -- The cycle after a reset, with G_PAUSED
+   signal start_r : std_logic := '0';
 
    -- R15 was an enabled breakpoint in the cycle before
    signal hit_d  : std_logic := '0';
@@ -101,6 +116,8 @@ architecture synthesis of core_check is
    signal own    : boolean;
    -- wch_hit_i in the cycle before
    signal hits_d : std_logic_vector(C_WATCHES_MAX - 1 downto 0) := (others => '0');
+   -- The address of the last step reported
+   signal last_r : std_logic_vector(31 downto 0);
 
 begin
 
@@ -133,8 +150,10 @@ begin
    -- A pause of the core's own is at a breakpoint or after a hit, and
    -- lasts until pause_i has been '1'. The hits hold while paused, and the
    -- go on clears them.
-   own   <= rst_i = '0' and paused_i = '1' and paused_d = '0' and pause_d = '0';
+   own   <= rst_i = '0' and paused_i = '1' and paused_d = '0' and pause_d = '0' and
+            start_r = '0';
    own_o <= own;
+   last_o <= last_r;
    -- psl f_brk_hit : assert always own -> (hit_d = '1' or wch_hit_i /= (wch_hit_i'range => '0'));
    -- psl f_wch_kept : assert always (rst_i = '0' and paused_d = '1' and paused_i = '1') ->
    --    wch_hit_i = hits_d;
@@ -142,12 +161,19 @@ begin
    --    wch_hit_i = (wch_hit_i'range => '0');
    -- psl f_brk_wait : assert always (rst_i = '0' and wait_r = '1') -> paused_i = '1';
 
+   -- A pause after a hit follows the step that hit, with no step between
+   -- (MICROARCH.md §6.1).
+   -- psl f_wch_last : assert always
+   --    (rst_i = '0' and paused_i = '1' and paused_d = '0' and
+   --     wch_hit_i /= (wch_hit_i'range => '0')) -> wch_pc_i = last_r;
+
    -- psl c_retire : cover {retire_i.valid = '1' and rst_i = '0'};
    -- psl c_store : cover {dbus_stb_i = '1' and dbus_we_i = '1' and rst_i = '0'};
    -- psl c_halt : cover {halted_i = '1' and rst_i = '0'};
    -- psl c_pause : cover {paused_i = '1' and rst_i = '0'};
    -- psl c_go_step : cover {owed_r = '1' and retire_i.valid = '1' and rst_i = '0'};
    -- psl c_brk : cover {own};
+   -- psl c_wch : cover {own and wch_hit_i /= (wch_hit_i'range => '0')};
    -- psl c_reg_step : cover {wrote_r = '1' and retire_i.valid = '1' and rst_i = '0'};
 
 
@@ -191,7 +217,7 @@ begin
 
 
    -- The step reported in the cycle before, but for one in a reset, the
-   -- signals of the cycle before, owed_r, hit_d, and wait_r
+   -- signals of the cycle before, owed_r, hit_d, wait_r, and last_r
    p_retire_d : process (clk_i)
    begin
       if rising_edge(clk_i) then
@@ -206,6 +232,7 @@ begin
          elsif retire_i.valid = '1' then
             wrote_r <= '0';
          end if;
+         start_r  <= rst_i and to_sl(G_PAUSED);
          hits_d   <= wch_hit_i;
          hit_d    <= '0';
          for i in 0 to G_BREAKS - 1 loop
@@ -217,6 +244,9 @@ begin
             wait_r <= '0';
          elsif own then
             wait_r <= '1';
+         end if;
+         if retire_i.valid = '1' then
+            last_r <= retire_i.addr;
          end if;
          if retire_i.valid = '1' then
             owed_r <= '0';

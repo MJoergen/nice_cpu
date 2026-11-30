@@ -254,14 +254,16 @@ BREAK_GENERICS = "-gG_BREAK_AT=$(BREAKS_breaks)" -gG_BREAK_LOG=stops.out
 # test/watches.nasm stops after the steps that hit the watchpoints of
 # WATCH_watches: reads and writes in each addressing mode, two reads in
 # one step, a skipped read, a read that must not pass a hit before it, a
-# read and a write of a word whose writes alone are watched, an I/O
-# store, and a jump through memory (doc/DEBUG.md §6). Each of the four
-# watchpoints hits. tb_core's
+# read and a write of a word whose writes alone are watched, the write
+# right after a store that hits nothing, an I/O store, and a jump through
+# memory (doc/DEBUG.md §6). Each of the four watchpoints hits. tb_core's
 # G_WATCH_AT sets them, and check_breaks compares the stops, with the
 # watchpoint and the address of each hit, with the emulator's. The run
-# watches_stall does the same on a stalling memory. STOPS_watches is the
+# watches_stall does the same on a stalling memory, with a seed that
+# stalls the store before the write of OTHER while that write waits in
+# WRITE, which a hit taken then would stop before. STOPS_watches is the
 # number of stops, eight in each of the two passes.
-WATCH_watches = 1Crw 1Dw FFFFFF20w 1Br
+WATCH_watches = 1Erw 1Fw FFFFFF20w 1Dr
 WATCH_watches_stall = $(WATCH_watches)
 STOPS_watches = 16
 STOPS_watches_stall = $(STOPS_watches)
@@ -511,7 +513,7 @@ $(eval $(call core_run,$(1),breaks,$(BUILD)/breaks.bin,$(BREAK_GENERICS),check_c
 $(eval $(call core_run,$(1),breaks_stall,$(BUILD)/breaks.bin,$(BREAK_GENERICS) -gG_STALL=30 -gG_SEED=35,check_core check_breaks))
 $(eval $(call core_run,$(1),breaks_hold,$(BUILD)/breaks.bin,$(BREAK_GENERICS) -gG_PAUSE=5 -gG_PAUSE_HOLD=40 -gG_SEED=37))
 $(eval $(call core_run,$(1),watches,$(BUILD)/watches.bin,$(WATCH_GENERICS),check_core check_breaks))
-$(eval $(call core_run,$(1),watches_stall,$(BUILD)/watches.bin,$(WATCH_GENERICS) -gG_STALL=30 -gG_SEED=59,check_core check_breaks))
+$(eval $(call core_run,$(1),watches_stall,$(BUILD)/watches.bin,$(WATCH_GENERICS) -gG_STALL=30 -gG_SEED=3,check_core check_breaks))
 $(eval $(call core_run,$(1),storewatch_stall,$(BUILD)/storewatch.bin,"-gG_WATCH_AT=$(WATCH_storewatch_stall)" -gG_BREAK_LOG=stops.out -gG_STALL=60 -gG_SEED=8,check_core check_breaks))
 $(eval $(call core_run,$(1),instret,$(BUILD)/instret.bin))
 $(eval $(call core_run,$(1),todbus,$(BUILD)/todbus.bin))
@@ -665,7 +667,7 @@ SBY ?= sby
 FORMAL = nice_pkg multicycle tod wb_dmux pipe_fetch pipe_decode pipe_prepare pipe_dbus pipe_write pipeline perf fetch_stats mpu fpu debug_link sd_regs net_regs eth_regs opm pcm
 FORMAL_TASKS = prove cover
 # The pipelined core is checked for a bounded number of cycles only.
-FORMAL_TASKS_pipeline = bmc cover
+FORMAL_TASKS_pipeline = bmc bmc_paused cover cover_paused
 # The FPU's bus is proven for every command, and its stack against a
 # model for the commands of the stack.
 FORMAL_TASKS_fpu = prove prove_stack cover

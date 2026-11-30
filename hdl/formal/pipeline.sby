@@ -2,43 +2,63 @@
 # (formal_pipeline.vhd). "bmc" checks the assertions for the first 12
 # cycles after reset, for every program and every bus, and "cover"
 # reaches each cover statement within 14. 12 cycles hold a first store,
-# a pause, and a halt; the first step after a pause comes at step 12 of
-# the cover, and after a register write at step 13, as the go on fetches
-# from R15 again. Each further cycle of bmc costs many times more.
+# a pause, a halt, and a pause after a watchpoint's hit, at step 10; the
+# first step after a pause comes at step 12 of the cover, and after a
+# register write at step 13, as the go on fetches from R15 again. Each
+# further cycle of bmc costs many times more.
+#
+# So "bmc_paused" and "cover_paused" start from a core that the reset
+# leaves paused, as a pause on pause_i does (G_PAUSED). The first step
+# after the go on comes at step 9, a step after a register write at 10,
+# and a pause after that step at 11, so the 12 cycles of bmc_paused hold
+# the go on's exemption from a breakpoint and its report before the next
+# pause. cover_paused reaches each cover statement within 13.
 #
 # ABC refuses the undefined bits that a read out of an index's range
-# gives, a case the simulation never reaches, so the bmc task makes them
+# gives, a case the simulation never reaches, so the bmc tasks make them
 # free in every cycle.
 #
-# The bmc task ties reg_we_i to 0 (G_REG_WRITES), since a free register
+# The bmc tasks tie reg_we_i to 0 (G_REG_WRITES), since a free register
 # write took it from 3 minutes to 29, even with the write allowed only
-# while paused. So the bmc task checks that the registers of a paused
+# while paused. So they check that the registers of a paused
 # core do not change at all.
-# The cover task keeps the write, while paused and with pause_i at 1, and
-# reaches a step after it. formal_pipe_write proves the write itself for
+# The cover tasks keep the write, while paused and with pause_i at 1, and
+# reach a step after it. formal_pipe_write proves the write itself for
 # every cycle.
 
 [tasks]
 bmc
+bmc_paused
 cover
+cover_paused
 
 [options]
 bmc: mode bmc
 bmc: depth 12
+bmc_paused: mode bmc
+bmc_paused: depth 12
 cover: mode cover
 cover: depth 14
+cover_paused: mode cover
+cover_paused: depth 13
 
 [engines]
 bmc: abc bmc3
+bmc_paused: abc bmc3
 cover: smtbmc yices
+cover_paused: smtbmc yices
 
 [script]
 plugin -i ghdl
 bmc: ghdl --std=08 -fpsl -gG_REG_WRITES=false nice_pkg.vhd trace_pkg.vhd pipe_pkg.vhd pipe_fetch.vhd pipe_decode.vhd pipe_prepare.vhd pipe_dbus.vhd pipe_write.vhd pipeline.vhd wb_master_check.vhd core_check.vhd formal_pipeline.vhd -e formal_pipeline
+bmc_paused: ghdl --std=08 -fpsl -gG_REG_WRITES=false -gG_PAUSED=true nice_pkg.vhd trace_pkg.vhd pipe_pkg.vhd pipe_fetch.vhd pipe_decode.vhd pipe_prepare.vhd pipe_dbus.vhd pipe_write.vhd pipeline.vhd wb_master_check.vhd core_check.vhd formal_pipeline.vhd -e formal_pipeline
 cover: ghdl --std=08 -fpsl nice_pkg.vhd trace_pkg.vhd pipe_pkg.vhd pipe_fetch.vhd pipe_decode.vhd pipe_prepare.vhd pipe_dbus.vhd pipe_write.vhd pipeline.vhd wb_master_check.vhd core_check.vhd formal_pipeline.vhd -e formal_pipeline
+cover_paused: ghdl --std=08 -fpsl -gG_PAUSED=true nice_pkg.vhd trace_pkg.vhd pipe_pkg.vhd pipe_fetch.vhd pipe_decode.vhd pipe_prepare.vhd pipe_dbus.vhd pipe_write.vhd pipeline.vhd wb_master_check.vhd core_check.vhd formal_pipeline.vhd -e formal_pipeline
 prep -top formal_pipeline
 bmc: techmap
 bmc: setundef -anyseq
+bmc_paused: techmap
+bmc_paused: setundef -anyseq
 
 [files]
 ../src/nice_pkg.vhd

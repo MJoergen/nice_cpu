@@ -45,7 +45,9 @@
 --    reaches the step boundary after a hit (MICROARCH.md §6.1).
 --
 -- RESET
--- Synchronous. It sets the state of ISA.md §8.1.
+-- Synchronous. It sets the state of ISA.md §8.1. G_PAUSED, for a formal
+-- check alone, leaves the reset in PAUSED_ST, as after a pause on
+-- pause_i, so that the check reaches a go on early.
 
 library ieee;
    use ieee.std_logic_1164.all;
@@ -56,6 +58,10 @@ library ieee;
    use work.trace_pkg.all;
 
 entity pipe_write is
+   generic (
+      -- The reset leaves the core paused, for a formal check.
+      G_PAUSED : boolean := false
+   );
    port (
       clk_i        : in  std_logic;
       rst_i        : in  std_logic;
@@ -678,7 +684,7 @@ begin
 
          if rst_i = '1' then
             w_r.uop        <= C_UOP_NONE;
-            w_r.mode       <= RUN_ST;
+            w_r.mode       <= PAUSED_ST when G_PAUSED else RUN_ST;
             w_r.regs       <= C_REGS_RESET;
             w_r.after_go   <= '0';
             w_r.brk_wait   <= '0';

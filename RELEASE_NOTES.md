@@ -43,7 +43,7 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V3.1 (2026-11-26)
+## V3.1 (2026-11-30)
 
 The systems have sound: an FM synthesizer whose registers are those of
 Yamaha's YM2151 (#209), and a sample player that plays what a program

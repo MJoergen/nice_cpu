@@ -1338,7 +1338,7 @@ program.
   `assembler/test/`.
 - The emulator's probes in `emulator/test/`, `cputest` among them, but
   those that check what only the emulator has: `scrbound`, `screencolor`,
-  `screeninvert`, `chunky`, and `font` its screen and font, with `--color`
+  `screeninvert`, `chunky`, `bitmap`, and `font` its screen and font, with `--color`
   and `--invert-fg`; `clock`, `clockhost`, `time`, `skip`, and `frames`
   the clock of the time of day, the microsecond counter, `TIME_SKIP`, and
   the frame counter, with `--step-time` or on the host's clock; `sound` and `pcm` the sound and
@@ -1461,8 +1461,9 @@ program.
   has none. The emulator's font RAM and character ROM, at
   `0xFFFE0000`–`0xFFFE3FFF` (DEVICES.md §1.8), are not in the core's
   memory model, so the emulator makes them ordinary memory with
-  `--no-font`, and neither is the screen's mode word at `0xFFFFFF87`
-  (DEVICES.md §1.10), which `--no-screen-mode` makes memory. The floating-point unit's eight words,
+  `--no-font`, and neither are the screen's mode word at `0xFFFFFF87`
+  (DEVICES.md §1.10) and the palette at `0xFFFD2000`–`0xFFFD20FF`
+  (§1.12), which `--no-screen-mode` makes memory. The floating-point unit's eight words,
   `0xFFFFFF88`–`0xFFFFFF8F` (DEVICES.md §11), are memory on both sides,
   with the generic `G_FPU` false and `--no-fpu`, which leaves the FPU to
   its own tests. `tb_core` has no sound, so its eight words,

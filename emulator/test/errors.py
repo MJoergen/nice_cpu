@@ -176,7 +176,7 @@ BLOCK = "\u2580"
 # another value writes 0: R1 = 0 for 2, and R2 = 0 for 0x10001, whose low
 # half is 1. The text shows, as the mode is 0.
 MODE_WORD = """
- MOVE @0xFFFFFF87, 2
+ MOVE @0xFFFFFF87, 3
  MOVE R1, @0xFFFFFF87
  MOVE @0xFFFFFF87, 0x10001
  MOVE R2, @0xFFFFFF87
@@ -193,14 +193,27 @@ CHUNKY_2004 = """
  MOVE @0x403, 0x000FFFFF
  HALT
 """
+# The bitmap mode at the screen of -2004, 0x400: palette entry 1 red, and
+# pixel (1, 0), byte 1 of the first word, in it. --color prints one line:
+# a black block, then a red one over black, with the black pixels after
+# them left out, as the 99 black lines below are.
+BITMAP_2004 = """
+ MOVE @0xFFFD2001, 0xFF0000
+ MOVE @0xFFFFFF87, 2
+ MOVE @0x400, 0x100
+ HALT
+"""
 ASM_RUNS: List[Tuple[str, List[str], int, List[str]]] = [
     (MODE_WORD, ["-s"], 0, ["R0  00000000 R1  00000000 R2  00000000 R3  00000000", "Screen:", "|A"]),
     # With --no-screen-mode the word is memory, and keeps both values. Only
-    # 1 is the chunky mode, so the text shows.
+    # 1 and 2 are modes of pixels, so the text shows.
     (MODE_WORD, ["--no-screen-mode", "-s"], 0,
-     ["R0  00000000 R1  00000002 R2  00010001 R3  00000000", "Screen:", "|A"]),
+     ["R0  00000000 R1  00000003 R2  00010001 R3  00000000", "Screen:", "|A"]),
     (CHUNKY_2004, ["-2004", "--color"], 0,
      ["Screen: 160x100 pixels", f"|{ESC}[38;2;255;0;0;48;2;0;0;0m{BLOCK}{ESC}[0m", f"!|{ESC}[0m"]),
+    (BITMAP_2004, ["-2004", "--color"], 0,
+     ["Screen: 320x200 pixels",
+      f"|{ESC}[38;2;0;0;0;48;2;0;0;0m{BLOCK}{ESC}[38;2;255;0;0;48;2;0;0;0m{BLOCK}{ESC}[0m", f"!|{ESC}[0m"]),
 ]
 
 # The name of each trap code of translator/WASM.md, as the trap report of

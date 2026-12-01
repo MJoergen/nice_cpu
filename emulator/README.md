@@ -106,7 +106,7 @@ goes through these steps on a small program, and a
 | Option | Effect |
 |---|---|
 | `-t`, `--trace` | Print one line per instruction (see below). |
-| `-s`, `--screen` | After halting, print the 80×32 character screen, or 80×25 with `-2004`, or only the size of the chunky mode (DEVICES.md §1.10). |
+| `-s`, `--screen` | After halting, print the 80×32 character screen, or 80×25 with `-2004`, or only the size of the chunky mode or the bitmap mode (DEVICES.md §1.10, §1.12). |
 | `--color` | Like `--screen`, with the colors of each word as 24-bit ANSI escapes (see below). |
 | `--invert-fg` | Like `--color`, with the foreground inverted, as in the 2004 IDE. |
 | `-2004` | Put the screen at `0x400`, as the 2004 emulator does, with 25 rows, and 100 rows of pixels. The window of `--window` is then 1280×800. |
@@ -127,7 +127,7 @@ goes through these steps on a small program, and a
 | `--wav FILE` | Write the samples of the sound to FILE, a WAV file of 16-bit stereo at 55930 Hz, from the start to the halt, the step limit, or a signal that ends the run (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--pcm-wav FILE` | Write the samples of the sample player to FILE, as `--wav`, at the rate of its first sample (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--no-font` | Make the font RAM and the character ROM, `0xFFFE0000`–`0xFFFE3FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Window below). |
-| `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, ordinary memory, so that a program that reaches it runs as on an FPGA core with none (DEVICES.md §1.10). The window shows the chunky mode while the word is 1. |
+| `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, and the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2. |
 | `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters, Frame counter, and Skipping time below). |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
 | `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
@@ -164,6 +164,11 @@ colors change, and `ESC[0m` at its end. Black pairs are dropped from the end
 of each line, and lines with no pixel that is not black from the bottom.
 `--invert-fg` does not change the pixels.
 
+In the bitmap mode of DEVICES.md §1.12, `--screen` prints only `Screen:
+320x256 pixels`, or `Screen: 320x200 pixels` with `-2004`, and `--color`
+prints the pixels as in the chunky mode, each in the color of its
+palette entry, bits 23..0, so a line has up to 320 blocks.
+
 The exit status says how the run ended:
 
 | Status | When |
@@ -182,10 +187,11 @@ empty argument counts as no program.
 ## Window
 
 With `--window`, niceemu shows the 80×32 screen in a window of 1280×1024
-pixels while the program runs, as DEVICES.md §1 specifies, or the 160×128
-pixels of the chunky mode, when the mode word at `0xFFFFFF87` selects it
-(DEVICES.md §1.10). With `-2004`, the window is 1280×800, for the 25 rows
-of text of 2004, or the 100 rows of pixels that cover them. On a display
+pixels while the program runs, as DEVICES.md §1 specifies, the 160×128
+pixels of the chunky mode, or the 320×256 of the bitmap mode, when the
+mode word at `0xFFFFFF87` selects one (DEVICES.md §1.10, §1.12). With
+`-2004`, the window is 1280×800, for the 25 rows of text of 2004, or the
+100 or 200 rows of pixels that cover them. On a display
 too small for the window, with its title bar, it opens scaled down to fit,
 as on a display of 1080 lines with a task bar. A resized window
 scales the screen and keeps its aspect, with each pixel of the screen
@@ -202,7 +208,9 @@ tests can be compared ([hdl/README.md](../hdl/README.md)). The window
 still draws Spleen, and bits 15..0 of the font RAM's words. The
 window draws a cursor from `0xFFFFFF80`–`0xFFFFFF82`, and redraws about 60
 times a second. A cell is redrawn when its word, the cursor on it, or its
-glyph changes, and a pixel of the chunky mode when its color changes.
+glyph changes, a pixel of the chunky mode when its color changes, and the
+four pixels of a word of the bitmap mode when the word changes, or all of
+them when the palette changes.
 `-2004` and `--invert-fg` work with it as with `--screen`.
 
 The console writes to stdout, as without the window. It reads the file of
@@ -300,8 +308,8 @@ buffer one in `src/link.zig`, and the mapping of SDL's key events to the
 keys one in `src/window.zig`, which `make window-test` runs. Another
 there opens a window on the dummy driver with all the rows, and one with
 those of `-2004`, and checks that each opens scaled down to fit the
-driver's display of 1024×768, at 960×768 and 1024×640, that the words after its rows do not show, in the text and in the chunky
-mode, and that its last row is at the bottom edge. One more checks
+driver's display of 1024×768, at 960×768 and 1024×640, that the words after its rows do not show, in the text, in the chunky
+mode, and in the bitmap mode, and that its last row is at the bottom edge. One more checks
 the size that a window scaled down to fit takes, for displays of
 several sizes. One more gives the
 samples of the sound to a stream on the dummy audio driver, paused, and
@@ -328,11 +336,13 @@ address twice and a file with no words are errors.
 |---|---|---|
 | `0x00000000`–`0x0FFFFFFF` | 268435456 | Ordinary memory. Programs load at 0, or at `0x8000` under a monitor in ROM, as a stand-in for one at 0 shows (runtime/ABI.md, "Programs under a monitor"). |
 | `0x10000000`–`0x5FFFFFFF` | 1342177280 | Byte windows (DEVICES.md §9). A data access reaches a word, a byte, or a halfword of words `0x00000000`–`0x03FFFFFF`. Instruction fetches read 0. |
-| `0x60000000`–`0xFFFDFFFF` | 2684223488 | Ordinary memory. |
+| `0x60000000`–`0xFFFD1FFF` | 2684166144 | Ordinary memory. `0xFFFD0000`–`0xFFFD7FFF` is the block for video of DEVICES.md §1.12, whose words other than the palette are reserved for video. |
+| `0xFFFD2000`–`0xFFFD20FF` | 256 | The palette of the bitmap mode (DEVICES.md §1.12). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFD2100`–`0xFFFDFFFF` | 57088 | Ordinary memory. |
 | `0xFFFE0000`–`0xFFFE1FFF` | 8192 | Font RAM (DEVICES.md §1.8). Ordinary memory, but a write keeps only bits 15..0. With `--no-font`, ordinary memory. |
 | `0xFFFE2000`–`0xFFFE3FFF` | 8192 | Character ROM (DEVICES.md §1.8): Spleen 16×32, with blocks and arrows at `0x80`–`0x99`, 32 words per glyph. A write is dropped. With `--no-font`, ordinary memory. |
 | `0xFFFE4000`–`0xFFFEFFFF` | 49152 | Ordinary memory. |
-| `0xFFFF0000`–`0xFFFF4FFF` | 20480 | Screen: the characters of 80×32 in its first 2560 words, or 160×128 pixels in the chunky mode (DEVICES.md §1.10). Ordinary memory. With `-2004` it is at `0x00000400`–`0x0000427F` instead, 80×25 or 160×100. |
+| `0xFFFF0000`–`0xFFFF4FFF` | 20480 | Screen: the characters of 80×32 in its first 2560 words, 160×128 pixels in the chunky mode (DEVICES.md §1.10), or 320×256 in the bitmap mode (§1.12). Ordinary memory. With `-2004` it is at `0x00000400`–`0x0000427F` instead, 80×25 or 160×100. |
 | `0xFFFF5000`–`0xFFFFFEFF` | 44800 | Ordinary memory. The runtime's stack starts at `0xFFFFFF00` and grows down. |
 | `0xFFFFFF00` | 1 | Console. A write prints bits 7..0 on stdout. A read returns the next input byte plus `0x100`, or `0x200` after the end of the input. |
 | `0xFFFFFF01` | 1 | Read counter. A data read returns the number of data reads of it since the last write, and a write sets that number. |
@@ -343,7 +353,7 @@ address twice and a file with no words are errors.
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (DEVICES.md §2). Multiplies and divides A and B and counts the bits of A, and divides C and D and takes the square root of C. |
 | `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (DEVICES.md §3). Cycles, instructions, microseconds, data reads, stores, skips, and jumps, 64 bits each, and `0xFFFFFF52`–`0xFFFFFF5E`, which read 0. The clock of the time of day, at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES.md §10). `TIME_SKIP` at `0xFFFFFF5F`, for `--step-time`. The fetch statistics of the FPGA core, at `0xFFFFFF60`–`0xFFFFFF7F`, read 0. |
 | `0xFFFFFF80`–`0xFFFFFF86` | 7 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. `--window` draws its cursor from `0xFFFFFF80`–`0xFFFFFF82` (DEVICES.md §1.4), and takes its font base from `0xFFFFFF86` (DEVICES.md §1.8). |
-| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode. A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode. A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFFFF88`–`0xFFFFFF8F` | 8 | Floating-point unit (DEVICES.md §11): a stack of 16 doubles, the views of X, and the commands. With `--no-fpu`, ordinary memory. |
 | `0xFFFFFF90`–`0xFFFFFF9F` | 16 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 | `0xFFFFFFA0`–`0xFFFFFFAF` | 16 | SD card controller (DEVICES.md §5). Two slots, with the images of `--sd0` and `--sd1`. |

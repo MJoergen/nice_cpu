@@ -7,6 +7,9 @@ const Image = @import("cpu.zig").Image;
 const sector_bytes = @import("cpu.zig").sector_bytes;
 const screen_mode = @import("cpu.zig").screen_mode;
 const mode_chunky = @import("cpu.zig").mode_chunky;
+const mode_bitmap = @import("cpu.zig").mode_bitmap;
+const palette = @import("cpu.zig").palette;
+const palette_words = @import("cpu.zig").palette_words;
 const Link = @import("link.zig").Link;
 const frame = @import("frame.zig");
 const eth = @import("eth.zig");
@@ -34,7 +37,7 @@ const usage =
     \\  -t, --trace          Print one line per instruction.
     \\  -s, --screen         Print the 80x32 character screen at 0xFFFF0000.
     \\      --color          Like --screen, with the colors as ANSI escapes,
-    \\                       and the pixels of the 160x128 mode.
+    \\                       and the pixels of the 160x128 and 320x256 modes.
     \\      --invert-fg      With --color, invert the foreground, as the 2004 IDE does.
     \\  -2004                Put the screen at 0x400, as the 2004 emulator does,
     \\                       with 25 rows, and 100 rows of pixels.
@@ -75,8 +78,9 @@ const usage =
     \\      --no-font        Make the font RAM and the character ROM,
     \\                       0xFFFE0000-0xFFFE3FFF, ordinary memory, for
     \\                       comparing traces with an FPGA core.
-    \\      --no-screen-mode Make the screen's mode word, 0xFFFFFF87,
-    \\                       ordinary memory, for the same.
+    \\      --no-screen-mode Make the screen's mode word, 0xFFFFFF87, and the
+    \\                       palette, 0xFFFD2000-0xFFFD20FF, ordinary memory,
+    \\                       for the same.
     \\      --step-time      Count one microsecond per step in 0xFFFFFF44 and
     \\                       0xFFFFFF45, and in the clock at 0xFFFFFF46-
     \\                       0xFFFFFF49 from 0, rather than the host's time,
@@ -1292,7 +1296,11 @@ fn printMemory(out: *std.Io.Writer, cpu: *const Cpu, d: Dump) !void {
 /// only where they change, and ends with a reset. With `invert`, the
 /// foreground is inverted.
 fn printScreen(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool, invert: bool) !void {
-    if (cpu.peek(screen_mode) == mode_chunky) return printPixels(out, cpu, base, size, color);
+    switch (cpu.peek(screen_mode)) {
+        mode_chunky => return printChunky(out, cpu, base, size, color),
+        mode_bitmap => return printBitmap(out, cpu, base, size, color),
+        else => {},
+    }
     var words: [frame.rows][frame.cols]u32 = undefined;
     var rows: [frame.rows][frame.cols]u8 = undefined;
     var last_row: usize = 0;
@@ -1328,24 +1336,50 @@ fn printScreen(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size
     }
 }
 
-/// Print the screen of the chunky mode (doc/DEVICES.md §1.10): its size,
-/// and with `color` its pixels, two rows to a line, as upper half blocks
-/// with the top pixel's color in the foreground and the bottom one's in
-/// the background, as 24-bit ANSI escapes, changing only where they change.
-/// Each line ends with a reset. The black pixels at the end of a line, and
-/// the lines after the last that has a pixel not black, are left out, as
-/// the blanks of the text are.
-fn printPixels(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool) !void {
-    try out.print("Screen: {d}x{d} pixels\n", .{ frame.pixel_cols, size.pixel_rows });
-    if (!color) return;
+/// Print the screen of the chunky mode (doc/DEVICES.md §1.10) as
+/// `printPixels` does: each pixel's color is the background of its word.
+fn printChunky(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool) !void {
     const cols = frame.pixel_cols;
     var px: [frame.pixels]u32 = undefined;
     cpu.mem.peekWords(base, px[0 .. size.pixel_rows * cols]);
-    var lens: [frame.pixel_rows / 2]usize = @splat(0);
+    var colors: [frame.pixels]frame.Rgb = undefined;
+    for (colors[0 .. size.pixel_rows * cols], px[0 .. size.pixel_rows * cols]) |*c, w| c.* = frame.background(w);
+    try printPixels(out, cols, size.pixel_rows, colors[0 .. size.pixel_rows * cols], color);
+}
+
+/// Print the screen of the bitmap mode (doc/DEVICES.md §1.12) as
+/// `printPixels` does: each pixel's color is its palette entry.
+fn printBitmap(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool) !void {
+    const cols = frame.bitmap_cols;
+    const n = size.bitmap_rows * cols;
+    var px: [frame.pixels]u32 = undefined;
+    cpu.mem.peekWords(base, px[0 .. size.bitmap_rows * frame.bitmap_row_words]);
+    var pal: [palette_words]u32 = undefined;
+    cpu.mem.peekWords(palette, &pal);
+    var colors: [frame.bitmap_cols * frame.bitmap_rows]frame.Rgb = undefined;
+    for (0..size.bitmap_rows) |y| {
+        const row = px[y * frame.bitmap_row_words ..][0..frame.bitmap_row_words];
+        for (0..cols) |x| colors[y * cols + x] = frame.bitmapColor(row, x, &pal);
+    }
+    try printPixels(out, cols, size.bitmap_rows, colors[0..n], color);
+}
+
+/// Print a screen of pixels of `cols` by `rows`, their `colors` row by
+/// row: its size, and with `color` its pixels, two rows to a line, as
+/// upper half blocks with the top pixel's color in the foreground and the
+/// bottom one's in the background, as 24-bit ANSI escapes, changing only
+/// where they change. Each line ends with a reset. The black pixels at the
+/// end of a line, and the lines after the last that has a pixel not black,
+/// are left out, as the blanks of the text are.
+fn printPixels(out: *std.Io.Writer, cols: usize, rows: usize, colors: []const frame.Rgb, color: bool) !void {
+    try out.print("Screen: {d}x{d} pixels\n", .{ cols, rows });
+    if (!color) return;
+    const black: frame.Rgb = .{ 0, 0, 0 };
+    var lens: [frame.bitmap_rows / 2]usize = @splat(0);
     var last: usize = 0;
-    for (lens[0 .. size.pixel_rows / 2], 0..) |*n, l| {
+    for (lens[0 .. rows / 2], 0..) |*n, l| {
         for (0..cols) |x| {
-            if ((px[2 * l * cols + x] | px[(2 * l + 1) * cols + x]) >> 20 != 0) n.* = x + 1;
+            if (!std.meta.eql(colors[2 * l * cols + x], black) or !std.meta.eql(colors[(2 * l + 1) * cols + x], black)) n.* = x + 1;
         }
         if (n.* != 0) last = l + 1;
     }
@@ -1353,7 +1387,7 @@ fn printPixels(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size
         try out.writeByte('|');
         var prev: ?[2]frame.Rgb = null;
         for (0..n) |x| {
-            const now = [2]frame.Rgb{ frame.background(px[2 * l * cols + x]), frame.background(px[(2 * l + 1) * cols + x]) };
+            const now = [2]frame.Rgb{ colors[2 * l * cols + x], colors[(2 * l + 1) * cols + x] };
             if (prev == null or !std.meta.eql(prev.?, now)) {
                 try out.print("\x1b[38;2;{d};{d};{d};48;2;{d};{d};{d}m", .{
                     now[0][0], now[0][1], now[0][2], now[1][0], now[1][1], now[1][2],

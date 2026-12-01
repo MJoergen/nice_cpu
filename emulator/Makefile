@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky short shortfar sound pcm frames
+  fpu fpustack fpudec fpufunc chunky bitmap short shortfar sound pcm frames
 OPTS_dest    = -d 0x200:1 -d 0x211:1 -d 0x221:1
 OPTS_selfmod = -d 4:1
 OPTS_addr    = -d 0:1 -d 0x1fffff:1
@@ -84,6 +84,14 @@ OPTS_chunky_screen = -s
 # And with -2004, whose screen keeps the 100 rows of pixels that cover
 # its 25 rows of text.
 OPTS_chunky_screen2004 = -2004 -s
+OPTS_bitmap  = --color -d 0xffffff87:1 -d 0xfffd2000:3
+# bitmap again, with --screen, and with -2004, whose screen keeps the 200
+# rows of pixels that cover its 25 rows of text.
+OPTS_bitmap_screen = -s
+OPTS_bitmap_screen2004 = -2004 -s
+# And with --no-screen-mode, where the palette is memory, which keeps
+# bits 31..24 too.
+OPTS_bitmap_mem = --no-screen-mode -d 0xfffd2000:3
 OPTS_fpu     = --step-time -d 0x200:24 -d 0xffffff88:8
 # fpu again, with the FPU's words ordinary memory: each read returns the
 # last value written there, or 0.
@@ -166,6 +174,9 @@ programs:
 	$(call check,stack_none,$(ASM)/count.bin)
 	$(call check,chunky_screen,test/chunky.bin)
 	$(call check,chunky_screen2004,test/chunky.bin)
+	$(call check,bitmap_screen,test/bitmap.bin)
+	$(call check,bitmap_screen2004,test/bitmap.bin)
+	$(call check,bitmap_mem,test/bitmap.bin)
 	@if cmp -s test/eth.frames.out test/eth.frames.expected; then echo "PASS eth frames"; \
 	else echo "FAIL eth frames"; diff test/eth.frames.expected test/eth.frames.out; exit 1; fi
 	@rm -f test/*.out

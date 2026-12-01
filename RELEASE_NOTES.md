@@ -48,8 +48,9 @@ The others pin the tagged commit.
 The character screen is 80×32, and its chunky mode 160×128 pixels,
 which fill the 1280×1024 of NiceMonMEGA65's display (#229). The
 emulator's window opens scaled down to fit a display that is too small
-for it. A frame counter at `0xFFFFFF10` counts the frames of the
-display, so that a program draws without tearing (#227). The debug
+for it. A bitmap mode shows 320×256 pixels in 256 colors of a palette
+of 24 bits, and a frame counter at `0xFFFFFF10` counts the frames of
+the display, so that a program draws without tearing (#227). The debug
 link stays version `0x10`.
 
 **Upgrade notes.**
@@ -80,6 +81,12 @@ link stays version `0x10`.
   reserved for video. With `--no-cycle-counter` the word is memory,
   as before. On NiceMonMEGA65 up to its `V3.0` the word is RAM, and a
   program that waits there for the count to change never ends.
+- **Mode 2 of the mode word is the bitmap mode** (#227, DEVICES.md
+  §1.12), where a write of 2 wrote 0: 320×256 pixels, a byte each, 4 to
+  a word, in the words of the chunky mode. Its palette is at
+  `0xFFFD2000`–`0xFFFD20FF`, where the words were ordinary memory: a
+  write keeps bits 23..0. `--no-screen-mode` makes the palette memory
+  too. The rest of `0xFFFD0000`–`0xFFFD7FFF` is reserved for video.
 - **With `--window --step-time`**, a loop that polls `TIME_LO` or the
   frame counter no longer sleeps a millisecond at each poll, as their
   time passes only with the steps. A loop that waits for a key still
@@ -95,6 +102,10 @@ link stays version `0x10`.
 - DEVICES.md §1.11 is new: the frame counter, on a board and in the
   emulator. §1.6, §4, the address map, and the reserved words of §8
   follow.
+- DEVICES.md §1.12 is new: the bitmap mode, its palette, the block for
+  video at `0xFFFD0000`, and how a program draws a frame without
+  tearing. §1.1 has the colors of 24 bits, and §1.3, §1.4, §1.8,
+  §1.10, the address map, and the **Screen** note of §8 follow.
 - HISTORY.md has the 28 rows and the window of 1280×896.
 - `doc/window.png` is retaken at 1280×1024, and the introduction's
   slides have the 32 rows.
@@ -117,6 +128,13 @@ link stays version `0x10`.
   `frames` checks it with `--step-time` and with `--no-cycle-counter`,
   and the window's test waits 30 frames with and without
   `--step-time`.
+- The bitmap mode (#227), drawn in the window, which draws a word again
+  when it changes and every word when the palette changes, and printed
+  by `--screen` and `--color` as the chunky mode is. The probe `bitmap`
+  checks the mode word, the palette, and the pixels with `--color`, and
+  runs again with `--screen`, with `-2004`, and with
+  `--no-screen-mode`. The chunky probe writes 3 for a mode that the
+  emulator lacks, where it wrote 2.
 
 **Runtime (`runtime/`)**
 

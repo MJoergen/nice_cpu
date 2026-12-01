@@ -260,7 +260,7 @@ pub const Window = struct {
     }
 
     /// Draw the cells or the pixels that changed, as the mode word selects
-    /// (doc/DEVICES.md §1.10), and show the frame.
+    /// (doc/DEVICES.md §1.10, §1.12), and show the frame.
     fn redraw(self: *Window, cpu: *const Cpu, base: u32, blink_on: bool) void {
         if (self.drawn(cpu, base, blink_on)) {
             _ = c.SDL_UpdateTexture(self.texture, null, self.frame.pixels.ptr, frame.width * 4);
@@ -273,10 +273,18 @@ pub const Window = struct {
     /// Draw the frame, and return whether it changed. The rows after those
     /// of the size are drawn black, below the texture.
     fn drawn(self: *Window, cpu: *const Cpu, base: u32, blink_on: bool) bool {
-        if (cpu.peek(cpu_.screen_mode) == cpu_.mode_chunky) {
+        const mode = cpu.peek(cpu_.screen_mode);
+        if (mode == cpu_.mode_chunky) {
             var px: [frame.pixels]u32 = @splat(0);
             cpu.mem.peekWords(base, px[0 .. self.size.pixel_rows * frame.pixel_cols]);
             return self.frame.drawPixels(&px);
+        }
+        if (mode == cpu_.mode_bitmap) {
+            var px: [frame.pixels]u32 = @splat(0);
+            cpu.mem.peekWords(base, px[0 .. self.size.bitmap_rows * frame.bitmap_row_words]);
+            var pal: [cpu_.palette_words]u32 = undefined;
+            cpu.mem.peekWords(cpu_.palette, &pal);
+            return self.frame.drawBitmap(&px, &pal);
         }
         var glyphs: frame.Glyphs = undefined;
         var words: [frame.cells]u32 = @splat(0);
@@ -548,7 +556,10 @@ test "the window is as high as its rows, and shows no word after them (DEVICES �
         var lh: c_int = 0;
         try testing.expect(c.SDL_GetRenderLogicalPresentation(w.renderer, &lw, &lh, null));
         try testing.expectEqual([2]c_int{ 1280, case.lines }, [2]c_int{ lw, lh });
-        for ([_]u32{ 0, cpu_.mode_chunky }) |mode| {
+        // In the bitmap mode, the bytes of those words are white too.
+        try cpu.write(cpu_.palette + 0x20, 0xFF_FFFF);
+        try cpu.write(cpu_.palette + 0xFF, 0xFF_FFFF);
+        for ([_]u32{ 0, cpu_.mode_chunky, cpu_.mode_bitmap }) |mode| {
             try cpu.write(cpu_.screen_mode, mode);
             w.redraw(&cpu, case.base, true);
             // The frame is black after the rows of the size.

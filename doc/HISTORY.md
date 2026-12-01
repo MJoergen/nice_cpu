@@ -991,6 +991,12 @@ the bitmap mode and the sprites of V3.2 (#227). With `--window
 poll, though its time passed only with the steps, so that a wait of
 16667 µs took some 4 s; from then on such a loop does not sleep.
 
+Until 2026-12-01, the screen's mode word had two modes, and a write of
+2 wrote 0, the text, and `0xFFFD2000`–`0xFFFD20FF` were ordinary
+memory. Then mode 2 became the bitmap mode of 320×256 pixels, with its
+palette of 24-bit colors there, the first colors of the devices that
+are not of 12 bits (#227).
+
 ## The codes 0x80 to 0x9F of the character ROM
 
 Until 2026-11-23, the character ROM had blank glyphs at `0x80` to

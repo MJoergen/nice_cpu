@@ -49,12 +49,19 @@ pub const font_words: u32 = font.glyphs.len * font.height;
 pub const font_base: u32 = 0xFFFF_FF86;
 
 /// The screen's mode word (doc/DEVICES.md §1.10): 0 for the text of §1.1,
-/// 1 for 160×128 pixels, or 160×100 with `-2004`. A write of another value
-/// writes 0, so that a program finds out which modes there are by reading
-/// back what it wrote.
+/// 1 for 160×128 pixels, or 160×100 with `-2004`, and 2 for the bitmap of
+/// 320×256 pixels, or 320×200 (§1.12). A write of another value writes 0,
+/// so that a program finds out which modes there are by reading back what
+/// it wrote.
 pub const screen_mode: u32 = 0xFFFF_FF87;
 pub const mode_text: u32 = 0;
 pub const mode_chunky: u32 = 1;
+pub const mode_bitmap: u32 = 2;
+
+/// The palette of the bitmap mode (doc/DEVICES.md §1.12): 256 colors of
+/// 24 bits, 0x00RRGGBB. A write keeps bits 23..0.
+pub const palette: u32 = 0xFFFD_2000;
+pub const palette_words: u32 = 256;
 
 /// Row `i % 32` of glyph `i / 32` of the character ROM.
 fn romRow(i: u32) u32 {
@@ -67,7 +74,7 @@ fn romRow(i: u32) u32 {
 /// are never allocated, and a read of an unallocated page looks there.
 /// Without `fonts` (`--no-font`), the font RAM and the character ROM are
 /// ordinary memory, and without `screen_mode_word` (`--no-screen-mode`), the
-/// screen's mode word.
+/// screen's mode word and the palette of the bitmap mode.
 pub const Memory = struct {
     const page_bits = 12;
     const Page = [1 << page_bits]u32;
@@ -131,7 +138,10 @@ pub const Memory = struct {
             if (f >= font_words) return;
             value &= 0xFFFF;
         }
-        if (self.screen_mode_word and addr == screen_mode and value > mode_chunky) value = mode_text;
+        if (self.screen_mode_word) {
+            if (addr == screen_mode and value > mode_bitmap) value = mode_text;
+            if (addr -% palette < palette_words) value &= 0x00FF_FFFF;
+        }
         const n: u20 = @truncate(addr >> page_bits);
         if (self.lookup(n)) |page| {
             page[addr & offset_mask] = value;
@@ -2975,7 +2985,9 @@ test "the mode word keeps the modes there are, and writes 0 for others (DEVICES 
     try testing.expectEqual(mode_text, cpu.read(screen_mode));
     try cpu.write(screen_mode, mode_chunky);
     try testing.expectEqual(mode_chunky, cpu.read(screen_mode));
-    for ([_]u32{ 2, 0x101, 0xFFFF_FFFF }) |v| {
+    try cpu.write(screen_mode, mode_bitmap);
+    try testing.expectEqual(mode_bitmap, cpu.read(screen_mode));
+    for ([_]u32{ 3, 0x102, 0xFFFF_FFFF }) |v| {
         try cpu.write(screen_mode, mode_chunky);
         try cpu.write(screen_mode, v);
         try testing.expectEqual(mode_text, cpu.read(screen_mode));
@@ -2993,6 +3005,24 @@ test "without the mode word, it is memory (--no-screen-mode)" {
     try testing.expectEqual(2, cpu.read(screen_mode));
     try cpu.write(screen_mode, 0xFFFF_FFFF);
     try testing.expectEqual(0xFFFF_FFFF, cpu.read(screen_mode));
+    // And so is the palette.
+    try cpu.write(palette, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(palette));
+}
+
+test "the palette keeps bits 23..0 of a write (DEVICES §1.12)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    try testing.expectEqual(0, cpu.read(palette));
+    try cpu.write(palette, 0xAB12_3456);
+    try testing.expectEqual(0x0012_3456, cpu.read(palette));
+    try cpu.write(palette + palette_words - 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0x00FF_FFFF, cpu.read(palette + palette_words - 1));
+    // The words beside it are memory.
+    try cpu.write(palette - 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(palette - 1));
+    try cpu.write(palette + palette_words, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(palette + palette_words));
 }
 
 test "without the fonts, their words are memory (--no-font)" {
@@ -3005,7 +3035,7 @@ test "without the fonts, their words are memory (--no-font)" {
     try testing.expectEqual(0x1234_5678, cpu.read(a + 6));
     try cpu.write(font_ram, 0xFFFF_8001);
     try testing.expectEqual(0xFFFF_8001, cpu.read(font_ram));
-    try cpu.write(screen_mode, 2);
+    try cpu.write(screen_mode, 3);
     try testing.expectEqual(mode_text, cpu.read(screen_mode));
     var words: [2]u32 = undefined;
     cpu.mem.peekWords(font_rom + 32 * 0x41 + 5, &words);

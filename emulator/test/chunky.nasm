@@ -1,5 +1,5 @@
 ; The chunky mode of the screen (doc/DEVICES.md §1.10). The mode word is 0,
-; the text, at the start, keeps a write of 1, and writes 0 for 2, a mode the
+; the text, at the start, keeps a write of 1, and writes 0 for 3, a mode the
 ; emulator lacks: R1 = 0, R2 = 1, R3 = 0, R4 = 1, and the dump of the mode
 ; word is 1. In the mode, pixel (x, y) is the word at 0xFFFF0000 + 160*y + x,
 ; colored by bits 31..20. --color prints two rows of pixels to a line, as
@@ -14,7 +14,7 @@ MODE            .EQU    0xFFFFFF87
                 MOVE    R1, @MODE       ; 0
                 MOVE    @MODE, 1
                 MOVE    R2, @MODE       ; 1
-                MOVE    @MODE, 2
+                MOVE    @MODE, 3
                 MOVE    R3, @MODE       ; 0
                 MOVE    @MODE, 1
                 MOVE    R4, @MODE       ; 1

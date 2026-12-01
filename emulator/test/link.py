@@ -1407,23 +1407,35 @@ def test_fpu() -> None:
 
 
 def test_screen_mode() -> None:
-    """The screen's mode word over the link (DEVICES.md §1.10): it keeps 0
-    and 1, and a write of another value writes 0. With --no-screen-mode it
-    is ordinary memory, and stays so over a clear (§6)."""
+    """The screen's mode word over the link (DEVICES.md §1.10): it keeps 0,
+    1, and 2, and a write of another value writes 0. The palette of the
+    bitmap mode (§1.12) keeps bits 23..0 of a write, and a clear makes it
+    0. With --no-screen-mode both are ordinary memory, and stay so over a
+    clear (§6)."""
     mode = 0xFFFFFF87
+    pal = 0xFFFD20FE
     e = Emu()
     e.take(len(HELLO))
-    e.send(write(mode, [1]) + read(mode, 1) + write(mode, [2]) + read(mode, 1))
-    e.expect("the mode word", ok(mode, 1) + answer(mode, [1]) + ok(mode, 1) + answer(mode, [0]))
+    e.send(write(mode, [1]) + read(mode, 1) + write(mode, [2]) + read(mode, 1)
+           + write(mode, [3]) + read(mode, 1))
+    e.expect("the mode word", ok(mode, 1) + answer(mode, [1]) + ok(mode, 1) + answer(mode, [2])
+             + ok(mode, 1) + answer(mode, [0]))
+    e.send(write(pal, [0xFFFFFFFF, 0xAB123456]) + read(pal, 2))
+    e.expect("the palette", ok(pal, 2) + answer(pal, [0x00FFFFFF, 0x00123456]))
+    # 0x5 clears and stays held: the palette is 0.
+    e.send(write(CONTROL, [0x5]) + read(pal, 2))
+    e.expect("the palette after a clear", ok(CONTROL, 1) + answer(pal, [0, 0]))
     e.stop()
     e = Emu(["--no-screen-mode"])
     e.take(len(HELLO))
-    e.send(write(mode, [2]) + read(mode, 1))
-    e.expect("--no-screen-mode: memory", ok(mode, 1) + answer(mode, [2]))
-    # 0x5 clears and stays held. The memory is new, and the word is 0.
-    e.send(write(CONTROL, [0x5]) + read(mode, 1) + write(mode, [2]) + read(mode, 1))
+    e.send(write(mode, [3]) + read(mode, 1) + write(pal, [0xFFFFFFFF]) + read(pal, 1))
+    e.expect("--no-screen-mode: memory", ok(mode, 1) + answer(mode, [3]) + ok(pal, 1) + answer(pal, [0xFFFFFFFF]))
+    # The memory is new after a clear, and the words are 0.
+    e.send(write(CONTROL, [0x5]) + read(mode, 1) + write(mode, [3]) + read(mode, 1)
+           + write(pal, [0xFFFFFFFF]) + read(pal, 1))
     e.expect("--no-screen-mode: memory after a clear",
-             ok(CONTROL, 1) + answer(mode, [0]) + ok(mode, 1) + answer(mode, [2]))
+             ok(CONTROL, 1) + answer(mode, [0]) + ok(mode, 1) + answer(mode, [3])
+             + ok(pal, 1) + answer(pal, [0xFFFFFFFF]))
     e.stop()
 
 

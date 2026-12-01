@@ -51,6 +51,19 @@ CM_ITERATIONS = 10
 CM_CORE_ITERATIONS = 1
 CM_SEEDS = perf
 
+# The raycaster, ray.c (README.md, The raycaster), whose frame of 80 KB
+# needs three pages of memory. It runs as ray, translated as it stands, and
+# as rayfast, translated with RAY_FAST. Its console gives the number of
+# frames, whether to wait for each, and the views to step by:
+# RAY_FRAMES on the emulator, RAY_CORE_FRAMES on a core, none of them
+# waiting, and 16 views to a frame. RAY picks the program
+# of a core's run, ray or rayfast.
+RAY_LDFLAGS = $(subst 65536,196608,$(LDFLAGS))
+RAY_FAST = --trust-alignment --byte-windows
+RAY_FRAMES = 8
+RAY_CORE_FRAMES = 2
+RAY = ray
+
 # Runs both on the emulator and prints their tables. bench.wasm is checked
 # in, so this needs no C compiler.
 run: $(BUILD)/bench.bin $(BUILD)/hand.bin $(BUILD)/simple.bin $(BUILD)/float.bin emulator
@@ -72,6 +85,18 @@ coremark: $(BUILD)/coremark.bin emulator
 	@$(foreach s,perf valid,echo "$(CM_$(s)) $(CM_ITERATIONS)" | $(EMU) $(BUILD)/coremark.bin \
 	  | sed '/^Halted/,$$d';)
 
+# Runs the raycaster on the emulator, both builds, and prints its output.
+ray: $(BUILD)/ray.bin $(BUILD)/rayfast.bin emulator
+	@$(foreach p,ray rayfast,echo "$(p):"; echo "$(RAY_FRAMES) 0 16" | $(EMU) $(BUILD)/$(p).bin \
+	  | sed '/^Halted/,$$d';)
+
+# The raycaster in niceemu --window, on and on, waiting for each frame,
+# until the window is closed, which ends the emulator with status 4.
+# Needs the emulator with the window (make -C ../emulator window).
+ray-window: $(BUILD)/rayfast.bin
+	@echo "0 1 1" > $(BUILD)/ray-window.input
+	$(EMU) --window --input $(BUILD)/ray-window.input $(BUILD)/rayfast.bin || [ $$? -eq 4 ]
+
 # The same, and checks that every phase has its expected result, that main
 # returns 0 in R1, and that the expected values in bench.c, hand.nasm, and
 # simple.nasm are those of expected.py, and those in float.c are those of
@@ -85,7 +110,7 @@ define check
 endef
 
 test: $(BUILD)/bench.bin $(BUILD)/hand.bin $(BUILD)/simple.bin $(BUILD)/float.bin $(BUILD)/dhry.bin \
-  $(BUILD)/coremark.bin $(BUILD)/float_inline.bin emulator
+  $(BUILD)/coremark.bin $(BUILD)/float_inline.bin $(BUILD)/ray.bin $(BUILD)/rayfast.bin emulator
 	@$(PYTHON) expected.py --check bench.c hand.nasm simple.nasm
 	@$(PYTHON) floatexpected.py --check float.c
 	@$(PYTHON) hazards.py --test
@@ -116,6 +141,8 @@ test: $(BUILD)/bench.bin $(BUILD)/hand.bin $(BUILD)/simple.bin $(BUILD)/float.bi
 	  && echo "PASS coremark with three numbers"
 	@echo 0 0 0x66 -1 | $(EMU) $(BUILD)/coremark.bin | grep -q 'ERROR! Give seeds' \
 	  && echo "PASS coremark with -1 iterations"
+	@$(foreach p,ray rayfast,$(EMU) $(BUILD)/$(p).bin < /dev/null > $(BUILD)/$(p).out &&) true
+	@$(PYTHON) rayexpected.py --frames 8 $(BUILD)/ray.out $(BUILD)/rayfast.out
 
 # Runs both on a core in the simulator, SIM of ../hdl/sim.mk, so that the
 # cycles are the core's: CORE,
@@ -163,6 +190,16 @@ core-dhry: $(BUILD)/dhry.bin
 	@$(call sim_core,dhry,$(BUILD)/dhry.bin,-gG_INPUT_FILE=$(abspath $(DHRY_RUNS))); \
 	  if [ $$status -ne 0 ]; then cat $(HDL_BUILD)/dhry_$(CORE).log; exit 1; fi
 	@$(PYTHON) dhrycheck.py --runs $$(cat $(DHRY_RUNS)) ../hdl/build/dhry_$(CORE).out
+
+# The raycaster on a core in the simulator, CORE and SIM as above, RAY,
+# ray or rayfast, with RAY_CORE_FRAMES frames, its hashes checked.
+core-ray: $(BUILD)/$(RAY).bin
+	$(ANALYZE)
+	@mkdir -p $(HDL_BUILD)
+	@echo "$(RAY_CORE_FRAMES) 0 16" > $(HDL_BUILD)/$(RAY)_$(CORE).input
+	@$(call sim_core,$(RAY),$(BUILD)/$(RAY).bin,-gG_INPUT_FILE=$(HDL_BUILD)/$(RAY)_$(CORE).input); \
+	  if [ $$status -ne 0 ]; then cat $(HDL_BUILD)/$(RAY)_$(CORE).log; exit 1; fi
+	@$(PYTHON) rayexpected.py --frames $(RAY_CORE_FRAMES) $(HDL_BUILD)/$(RAY)_$(CORE).out
 
 # CoreMark on a core in the simulator, CORE and SIM as above, with
 # CM_CORE_ITERATIONS and the seeds of CM_SEEDS, and its output checked.
@@ -219,6 +256,22 @@ $(BUILD)/float_inline.nasm: float.wasm ../translator/nicewasm.py
 
 $(BUILD)/float_inline.full.nasm: ../runtime/start_wasm.nasm $(BUILD)/float_inline.nasm \
   ../runtime/lib.nasm ../runtime/muldiv_mpu.nasm ../runtime/float_fpu.nasm
+	cat $^ > $@
+
+$(BUILD)/ray.nasm: ray.wasm ../translator/nicewasm.py
+	@mkdir -p $(BUILD)
+	$(NICEWASM) -o $@ ray.wasm
+
+$(BUILD)/rayfast.nasm: ray.wasm ../translator/nicewasm.py
+	@mkdir -p $(BUILD)
+	$(NICEWASM) $(RAY_FAST) -o $@ ray.wasm
+
+$(BUILD)/ray.full.nasm: ../runtime/start_wasm.nasm $(BUILD)/ray.nasm ../runtime/lib.nasm \
+  ../runtime/muldiv_mpu.nasm
+	cat $^ > $@
+
+$(BUILD)/rayfast.full.nasm: ../runtime/start_wasm.nasm $(BUILD)/rayfast.nasm ../runtime/lib.nasm \
+  ../runtime/muldiv_mpu.nasm
 	cat $^ > $@
 
 $(BUILD)/hand.full.nasm: ../runtime/start.nasm hand.nasm ../runtime/lib.nasm ../runtime/muldiv_mpu.nasm
@@ -310,11 +363,11 @@ mathsteps: emulator
 # Needs mypy (pip install mypy).
 typecheck:
 	MYPYPATH=../assembler $(PYTHON) -m mypy --strict expected.py floatexpected.py hazards.py pipecycles.py \
-	  cycprof.py words.py dhrycheck.py coremarkcheck.py
+	  cycprof.py words.py dhrycheck.py coremarkcheck.py rayexpected.py
 
 # Rebuilds bench.wasm from bench.c, float.wasm from float.c,
-# dhrystone/dhry.wasm from its sources, and coremark/coremark.wasm from
-# its. Needs clang with the wasm32 target and wasm-ld, and builds the C
+# dhrystone/dhry.wasm from its sources, coremark/coremark.wasm from its,
+# and ray.wasm from ray.c. Needs clang with the wasm32 target and wasm-ld, and builds the C
 # library first.
 wasm:
 	$(MAKE) -C $(LIBC) libc.a
@@ -323,11 +376,13 @@ wasm:
 	$(CLANG) $(DHRY_CFLAGS) $(LDFLAGS) -o $(DHRY)/dhry.wasm $(DHRY)/dhry_1.c $(DHRY)/dhry_2.c \
 	  $(LIBC)/libc.a
 	$(CLANG) $(CM_CFLAGS) $(LDFLAGS) -o $(CM)/coremark.wasm $(CM_SRCS) $(LIBC)/libc.a
-	@chmod -x bench.wasm float.wasm $(DHRY)/dhry.wasm $(CM)/coremark.wasm
+	$(CLANG) $(CFLAGS) $(RAY_LDFLAGS) -o ray.wasm ray.c $(LIBC)/libc.a
+	@chmod -x bench.wasm float.wasm $(DHRY)/dhry.wasm $(CM)/coremark.wasm ray.wasm
 
 # Builds and runs bench.c and float.c on the host, as a second check of
 # their results. The counters read 0 there. Then CoreMark, with both sets
-# of seeds and CM_ITERATIONS, its CRCs checked.
+# of seeds and CM_ITERATIONS, its CRCs checked, and the raycaster, its
+# hashes checked by rayexpected.py.
 native:
 	@mkdir -p $(BUILD)
 	$(CLANG) -O2 -Wall -Wextra -o $(BUILD)/bench.native bench.c
@@ -339,6 +394,9 @@ native:
 	  > $(BUILD)/coremark_$(s).native.out && \
 	  $(PYTHON) coremarkcheck.py --host --seeds $(s) --iterations $(CM_ITERATIONS) \
 	  $(BUILD)/coremark_$(s).native.out &&) true
+	$(CLANG) -O2 -Wall -Wextra -o $(BUILD)/ray.native ray.c
+	@echo "$(RAY_FRAMES) 0 16" | ./$(BUILD)/ray.native > $(BUILD)/ray.native.out
+	@$(PYTHON) rayexpected.py --frames $(RAY_FRAMES) $(BUILD)/ray.native.out
 
 emulator:
 	$(MAKE) -C ../emulator build
@@ -346,4 +404,4 @@ emulator:
 clean:
 	rm -rf build
 
-.PHONY: run dhry coremark test core core-dhry core-coremark hazards cycles compare profile words mathsteps typecheck wasm native emulator clean
+.PHONY: run dhry coremark ray ray-window test core core-dhry core-ray core-coremark hazards cycles compare profile words mathsteps typecheck wasm native emulator clean

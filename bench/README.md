@@ -19,19 +19,23 @@ NICE with other processors.
     make core-dhry  # run Dhrystone on a core in GHDL, CORE as above, and check it (about 2.5 minutes, 139 seconds on the pipelined core and 164 on the multi-cycle one; 21 and 12 in nvc)
     make coremark   # run CoreMark on the emulator with both sets of seeds
     make core-coremark         # run CoreMark on a core, CORE and SIM as above, and check it (14 minutes on the pipelined core in GHDL; 97 seconds in nvc, 69 on the multi-cycle core)
+    make ray        # run the raycaster on the emulator, as translated and with RAY_FAST
+    make ray-window # the raycaster in niceemu --window, on and on (make -C ../emulator window first)
+    make core-ray   # run the raycaster on a core, CORE and SIM as above, RAY=ray or rayfast, and check it
     make hazards    # count the pipeline hazards of MICROARCH.md §5 in both
     make cycles     # estimate the cycles of the three on the pipelined core of MICROARCH.md
     make profile    # the same, charged to the source lines, in build/*.cyc.txt
     make compare    # the model's cycles beside the pipelined core's, phase by phase and by cause, with the difference in percent, after make core
     make words      # the size in words of the benchmark, safe.zig, CoreMark, the float library, and math modules, and of the C library's parts (needs clang)
     make mathsteps  # the steps of a call of each math function of the C library on the emulator (needs clang)
-    make native     # build and run bench.c, float.c, and CoreMark on the host, as a check
-    make wasm       # rebuild bench.wasm, float.wasm, dhrystone/dhry.wasm, and coremark/coremark.wasm (needs clang)
+    make native     # build and run bench.c, float.c, CoreMark, and the raycaster on the host, as a check
+    make wasm       # rebuild bench.wasm, float.wasm, dhrystone/dhry.wasm, coremark/coremark.wasm, and ray.wasm (needs clang)
 
 `dhrystone/` is Dhrystone 2.1, the classic benchmark for comparing
 small processors, ported to the C library (see Dhrystone below), and
 `coremark/` is CoreMark, its successor, ported the same way (see CoreMark
-below).
+below). `ray.c` is a raycaster on the bitmap mode of the screen, which
+measures the frames a second (see The raycaster below).
 `float.c` is a benchmark of floating-point code, and so of the float
 library (see The float benchmark below). `libc/` holds the programs that
 measure the sizes and steps of the C library's parts that
@@ -765,3 +769,63 @@ take 1347121256 instructions. For comparison, Arm gives 2.33
 CoreMark/MHz for the Cortex-M0, in its Cortex-M Processor Comparison
 Table of 2023. As with Dhrystone, the translation
 through wasm accounts for much of the gap.
+
+## The raycaster
+
+`ray.c` is a small raycaster on the bitmap mode of DEVICES.md §1.12, to
+measure the frames a second that a translated C program draws. A camera
+circles in a room of 16 by 16 cells, and turns as it goes. Each frame
+casts a ray for each of the 320 columns through the grid, steps it from
+line to line of the grid until it hits a wall, and draws the column: the
+ceiling, a texture of 32 by 32 of one of four kinds of wall, darker on
+the walls that face north or south, and the floor, a byte a pixel, into a
+frame of 80 KB in its memory. `nice_bitmap_copy` copies it to the screen.
+All of it is in integers and fixed point, a sine of Bhaskara I's
+approximation included, so a frame is the same everywhere.
+
+The console gives the number of frames, whether to wait for the frame
+counter before each copy, and the views to step by from one frame to the
+next. In 64 views the camera turns once, and in 128 it goes once round
+its circle. Without input, it draws 8 frames, 16 views apart, which turn
+it 1.75 times, so that every wall
+and side is in the frames that are checked, and does not wait. 0 frames
+draws on and on, and `make ray-window` gives `0 1 1`. For each frame, it prints the cycles of
+the drawing and of the copy, and an FNV-1a hash of the frame's words.
+Then the average cycles of a frame, and the frames a second they make at
+100 MHz. On the emulator a cycle is a step, so there that line says
+little.
+
+`rayexpected.py` computes the hash of each frame again in Python, from
+the description in `ray.c`, and checks an output against it. `make
+test` runs 8 frames of both builds on the emulator, `make native` the
+same on the host, and `make core-ray` 2 frames, `RAY_CORE_FRAMES`, of
+one build on a core, all 16 views apart. `make ray-window` draws in
+`niceemu --window`, waiting for each frame, until the window is closed.
+
+It runs as `ray`, translated as it stands, and as `rayfast`, translated
+with `RAY_FAST`, `--trust-alignment --byte-windows`. The byte windows
+store a pixel in one instruction instead of a read, a merge, and a write
+of its word, which halves the drawing. The averages of the 2 frames of
+`make core-ray`, views 0 and 16:
+
+| Build | Where | Draw | Copy | Frame | Frames a second at 100 MHz |
+|---|---|---|---|---|---|
+| `ray` | emulator, steps | 1553820 | 204821 | 1758641 | |
+| `ray` | pipelined core, cycles | 2063595 | 327731 | 2391326 | 41.8 |
+| `rayfast` | emulator, steps | 807351 | 163858 | 971209 | |
+| `rayfast` | pipelined core, cycles | 1042979 | 245809 | 1288788 | 77.5 |
+
+So `rayfast` draws a frame in each frame of a display at 60 Hz, 1666667
+cycles at 100 MHz, with 23 % to spare, and `ray`, which waits for every
+second count, at 30. The pipelined core takes 1.29 to 1.33 cycles per
+step in the drawing. The figures move by 1 % with the places of the
+code: a build of the same drawing at other addresses took 2044242 and
+1057183 cycles. The runs take 6 and 4 minutes in nvc.
+
+The copy is the C library's `nice_bitmap_copy`, which writes a word at a
+time through `nice.poke`, at 8 to 10 steps a word, 12 to 16 cycles on the
+core. The assembly routine of `lib.nasm` copies at 4.1 cycles a word
+(DEVICES.md §1.12), but takes a word address, and a translated program
+has only byte addresses in its linear memory. Even so, the copy takes
+2.5 to 3.3 ms at 100 MHz, well ahead of the display's 16 ms, so a copy
+that starts at the change of the frame counter shows no tearing.

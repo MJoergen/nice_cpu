@@ -59,6 +59,8 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
   `dhrystone/` is Dhrystone 2.1 on the C library, checked by `dhrycheck.py`.
   `coremark/` is CoreMark on the C library, its upstream files unchanged
   but for `core_portme.c` and `core_portme.h`, checked by `coremarkcheck.py`.
+  `ray.c` is a raycaster on the bitmap mode, for the frames a second,
+  checked by `rayexpected.py`.
 - `demo/demo.nasm`: the demo, a program under a monitor at `0x8000`, which
   runs in `niceemu --window` behind the runtime's stand-in for a monitor,
   and which a board keeps in its ROM (NiceMonMEGA65 joins its own text
@@ -101,6 +103,8 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
     cd bench     && make core-dhry   # Dhrystone on a core in simulation, CORE and SIM as above, with its output checked (minutes)
     cd bench     && make coremark    # CoreMark on the emulator with both sets of seeds, which make test checks
     cd bench     && make core-coremark # CoreMark on a core in simulation, CORE and SIM as above, with its output checked (minutes)
+    cd bench     && make ray         # the raycaster on the emulator, as translated and with RAY_FAST
+    cd bench     && make core-ray    # the raycaster on a core in simulation, CORE and SIM as above, RAY=ray or rayfast, its hashes checked (minutes)
     cd bench     && make hazards     # how often the pipeline hazards of MICROARCH.md §5 occur
     cd bench     && make cycles      # the estimated cycles on the pipelined core, per phase
     cd bench     && make profile     # the same, per source line, in bench/build/*.cyc.txt

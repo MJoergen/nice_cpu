@@ -156,6 +156,14 @@ link stays version `0x10`.
   heap, with `--memory-pages 3`. `start_wasm_trap_mon` follows the 69
   words that `lib.nasm` grew by.
 
+**Benchmarks**
+
+- `ray.c`, a raycaster on the bitmap mode (#227), checked by
+  `rayexpected.py`: `make ray` on the emulator, `make core-ray` on a
+  core, and `make ray-window` in the window. On the pipelined core it
+  draws 41.8 frames a second at 100 MHz as translated, and 77.5 with
+  `--trust-alignment --byte-windows`.
+
 **Demo (`demo/`)**
 
 - The typewriter has 22 rows, and it and the key codes reach row 31.

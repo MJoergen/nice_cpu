@@ -43,6 +43,69 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
+## V3.2 (2026-12-01)
+
+The character screen is 80×32, and its chunky mode 160×128 pixels,
+which fill the 1280×1024 of NiceMonMEGA65's display (#229). The
+emulator's window opens scaled down to fit a display that is too small
+for it. The debug link stays version `0x10`.
+
+**Upgrade notes.**
+
+- **The screen has 32 rows** (#229), 2560 words from `0xFFFF0000` to
+  `0xFFFF09FF`, where it had 28, to `0xFFFF08BF` (DEVICES.md §1.1).
+  The cursor's row goes to 31. A program written for 28 rows runs
+  unchanged, and leaves the last 4 blank. A program written for 32
+  rows loses its last 4 on a system that shows 28, as NiceMonMEGA65
+  does until MJoergen/NiceMonMEGA65#183, and no register tells the
+  rows: a program takes `NICE_SCREEN_ROWS` when it is built.
+- **The chunky mode is 160×128 pixels** (§1.10), 20480 words to
+  `0xFFFF4FFF`, where it was 160×112, to `0xFFFF45FF`. The words
+  `0xFFFF4600`–`0xFFFF4FFF` are no longer memory that the emulator's
+  screen leaves free.
+- **`-2004`** keeps its 25 rows and 160×100 pixels at `0x400`.
+- **The window** is 1280×1024. On a display too small for it with its
+  title bar, such as one of 1080 lines with a task bar, it opens
+  scaled down, with the same aspect, and it stays resizable.
+- **The runtime's constants** follow: `NICE_SCREEN_ROWS`,
+  `screen_rows`, and `SCREEN_ROWS` are 32, and `NICE_PIXEL_ROWS`,
+  `pixel_rows`, and `PIXEL_ROWS` 128. A C, Zig, or Rust program that
+  uses them is built again. `nice_screen_clear` writes 2560 words, in
+  7682 steps.
+
+**Specification and documents**
+
+- ISA.md is unchanged.
+- DEVICES.md §1.1, §1.3, §1.4, §1.10, the address map, and the
+  **Screen** note of §8 have the 32 rows, the window, and what a board
+  that shows fewer rows, or its debugger over 4 of them, means for a
+  program.
+- HISTORY.md has the 28 rows and the window of 1280×896.
+- `doc/window.png` is retaken at 1280×1024, and the introduction's
+  slides have the 32 rows.
+
+**Emulator (`niceemu`)**
+
+- The screen of 80×32 and the chunky mode of 160×128 (#229), with the
+  probes `scrbound` and `chunky` at the new last word.
+- The window opens scaled down to fit the usable part of its display,
+  with its borders. It scales with `SDL_SCALEMODE_PIXELART`, which
+  keeps the strokes of the characters even at any scale, and draws
+  pixel for pixel at a scale of 1, where `SDL_SCALEMODE_NEAREST`
+  dropped whole lines and columns below 1. A unit test checks the size
+  that it takes for displays of several sizes, and that the windows
+  on SDL's dummy display of 1024×768 open at 960×768 and 1024×640.
+
+**Runtime (`runtime/`)**
+
+- `nice_screen_clear` and the constants of the screen's rows and of the
+  chunky mode's (#229), with the tests `device`, `nice.c`, `nicezig`,
+  and `nicers` at the new last word.
+
+**Demo (`demo/`)**
+
+- The typewriter has 22 rows, and it and the key codes reach row 31.
+
 ## V3.1 (2026-11-30)
 
 The systems have sound: an FM synthesizer whose registers are those of

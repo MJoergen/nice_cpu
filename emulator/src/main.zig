@@ -58,9 +58,10 @@ const usage =
     \\      --stack          After the halt or the step limit, print the first
     \\                       value of R13, the stack pointer, the lowest since,
     \\                       and the words between them.
-    \\      --no-cycle-counter  Make 0xFFFFFF40, 0xFFFFFF41, and 0xFFFFFF44-
-    \\                       0xFFFFFF49 ordinary memory, for comparing traces
-    \\                       with an FPGA core.
+    \\      --no-cycle-counter  Make 0xFFFFFF40, 0xFFFFFF41, 0xFFFFFF44-
+    \\                       0xFFFFFF49, and the frame counter at 0xFFFFFF10
+    \\                       ordinary memory, for comparing traces with an
+    \\                       FPGA core.
     \\      --no-fpu         Make the floating-point unit, 0xFFFFFF88-0xFFFFFF8F,
     \\                       ordinary memory, as on a system without one.
     \\      --no-sound       Make the sound, 0xFFFFFF08-0xFFFFFF0F, ordinary
@@ -79,8 +80,9 @@ const usage =
     \\      --step-time      Count one microsecond per step in 0xFFFFFF44 and
     \\                       0xFFFFFF45, and in the clock at 0xFFFFFF46-
     \\                       0xFFFFFF49 from 0, rather than the host's time,
-    \\                       and skip N wait steps at a write of N to
-    \\                       0xFFFFFF5F, TIME_SKIP.
+    \\                       one frame per 16667 steps at 0xFFFFFF10, also
+    \\                       with --window, and skip N wait steps at a write
+    \\                       of N to 0xFFFFFF5F, TIME_SKIP.
     \\      --link [ADDR:]PORT  Serve the debug link of doc/DEBUG.md on PORT of
     \\                       ADDR (default 127.0.0.1), or on a free port for 0,
     \\                       until a signal. ADDR is an IPv4 address, or an IPv6
@@ -94,7 +96,7 @@ const usage =
     \\      --speed N        With --window, run N steps a second: 1000000 is one
     \\                       per microsecond. 0, the default, runs as fast as the
     \\                       host can, and sleeps while the program polls the
-    \\                       console or TIME_LO.
+    \\                       console, TIME_LO, or the frame counter.
     \\  -h, --help           Print this help.
     \\
     \\Numbers may be decimal or 0x hex. Exit status: 0 after HALT, 1 on a
@@ -948,18 +950,22 @@ fn nowNs(io: std.Io) i96 {
 /// (doc/DEVICES.md §1.6): two idle reads of the Cpu within `span` steps of
 /// each other mean one. The chunk then ends, and the window waits for an
 /// event, so a key still comes at once: up to `time_wait_ms` when the
-/// loop has read `TIME_LO` within `span` steps, as a wait on the counter
-/// must end on time, and up to `key_wait_ms` when it waits for a key
-/// alone. A program that polls seldom never sleeps.
+/// loop has read `TIME_LO` or the frame counter within `span` steps, as
+/// a wait on a counter must end on time, and up to `key_wait_ms` when it
+/// waits for a key alone. With `--step-time`, a loop that reads a counter
+/// does not sleep, as its time passes only with the steps. A program that
+/// polls seldom never sleeps.
 const Idle = struct {
     /// Whether the rule applies: with the window, without a pace.
     on: bool,
-    /// The idle reads and the reads of `TIME_LO` counted at the last
-    /// step seen.
+    /// Whether the counters count the steps (`--step-time`).
+    step_time: bool = false,
+    /// The idle reads, and the reads of `TIME_LO` and of the frame
+    /// counter, counted at the last step seen.
     idle_reads: u64 = 0,
     time_reads: u64 = 0,
     /// The step count at the last idle read, and at the last read of
-    /// `TIME_LO`, if any.
+    /// `TIME_LO` or the frame counter, if any.
     at: ?u64 = null,
     time_at: ?u64 = null,
 
@@ -981,7 +987,8 @@ const Idle = struct {
         const last = self.at orelse return 0;
         if (steps - last > span) return 0;
         const timed = if (self.time_at) |t| steps - t <= span else false;
-        return if (timed) time_wait_ms else key_wait_ms;
+        if (timed) return if (self.step_time) 0 else time_wait_ms;
+        return key_wait_ms;
     }
 
     /// Forget the last idle reads, when the step count starts again.
@@ -1016,10 +1023,13 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
     win.open(arena, opts.invert_fg, opts.screen_size, file) catch return error.Load;
     defer win.close(arena);
     if (opts.sound) win.playSound(&cpu.sound, &cpu.pcm);
+    // With the host's time, the frame counter counts the redraws
+    // (doc/DEVICES.md §1.11).
+    cpu.window_frames = !opts.step_time;
     cpu.input = win.queue.input();
     var pacer: Pacer = .{ .speed = opts.speed, .start_ns = nowNs(io) };
     const chunk = chunkSteps(opts.speed);
-    var idle: Idle = .{ .on = opts.speed == 0 };
+    var idle: Idle = .{ .on = opts.speed == 0, .step_time = opts.step_time };
     var steps: u64 = 0;
     var closed = false;
     while (!cpu.halted() and steps < opts.max_steps) {
@@ -1132,13 +1142,14 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
     if (windowed) {
         win.open(arena, opts.invert_fg, opts.screen_size, null) catch return error.Load;
         if (opts.sound) win.playSound(&cpu.sound, &cpu.pcm);
+        cpu.window_frames = !opts.step_time;
         cpu.input = link.pollInput();
     } else {
         cpu.input = .fromReader(&link.reader);
     }
     var pacer: Pacer = .{ .speed = if (windowed) opts.speed else 0, .start_ns = nowNs(io) };
     const chunk: u64 = if (windowed) chunkSteps(opts.speed) else 4096;
-    var idle: Idle = .{ .on = windowed and opts.speed == 0 };
+    var idle: Idle = .{ .on = windowed and opts.speed == 0, .step_time = opts.step_time };
 
     var steps: u64 = 0;
     var reported = false;
@@ -1430,6 +1441,14 @@ test "two idle reads within 1000 steps of each other are a wait loop" {
     idle.restart();
     try expectEqual(0, idle.wait(3, 15, 2));
     try expectEqual(10, idle.wait(4, 16, 2));
+    // With --step-time, a loop that reads a counter does not sleep, but
+    // one that waits for a key alone does.
+    var stepped: Idle = .{ .on = true, .step_time = true };
+    try expectEqual(0, stepped.wait(1, 1, 1));
+    try expectEqual(0, stepped.wait(2, 2, 2));
+    try expectEqual(0, stepped.wait(3, 3, 2));
+    try expectEqual(0, stepped.wait(2000, 4, 2));
+    try expectEqual(10, stepped.wait(2001, 5, 2));
     // With a pace, the rule is off.
     var paced: Idle = .{ .on = false };
     try expectEqual(0, paced.wait(1, 1, 1));

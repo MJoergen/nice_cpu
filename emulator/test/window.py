@@ -78,6 +78,19 @@ loop            MOVE    R1, @TIME_LO
                 MOVE    R15, loop
 """
 
+# Waits for 30 frames of the frame counter (DEVICES.md §1.11), and counts
+# its passes of the loop in R3.
+FRAMES = """
+FRAMES          .EQU    0xFFFFFF10
+                MOVE    R1, @FRAMES
+                ADD     R1, R1, 30
+:               ADD     R3, R3, 1
+                MOVE    R2, @FRAMES
+                SUB[M]  R0, R1, R2
+        ?!Z     MOVE    R15, :-
+                HALT
+"""
+
 
 # The note of DEVICES.md §12.5, then a halt, after which the sound plays
 # on.
@@ -254,6 +267,31 @@ def test_idle(tmp: str) -> None:
         used = (after.ru_utime + after.ru_stime) - (before.ru_utime + before.ru_stime)
         if not 0.5 <= elapsed <= 5.0 or used > elapsed * 0.75:
             fail(f"{name} loop: {elapsed:.3f} s for a second of waits, {used:.3f} s of it host CPU")
+
+
+def test_frames(tmp: str) -> None:
+    """The frame counter counts the redraws, about 60 a second, so 30
+    frames take about half a second, which the loop sleeps through, as a
+    read of the counter is an idle read. With --step-time it counts once
+    each 16667 steps instead: the loop reads it at steps 3, 7, 11, and so
+    on, and first at or after 30 * 16667 = 500010 at step 500011, in its
+    125003rd pass, and halts at step 500014."""
+    prog = assemble(tmp, "frames", FRAMES)
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    t = time.monotonic()
+    p = start([prog])
+    expect("halted after 30 frames", read_lines(p, 1)[0][:len("Halted (HALT)")], "Halted (HALT)")
+    elapsed = time.monotonic() - t
+    stop(p)
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    used = (after.ru_utime + after.ru_stime) - (before.ru_utime + before.ru_stime)
+    if not 0.4 <= elapsed <= 3.0 or used > elapsed * 0.75:
+        fail(f"30 frames: {elapsed:.3f} s, {used:.3f} s of it host CPU")
+    p = start(["--step-time", prog])
+    lines = read_lines(p, 2)
+    stop(p)
+    expect("30 frames of steps", lines[0], "Halted (HALT) after 500015 steps, PC=0000000c")
+    expect("passes of the loop", lines[1].split()[7], "0001e84b")
 
 
 def test_skip(tmp: str) -> None:
@@ -498,6 +536,7 @@ def main() -> None:
         test_signal(tmp)
         test_close(tmp)
         test_idle(tmp)
+        test_frames(tmp)
         test_skip(tmp)
         test_no_display(tmp)
         test_link(tmp)
@@ -505,7 +544,7 @@ def main() -> None:
         test_close_link(tmp)
         test_sound(tmp)
         test_player(tmp)
-    print("PASS window (14 tests)")
+    print("PASS window (15 tests)")
 
 
 if __name__ == "__main__":

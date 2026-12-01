@@ -153,10 +153,10 @@ RUNS: List[Tuple[str, List[str], int, List[str]]] = [
     # The word of the old WAIT is control command 3, reserved, which halts
     # (ISA.md §5.3).
     ("00000000 0c600000", [], 2, ["Halted (reserved control instruction) after 1 steps, PC=00000001"]),
-    # MOVE @0xFFFFFF10, 100; HALT: 0xFFFFFF10 is a reserved word of the I/O
+    # MOVE @0xFFFFFF11, 100; HALT: 0xFFFFFF11 is a reserved word of the I/O
     # range, which is memory in the emulator (DEVICES.md §4).
-    ("00000000 000c1800\n00000001 ffffff10\n00000002 00000064\n00000003 0c000000",
-     ["-d", "0xffffff10:1"], 0, ["Halted (HALT) after 2 steps, PC=00000004", "ffffff10: 00000064"]),
+    ("00000000 000c1800\n00000001 ffffff11\n00000002 00000064\n00000003 0c000000",
+     ["-d", "0xffffff11:1"], 0, ["Halted (HALT) after 2 steps, PC=00000004", "ffffff11: 00000064"]),
     # -n 0 runs nothing. A HALT at the step limit still counts as a halt.
     ("00000000 0c000000", ["-n", "0"], 3, ["Stopped at the step limit after 0 steps, PC=00000000"]),
     ("00000000 0c000000", ["-n", "1"], 0, ["Halted (HALT) after 1 steps, PC=00000001"]),

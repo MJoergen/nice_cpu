@@ -121,14 +121,14 @@ goes through these steps on a small program, and a
 | `--eth-peer [ADDR:]PORT` | Send the frames sent to this address, one UDP datagram each, padded to 60 bytes. It needs `--eth-udp`. |
 | `--symbols FILE` | Read the labels of `niceasm.py --symbols` from FILE, and name the location of a halt other than `HALT`, of the step limit, and of a wasm trap (see Symbols file below). |
 | `--stack` | After the halt or the step limit, print the first value of R13, the lowest since, and the words between them (see Stack below). |
-| `--no-cycle-counter` | Make the cycle counter, the microsecond counter, and the clock of the time of day, `0xFFFFFF40`, `0xFFFFFF41`, and `0xFFFFFF44`–`0xFFFFFF49`, ordinary memory (see Performance counters below). |
+| `--no-cycle-counter` | Make the cycle counter, the microsecond counter, the clock of the time of day, and the frame counter, `0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, and `0xFFFFFF10`, ordinary memory (see Performance counters and Frame counter below). |
 | `--no-fpu` | Make the floating-point unit, `0xFFFFFF88`–`0xFFFFFF8F`, ordinary memory, as on a system without one (see Floating-point unit below). |
 | `--no-sound` | Make the sound, `0xFFFFFF08`–`0xFFFFFF0F`, ordinary memory, as on a system without one (see Sound below). |
 | `--wav FILE` | Write the samples of the sound to FILE, a WAV file of 16-bit stereo at 55930 Hz, from the start to the halt, the step limit, or a signal that ends the run (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--pcm-wav FILE` | Write the samples of the sample player to FILE, as `--wav`, at the rate of its first sample (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--no-font` | Make the font RAM and the character ROM, `0xFFFE0000`–`0xFFFE3FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Window below). |
 | `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, ordinary memory, so that a program that reaches it runs as on an FPGA core with none (DEVICES.md §1.10). The window shows the chunky mode while the word is 1. |
-| `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters and Skipping time below). |
+| `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters, Frame counter, and Skipping time below). |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
 | `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
 | `--link [ADDR:]PORT` | Serve the debug link on PORT of ADDR, `127.0.0.1` if no ADDR is given, instead of running the program once (see Debug link below). ADDR is an IPv4 address, or an IPv6 one in brackets, such as `[::1]`. With PORT 0, pick a free port and print `link: port N` on stderr. The program file is optional. `--input` is an error with it. |
@@ -214,13 +214,15 @@ bytes, and a key whose bytes do not all fit is dropped.
 The emulator runs as fast as the host can, as without the window, and the
 microsecond counter keeps the host's time (DEVICES.md §1.6). While the
 program waits for a key or for a time, niceemu sleeps: a console read that
-finds no byte and a read of `TIME_LO` are idle reads, two of them within
-1000 steps of each other mean a wait loop, and at each step of one the
-window waits for an event, up to 1 ms when the loop has read `TIME_LO`
-within the last 1000 steps and up to 10 ms when it waits for a key alone.
-A key still reaches the program at once, a wait on `TIME_LO` may end up to
-1 ms late, and a program that polls less often than once in 1000 steps
-never sleeps. `--speed N` runs N steps a second instead, for a program
+finds no byte, a read of `TIME_LO`, and a read of the frame counter are
+idle reads, two of them within 1000 steps of each other mean a wait loop,
+and at each step of one the window waits for an event, up to 1 ms when
+the loop has read `TIME_LO` or the frame counter within the last 1000
+steps and up to 10 ms when it waits for a key alone. A key still reaches
+the program at once, a wait on `TIME_LO` or the frame counter may end up
+to 1 ms late, and a program that polls less often than once in 1000 steps
+never sleeps. With `--step-time`, a loop that reads `TIME_LO` or the frame
+counter does not sleep, as their time passes only with the steps. `--speed N` runs N steps a second instead, for a program
 that keeps time by counting steps: at `--speed 1000000`, one step per
 microsecond, a loop of P steps lasts P microseconds, and the cycle
 counter counts at 1 MHz, where on a board of 100 MHz it counts at
@@ -336,7 +338,8 @@ address twice and a file with no words are errors.
 | `0xFFFFFF01` | 1 | Read counter. A data read returns the number of data reads of it since the last write, and a write sets that number. |
 | `0xFFFFFF02`–`0xFFFFFF07` | 6 | Reserved for I/O (ISA.md §8.3, DEVICES.md §1.9 and §4). Ordinary memory for data accesses. Instruction fetches read 0. |
 | `0xFFFFFF08`–`0xFFFFFF0F` | 8 | Sound (DEVICES.md §12): the FM synthesizer, its write word and its status, and the sample player's three words. With `--no-sound`, ordinary memory. |
-| `0xFFFFFF10`–`0xFFFFFF1F` | 16 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
+| `0xFFFFFF10` | 1 | Frame counter (DEVICES.md §1.11). Read-only. With `--no-cycle-counter`, ordinary memory. |
+| `0xFFFFFF11`–`0xFFFFFF1F` | 15 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (DEVICES.md §2). Multiplies and divides A and B and counts the bits of A, and divides C and D and takes the square root of C. |
 | `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (DEVICES.md §3). Cycles, instructions, microseconds, data reads, stores, skips, and jumps, 64 bits each, and `0xFFFFFF52`–`0xFFFFFF5E`, which read 0. The clock of the time of day, at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES.md §10). `TIME_SKIP` at `0xFFFFFF5F`, for `--step-time`. The fetch statistics of the FPGA core, at `0xFFFFFF60`–`0xFFFFFF7F`, read 0. |
 | `0xFFFFFF80`–`0xFFFFFF86` | 7 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. `--window` draws its cursor from `0xFFFFFF80`–`0xFFFFFF82` (DEVICES.md §1.4), and takes its font base from `0xFFFFFF86` (DEVICES.md §1.8). |
@@ -435,7 +438,21 @@ microsecond counter, and the clock of the time of day, `0xFFFFFF40`,
 runs the same on the emulator and on an FPGA core whose cycle count
 cannot be predicted, so their traces can be compared. The random programs
 of the HDL tests run this way ([hdl/README.md](../hdl/README.md)). The
-instruction counter stays.
+instruction counter stays. So does `TIME_SKIP`, and the frame counter
+(below) becomes memory too.
+
+### Frame counter
+
+The frame counter at `0xFFFFFF10` counts the frames of the display
+(DEVICES.md §1.11). With `--window`, it counts at each redraw, after the
+frame is drawn, about 60 times a second. Without the window, it counts
+the time of the microsecond counter: a read returns that time divided by
+16667, so it counts once each 16667 µs, and with `--step-time` once each
+16667 steps, with or without the window. niceemu works the count out at
+the read, with no work in each step. A read of it is an idle read, as
+one of `TIME_LO` is (Window above). A write is ignored, and `--dump` shows
+the count. `test/frames.nasm` checks it with `--step-time`, and with
+`--no-cycle-counter`, where it is memory.
 
 ### Floating-point unit
 
@@ -750,7 +767,7 @@ the cycle counter counts it, and so do the microsecond counter and the
 clock, but the instruction counter and the event counters do not, and
 `-n` counts it as a step. niceemu counts the wait steps at once, up to
 the step limit, with the same result as one by one, so a skip takes no
-host time. `--trace` prints no line for a wait step. A write of 0 skips
+host time. A skip moves the frame counter with the microsecond counter. `--trace` prints no line for a wait step. A write of 0 skips
 nothing, and `-n` cuts a skip short. Without `--step-time` the write is
 ignored, as on an FPGA core. Under the link, a single step runs the rest
 of a skip with the next step (DEBUG.md §6). The probe `test/skip.nasm`

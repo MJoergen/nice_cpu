@@ -416,7 +416,8 @@ endef
 # (test/random_stats.py), so the runs are many and short. A random program
 # may read any address, so the cycle counter, which the core and the
 # emulator count differently, is memory in both: G_CYCLE_COUNTER=false and
-# --no-cycle-counter. The emulator's fonts, which the cores do not have,
+# --no-cycle-counter, which makes the emulator's frame counter, which the
+# cores do not have, memory too. The emulator's fonts, which the cores do not have,
 # are memory too: --no-font, and so is the screen's mode word:
 # --no-screen-mode. So is the FPU, in both, which leaves it to its
 # own tests: G_FPU=false and --no-fpu. The sound, which tb_core does

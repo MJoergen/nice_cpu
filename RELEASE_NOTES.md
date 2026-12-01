@@ -48,7 +48,9 @@ The others pin the tagged commit.
 The character screen is 80×32, and its chunky mode 160×128 pixels,
 which fill the 1280×1024 of NiceMonMEGA65's display (#229). The
 emulator's window opens scaled down to fit a display that is too small
-for it. The debug link stays version `0x10`.
+for it. A frame counter at `0xFFFFFF10` counts the frames of the
+display, so that a program draws without tearing (#227). The debug
+link stays version `0x10`.
 
 **Upgrade notes.**
 
@@ -72,6 +74,16 @@ for it. The debug link stays version `0x10`.
   `pixel_rows`, and `PIXEL_ROWS` 128. A C, Zig, or Rust program that
   uses them is built again. `nice_screen_clear` writes 2560 words, in
   7682 steps.
+- **`0xFFFFFF10` is the frame counter** (#227, DEVICES.md §1.11), where
+  it was a reserved word, ordinary memory in the emulator. It is
+  read-only, and a write is ignored. `0xFFFFFF11`–`0xFFFFFF1F` stay
+  reserved for video. With `--no-cycle-counter` the word is memory,
+  as before. On NiceMonMEGA65 up to its `V3.0` the word is RAM, and a
+  program that waits there for the count to change never ends.
+- **With `--window --step-time`**, a loop that polls `TIME_LO` or the
+  frame counter no longer sleeps a millisecond at each poll, as their
+  time passes only with the steps. A loop that waits for a key still
+  sleeps.
 
 **Specification and documents**
 
@@ -80,6 +92,9 @@ for it. The debug link stays version `0x10`.
   **Screen** note of §8 have the 32 rows, the window, and what a board
   that shows fewer rows, or its debugger over 4 of them, means for a
   program.
+- DEVICES.md §1.11 is new: the frame counter, on a board and in the
+  emulator. §1.6, §4, the address map, and the reserved words of §8
+  follow.
 - HISTORY.md has the 28 rows and the window of 1280×896.
 - `doc/window.png` is retaken at 1280×1024, and the introduction's
   slides have the 32 rows.
@@ -95,6 +110,13 @@ for it. The debug link stays version `0x10`.
   dropped whole lines and columns below 1. A unit test checks the size
   that it takes for displays of several sizes, and that the windows
   on SDL's dummy display of 1024×768 open at 960×768 and 1024×640.
+- The frame counter (#227): with `--window`, it counts each redraw;
+  without it, the time of the microsecond counter, once each 16667 µs;
+  and with `--step-time`, once each 16667 steps. It is worked out at a
+  read, with no work in each step. A read is an idle read. The probe
+  `frames` checks it with `--step-time` and with `--no-cycle-counter`,
+  and the window's test waits 30 frames with and without
+  `--step-time`.
 
 **Runtime (`runtime/`)**
 

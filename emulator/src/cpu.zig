@@ -569,6 +569,13 @@ fn perfWord(addr: u32) ?u6 {
     return if (addr -% perf_base < 64) @truncate(addr -% perf_base) else null;
 }
 
+/// The frame counter (DEVICES §1.11), at the first of the words kept for
+/// video.
+pub const frame_addr: u32 = io_base + 0x10;
+
+/// The microseconds of a frame, when the frame counter counts them.
+pub const frame_us = 16667;
+
 /// The word of the performance counters of `TIME_SKIP`, 0xFFFFFF5F (DEVICES §3).
 const time_skip_word: u6 = 0x1F;
 
@@ -871,6 +878,12 @@ pub const Cpu = struct {
     /// The time, in microseconds, up to which the sound has computed its
     /// samples.
     sound_us: u64,
+    /// The frames that the window has drawn, which the frame counter
+    /// reads when `window_frames` is set (DEVICES §1.11).
+    frames: u32,
+    /// Whether the frame counter counts the window's frames, with
+    /// `--window` and the host's time, or the microsecond counter's time.
+    window_frames: bool,
     /// The performance counters at `perf_base`.
     perf: Perf,
     /// The clock of the time of day, inside them, which `reset` leaves alone.
@@ -897,13 +910,14 @@ pub const Cpu = struct {
     /// The watchpoints of the debug link, and what the current step hit.
     watch: Watch,
     /// The idle reads so far: console reads that found no byte, and reads
-    /// of `TIME_LO`. A program that makes them in a loop waits for a key
+    /// of `TIME_LO` and of the frame counter. A program that makes them in a loop waits for a key
     /// or for a time, and the run loop of the window sleeps in such a
     /// loop (DEVICES §1.6). Only the differences of the counts matter, so
     /// a reset leaves them.
     idle_reads: u64,
-    /// The reads of `TIME_LO` among the idle reads: a loop that makes
-    /// them waits for a time, which a long sleep would miss.
+    /// The reads of `TIME_LO` and of the frame counter among the idle
+    /// reads: a loop that makes them waits for a time, which a long sleep
+    /// would miss.
     time_reads: u64,
     /// The stack (`--stack`): R13 after the first step that changed it,
     /// or null before one, and the lowest value it has had since. R13 is
@@ -935,6 +949,8 @@ pub const Cpu = struct {
             .sound_io = null,
             .sound_start_ns = 0,
             .sound_us = 0,
+            .frames = 0,
+            .window_frames = false,
             .perf = .{},
             .tod = .{},
             .sd = .{},
@@ -1109,6 +1125,11 @@ pub const Cpu = struct {
             return self.readSound(i);
         }
         if (self.todDevice(addr)) |i| return self.tod.read(i);
+        if (self.frameDevice(addr)) {
+            self.idle_reads +%= 1;
+            self.time_reads +%= 1;
+            return self.frameCount();
+        }
         if (self.perfDevice(addr)) |i| {
             if (i == 4) {
                 self.idle_reads +%= 1;
@@ -1136,6 +1157,21 @@ pub const Cpu = struct {
         return if (self.cycle_counter) todWord(addr) else null;
     }
 
+    /// Whether `addr` is the frame counter, and it is a device: it counts
+    /// with the clock, which `--no-cycle-counter` turns into memory.
+    fn frameDevice(self: *const Cpu, addr: u32) bool {
+        return self.cycle_counter and addr == frame_addr;
+    }
+
+    /// The frame counter (DEVICES §1.11): the frames the window has drawn,
+    /// or one each `frame_us` of the microsecond counter, read from the
+    /// clock without the snapshot of a read of `TIME_LO`.
+    fn frameCount(self: *const Cpu) u32 {
+        if (self.window_frames) return self.frames;
+        const us = if (self.clock) |c| c.micros() else self.perf.micros;
+        return @truncate(us / frame_us);
+    }
+
     /// The word of the performance counters that `addr` names, if it names
     /// one that is a device: not a word of the cycle counter or the
     /// microsecond counter when those are switched off.
@@ -1155,6 +1191,7 @@ pub const Cpu = struct {
         // The sound as far as it has computed: a peek takes no time.
         if (self.soundDevice(addr)) |i| return self.readSound(i);
         if (self.todDevice(addr)) |i| return self.tod.peek(i);
+        if (self.frameDevice(addr)) return self.frameCount();
         if (self.perfDevice(addr)) |i| {
             var p = self.perf;
             if (self.clock) |c| p.micros = c.micros();
@@ -1198,6 +1235,8 @@ pub const Cpu = struct {
             }
         } else if (self.todDevice(addr)) |i| {
             self.tod.write(i, value);
+        } else if (self.frameDevice(addr)) {
+            // The frame counter cannot be written.
         } else if (self.perfDevice(addr)) |i| {
             // The counters cannot be written. Without a clock, a write of
             // `TIME_SKIP` skips wait steps (DEVICES §3).
@@ -2241,6 +2280,44 @@ test "idle reads are the console reads that find no byte and the reads of TIME_L
     cpu.reset();
     try testing.expectEqual(2, cpu.idle_reads);
     try testing.expectEqual(1, cpu.time_reads);
+}
+
+test "the frame counter counts frames of the microsecond counter, or of the window (DEVICES §1.11)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    // Without a clock, the microseconds are the steps'.
+    cpu.perf.micros = frame_us - 1;
+    try testing.expectEqual(0, cpu.read(frame_addr));
+    cpu.perf.micros = frame_us;
+    try testing.expectEqual(1, cpu.read(frame_addr));
+    // A read is an idle read, and one of a time; a peek is neither.
+    try testing.expectEqual(2, cpu.idle_reads);
+    try testing.expectEqual(2, cpu.time_reads);
+    try testing.expectEqual(1, cpu.peek(frame_addr));
+    try testing.expectEqual(2, cpu.idle_reads);
+    // It reads no snapshot of TIME_LO, and takes none.
+    try testing.expectEqual(0, cpu.perf.micros_snap);
+    // It wraps in 32 bits.
+    cpu.perf.micros = (@as(u64, 1) << 32) * frame_us + 2 * frame_us;
+    try testing.expectEqual(2, cpu.read(frame_addr));
+    // A write is ignored.
+    try cpu.write(frame_addr, 0x55);
+    try testing.expectEqual(2, cpu.read(frame_addr));
+    try testing.expectEqual(0, cpu.mem.peek(frame_addr));
+    // With the window's frames, it reads those.
+    cpu.window_frames = true;
+    cpu.frames = 7;
+    try testing.expectEqual(7, cpu.read(frame_addr));
+    try testing.expectEqual(7, cpu.peek(frame_addr));
+    // With --no-cycle-counter it is memory, and its reads are not idle.
+    cpu.cycle_counter = false;
+    try cpu.write(frame_addr, 0x55);
+    try testing.expectEqual(0x55, cpu.read(frame_addr));
+    try testing.expectEqual(5, cpu.idle_reads);
+    // The next word is memory.
+    cpu.cycle_counter = true;
+    try cpu.write(frame_addr + 1, 0x66);
+    try testing.expectEqual(0x66, cpu.read(frame_addr + 1));
 }
 
 test "the read counter counts data reads, and a write sets it" {

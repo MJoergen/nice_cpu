@@ -983,6 +983,14 @@ and scales with `SDL_SCALEMODE_PIXELART` instead of
 `SDL_SCALEMODE_NEAREST`, which drew the strokes of the characters in
 uneven widths at a scale below 1 (#229).
 
+Until 2026-12-01, `0xFFFFFF10` was a reserved word, ordinary memory in
+the emulator, and all 16 words `0xFFFFFF10`–`0xFFFFFF1F` were kept for
+video. Then the first of them became the frame counter, read-only, for
+the bitmap mode and the sprites of V3.2 (#227). With `--window
+--step-time`, a loop that polled `TIME_LO` slept a millisecond at each
+poll, though its time passed only with the steps, so that a wait of
+16667 µs took some 4 s; from then on such a loop does not sleep.
+
 ## The codes 0x80 to 0x9F of the character ROM
 
 Until 2026-11-23, the character ROM had blank glyphs at `0x80` to

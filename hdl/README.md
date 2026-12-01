@@ -1339,9 +1339,9 @@ program.
 - The emulator's probes in `emulator/test/`, `cputest` among them, but
   those that check what only the emulator has: `scrbound`, `screencolor`,
   `screeninvert`, `chunky`, and `font` its screen and font, with `--color`
-  and `--invert-fg`; `clock`, `clockhost`, `time`, and `skip` the clock of
-  the time of day, the microsecond counter, and `TIME_SKIP`, with
-  `--step-time` or on the host's clock; `sound` and `pcm` the sound and
+  and `--invert-fg`; `clock`, `clockhost`, `time`, `skip`, and `frames`
+  the clock of the time of day, the microsecond counter, `TIME_SKIP`, and
+  the frame counter, with `--step-time` or on the host's clock; `sound` and `pcm` the sound and
   its sample player, with `--step-time`, which `tb_opm` and `tb_pcm`
   test by themselves; and `stack` and `trapsym` the
   options `--stack` and `--symbols`. Their memory dumps
@@ -1456,7 +1456,9 @@ program.
   the time of day at `0xFFFFFF46`–`0xFFFFFF49` differ likewise. So these
   runs make the words of the counters and the clock ordinary memory on both
   sides, with the generic `G_CYCLE_COUNTER` and the emulator's
-  `--no-cycle-counter`. The emulator's font RAM and character ROM, at
+  `--no-cycle-counter`, which makes the emulator's frame counter at
+  `0xFFFFFF10` (DEVICES.md §1.11) memory too, as the core's memory model
+  has none. The emulator's font RAM and character ROM, at
   `0xFFFE0000`–`0xFFFE3FFF` (DEVICES.md §1.8), are not in the core's
   memory model, so the emulator makes them ordinary memory with
   `--no-font`, and neither is the screen's mode word at `0xFFFFFF87`

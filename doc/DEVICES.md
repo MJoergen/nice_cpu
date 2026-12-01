@@ -28,6 +28,7 @@ data read returns.
   - [1.8 Font](#18-font)
   - [1.9 Reserved](#19-reserved)
   - [1.10 Chunky mode](#110-chunky-mode)
+  - [1.11 Frame counter](#111-frame-counter)
 - [2. Math unit](#2-math-unit)
 - [3. Performance counters](#3-performance-counters)
 - [4. Reserved](#4-reserved)
@@ -67,7 +68,8 @@ its ordinary memory, is in [emulator/README.md](../emulator/README.md).
 | `0xFFFFFF01` | 1 | Read counter (§1.7). |
 | `0xFFFFFF02`–`0xFFFFFF07` | 6 | Reserved for I/O (§4). |
 | `0xFFFFFF08`–`0xFFFFFF0F` | 8 | Sound (§12): the synthesizer and the sample player. With `--no-sound`, the emulator makes them ordinary memory. |
-| `0xFFFFFF10`–`0xFFFFFF1F` | 16 | Reserved for I/O (§4). |
+| `0xFFFFFF10` | 1 | The frame counter (§1.11). With `--no-cycle-counter`, the emulator makes it ordinary memory. |
+| `0xFFFFFF11`–`0xFFFFFF1F` | 15 | Reserved for I/O (§4). |
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (§2). |
 | `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (§3), but for `0xFFFFFF46`–`0xFFFFFF49`, the clock of the time of day (§10). |
 | `0xFFFFFF80`–`0xFFFFFF82` | 3 | Reserved for I/O. The emulator's window draws its cursor from them (§1.4). |
@@ -141,7 +143,7 @@ With `--link`, the keys and the bytes from the host go into the one input buffer
 
 With `--window`, the emulator runs as fast as the host can, as without the window. The microsecond counter (§3) keeps the host's time, so a program that waits on it waits real time, and the screen changes as the program writes it. The cycle counter counts one per step (§3), at the host's rate of steps, tens of megahertz, which varies, so a program that keeps time by counting steps runs at a rate of its own. The option `--speed N` runs N steps a second for such a program: at `--speed 1000000`, one step per microsecond, the cycle counter counts at 1 MHz, where on a board of 100 MHz it counts at 100 MHz.
 
-While a program waits, the emulator sleeps. A console read that finds no byte and a read of `TIME_LO` are idle reads, and two idle reads within 1000 steps of each other mean a wait loop. At each step of one, the emulator waits for a key or another event of the window, so a key still reaches the program at once: for up to a millisecond when the loop has read `TIME_LO` within the last 1000 steps, so that a wait on the counter ends at most a millisecond late, and for up to 10 milliseconds when it waits for a key alone. A program that polls less often than once in 1000 steps never sleeps, and runs at full speed. With `--speed`, the pace sleeps instead, and the rule does not apply.
+While a program waits, the emulator sleeps. A console read that finds no byte, a read of `TIME_LO`, and a read of the frame counter (§1.11) are idle reads, and two idle reads within 1000 steps of each other mean a wait loop. At each step of one, the emulator waits for a key or another event of the window, so a key still reaches the program at once: for up to a millisecond when the loop has read `TIME_LO` or the frame counter within the last 1000 steps, so that a wait on a counter ends at most a millisecond late, and for up to 10 milliseconds when it waits for a key alone. A program that polls less often than once in 1000 steps never sleeps, and runs at full speed. With `--step-time`, a loop that reads `TIME_LO` or the frame counter does not sleep, as their time passes only with the steps (§3). With `--speed`, the pace sleeps instead, and the rule does not apply.
 
 ### 1.7 Read counter
 
@@ -200,6 +202,19 @@ The word reads back the mode it keeps. A write of a mode that the system has kee
 `--screen` prints only the size of the mode, `Screen: 160x128 pixels`, or `Screen: 160x100 pixels` with `-2004`. `--color` prints the size and the pixels, two rows to a line, each pair as an upper half block, `▀`, with the top pixel's color in the foreground and the bottom one's in the background. The black pixels at the end of a line, and the lines after the last with a pixel that is not black, are left out, as the blanks of the text are.
 
 The mode changes only how the screen is shown. A write to a pixel's word is a write to memory in either mode, and the words keep their values when the mode changes. The routines of the runtime that write the screen, such as `nice_screen_put` and `nice_screen_clear`, write characters, and so are for the text.
+
+### 1.11 Frame counter
+
+The word at `0xFFFFFF10` counts the frames of the display. It is read-only: it counts once at the start of each vertical blank, wraps from `0xFFFFFFFF` to 0, and ignores a write. A program waits for the count to change, and then has the blank to start what the display must not show half done, so that the screen does not tear.
+
+- **On a board**, it counts with the display, 60 times a second, also while the processor is held, paused, or halted. Its value at a start is not defined, so a program uses the change of the count, or the difference of two reads.
+- **In the emulator with `--window`**, it counts at each redraw of the window (§1.3), after the frame is drawn, about 60 times a second. So what a program writes right after a count is whole at the next redraw.
+- **In the emulator without the window**, nothing redraws. There it counts the time of the microsecond counter (§3), once each 16667 µs: a read returns that time divided by 16667. So it stops while the processor is held, paused, or halted, and a reset sets it to 0.
+- **With `--step-time`**, it counts once each 16667 steps, with or without the window, as the microsecond counter counts one each step, so that a run counts the same each time. A skip of `TIME_SKIP` moves it as it moves the microsecond counter.
+
+A read of it is an idle read (§1.6), so the emulator sleeps while a program waits for the next frame. `--no-cycle-counter` makes the word ordinary memory, as it does the words of the cycle counter, the microsecond counter, and the clock (§3), for comparing traces with an FPGA core, whose simulation has no display.
+
+The emulator has the counter. On a system without it the word may be memory, as it is RAM on NiceMonMEGA65 up to its `V3.0` and on its branch `dev-V3.1`, and a program that waits there for the count to change never ends.
 
 ## 2. Math unit
 
@@ -295,9 +310,9 @@ A test that runs a program with `--step-time` counts the same each time, but a p
 
 ## 4. Reserved
 
-`0xFFFFFF02`–`0xFFFFFF07` and `0xFFFFFF10`–`0xFFFFFF1F` are reserved for I/O (§8). No system of this file maps a device there. `0xFFFFFF08`–`0xFFFFFF0F` are the sound's (§12).
+`0xFFFFFF02`–`0xFFFFFF07` and `0xFFFFFF11`–`0xFFFFFF1F` are reserved for I/O (§8). No system of this file maps a device there. `0xFFFFFF08`–`0xFFFFFF0F` are the sound's (§12), and `0xFFFFFF10` is the frame counter (§1.11).
 
-These 22 words are all that is free of the 256 words of I/O, so a new device follows a rule. The range holds a device's few control and status words, and every word whose read has a side effect, as an instruction fetch reads 0 there (ISA.md §8.3). What comes in a count, for each sprite, color, or pixel, is a block of memory outside the range, with no side effects, as the screen and the fonts are (§1). An absolute address is a constant word wherever it points (ISA.md §2.3), so a block outside the range costs a program nothing. Of the 22 words, `0xFFFFFF10`–`0xFFFFFF1F` are kept for video, and `0xFFFFFF02`–`0xFFFFFF07` are spare.
+These 21 words are all that is free of the 256 words of I/O, so a new device follows a rule. The range holds a device's few control and status words, and every word whose read has a side effect, as an instruction fetch reads 0 there (ISA.md §8.3). What comes in a count, for each sprite, color, or pixel, is a block of memory outside the range, with no side effects, as the screen and the fonts are (§1). An absolute address is a constant word wherever it points (ISA.md §2.3), so a block outside the range costs a program nothing. Of the 21 words, `0xFFFFFF11`–`0xFFFFFF1F` are kept for video, after the frame counter, and `0xFFFFFF02`–`0xFFFFFF07` are spare.
 
 ## 5. SD card
 
@@ -495,7 +510,7 @@ The emulator's station serves the frames that a board's does, by the same rules,
 A board that wraps the FPGA core, such as [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65), may differ from the emulator in the points below. Its own README has the details.
 
 - **Core.** A board has the core of one release of this repository, and runs the programs of that release. NiceMonMEGA65 has the core of `V3.0`, with no interrupts and with the one-word `JMP`, `JMPR`, and `CALL` of [ISA.md §5.3](ISA.md), from its `V3.0` on (MJoergen/NiceMonMEGA65#169, MJoergen/NiceMonMEGA65#172). Its releases before that have the core of `V2.6` or older, where the three are reserved control words, so a program that niceasm of `V3.0` assembles halts there at the first one-word jump or call that it runs.
-- **Reserved words.** `0xFFFFFF02`–`0xFFFFFF07`, `0xFFFFFF10`–`0xFFFFFF1F`, `0xFFFFFF80`–`0xFFFFFF86`, `0xFFFFFF90`–`0xFFFFFF9F`, and `0xFFFFFFD0`–`0xFFFFFFFF` are reserved for I/O. A board may use them if it documents them. A system without the clock of §10 has nothing at `0xFFFFFF46`–`0xFFFFFF49`. The emulator treats all these words as ordinary memory for data accesses, and only instruction fetches read 0 ([ISA.md §8.3](ISA.md)). NiceMonMEGA65 uses `0xFFFFFF80`–`0xFFFFFF87` for its screen registers, with the mode word of §1.10 at `0xFFFFFF87`, `0xFFFFFF90`–`0xFFFFFF9F` for its board's devices, and `0xFFFFFFD0`–`0xFFFFFFFF` for the debug registers of the link (**Debug link** below).
+- **Reserved words.** `0xFFFFFF02`–`0xFFFFFF07`, `0xFFFFFF11`–`0xFFFFFF1F`, `0xFFFFFF80`–`0xFFFFFF86`, `0xFFFFFF90`–`0xFFFFFF9F`, and `0xFFFFFFD0`–`0xFFFFFFFF` are reserved for I/O. A board may use them if it documents them. A system without the clock of §10 has nothing at `0xFFFFFF46`–`0xFFFFFF49`. The emulator treats all these words as ordinary memory for data accesses, and only instruction fetches read 0 ([ISA.md §8.3](ISA.md)). NiceMonMEGA65 uses `0xFFFFFF80`–`0xFFFFFF87` for its screen registers, with the mode word of §1.10 at `0xFFFFFF87`, `0xFFFFFF90`–`0xFFFFFF9F` for its board's devices, and `0xFFFFFFD0`–`0xFFFFFFFF` for the debug registers of the link (**Debug link** below).
 - **Screen.** A board's screen may be larger than the emulator's 80×32, or show fewer rows. NiceMonMEGA65's has up to 32K words, and shows 28 rows from its `V2.5` (MJoergen/NiceMonMEGA65#157) and 25 before, so a program written for 32 rows loses its last 4 there, or its last 7. It does not show 32 yet (MJoergen/NiceMonMEGA65#183). When it does, its debugger's strip goes over 4 of the program's rows while the debugger is up, the bottom 4 or the top 4, and the program is not told. No register tells the rows. The runtime's `NICE_SCREEN_ROWS` is the 32 of §1.1, and a program for a system that shows another number takes it from that system's documents. The color format of §1.1 applies unchanged. The display offset belongs to the board. The emulator's window draws the cursor from the board's cursor registers (§1.4), but has no offset. A board may lack the chunky mode of §1.10, and then its mode word reads 0, so a program finds out (§1.10). A board that has it applies its display offset in the mode too. NiceMonMEGA65 has the mode on the MEGA65 from its `V2.3` (MJoergen/NiceMonMEGA65#144), with 160×112 pixels from its `V2.5` (MJoergen/NiceMonMEGA65#157) and 160×100 before, which cover its 28 or 25 rows, so a program written for 128 rows of pixels loses its last 16 there, or its last 28. The Nexys4DDR, whose screen has 8192 words, has no mode: its `0xFFFFFF87` reads 0 and takes no write, so a program finds no mode there.
 - **Console input.** A UART or a keyboard feeds the same console at `0xFFFFFF00`, with the same bits (§1.2). A break on the UART may end the line's input: the UART's bytes are then dropped until the next start, and a read returns `0x200` once the FIFO is empty, but the keyboard's bytes still go into the FIFO, and a read returns them. So a monitor that a host leaves keeps running on the keyboard, and a program that reads until the end still ends with the host's input. A keyboard sends no break. A board's keyboard gives the bytes of the window's keys (§1.5), and may have more keys.
 - **Input FIFO.** A system's input FIFO may lose bytes. NiceMonMEGA65 drops a UART byte that arrives when the FIFO is full, with the link's `o` notice ([DEBUG.md §4](DEBUG.md#4-notices)), or after a break. Over a transport with flow control, such as TCP, the byte waits up to 50 ms for room first ([DEBUG.md §1](DEBUG.md#1-the-byte-stream)). Input that arrives while the processor is held or has halted is dropped, as by `niceemu --link`, and input that arrives while it is paused waits in the FIFO ([DEBUG.md §1](DEBUG.md#1-the-byte-stream)). A keyboard byte waits until the FIFO has room for two, so that a UART byte still finds room.

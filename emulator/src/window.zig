@@ -209,7 +209,7 @@ pub const Window = struct {
 
     /// Handle the events that have come, waiting up to `timeout_ms` for
     /// the first, play the samples of the sound up to now, and redraw the
-    /// screen at `base` if it is time. With the sound, the wait plays the
+    /// screen at `base` and count the frame if it is time. With the sound, the wait plays the
     /// samples every `sound_look_ms`. Returns false when the window has
     /// been closed.
     pub fn pump(self: *Window, cpu: *Cpu, base: u32, timeout_ms: i32) bool {
@@ -230,6 +230,9 @@ pub const Window = struct {
         if (now -% self.drawn_at >= redraw_ms) {
             self.drawn_at = now;
             self.redraw(cpu, base, now / blink_ms % 2 == 0);
+            // The frame counter counts the frame once it is drawn
+            // (doc/DEVICES.md §1.11).
+            cpu.frames +%= 1;
         }
         return true;
     }

@@ -63,6 +63,8 @@ __nice.instr_lo .EQU    0xFFFFFF42
 __nice.instr_hi .EQU    0xFFFFFF43
 __nice.screen   .EQU    0xFFFF0000      ; 80 columns, 32 rows
 __nice.blank    .EQU    0x000FFF20      ; a blank in white on black (DEVICES.md §1.4)
+__nice.frames   .EQU    0xFFFFFF10      ; the frame counter (DEVICES.md §1.11)
+__nice.palette  .EQU    0xFFFD2000      ; the bitmap mode's palette (DEVICES.md §1.12)
 
 ; nice_putc: writes bits 7..0 of R1 through ___putc_vector, the word of the
 ; start-up code that holds the routine that writes one character. The
@@ -156,3 +158,71 @@ _nice_screen_clear
                 MOVE    @__nice.screen[R1], __nice.blank
         ?!Z     JMPR    :-
                 RET
+
+; nice_frame_wait: waits for the frame counter (DEVICES.md §1.11) to
+; change, and returns its new count in R1. 2 + 3 * N steps, for N reads
+; in the loop. Uses R2 and the flags.
+_nice_frame_wait
+                MOVE    R2, @__nice.frames
+:               MOVE    R1, @__nice.frames
+                SUB[M]  R0, R1, R2
+        ?Z      JMPR    :-
+                RET
+
+; nice_bitmap_copy: copies the 20480 words from R1 to the screen of the
+; bitmap mode (DEVICES.md §1.12), 16 to a pass. A program that shows a
+; frame without tearing calls nice_frame_wait first, and then this at
+; once, so that the copy stays ahead of the display. 3 + 1280 * 18 =
+; 23043 steps. Uses R1-R3 and the flags.
+_nice_bitmap_copy
+                MOVE    R2, __nice.screen
+                MOVE    R3, 1280
+_nice_bitmap_copy.loop
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                MOVE    @R2++, @R1++
+                DEC[M]  R3, R3
+        ?!Z     JMPR    _nice_bitmap_copy.loop
+                RET
+
+; nice_palette_default: loads the palette of the bitmap mode (DEVICES.md
+; §1.12) with the colors of RGB 3-3-2: entry v has the red of bits 7..5,
+; the green of bits 4..2, and the blue of bits 1..0, each made a byte by
+; __nice.level3 and __nice.level2, n * 255 / 7 rounded and n * 85. From
+; the last entry down to the first. 2 + 256 * 14 = 3586 steps. Uses R1-R4
+; and the flags.
+_nice_palette_default
+                MOVE    R1, 256
+_nice_palette_default.loop
+                DEC     R1, R1
+                SHR     R2, R1, 5
+                MOVE    R3, @__nice.level3[R2]
+                SHL     R3, R3, 16
+                SHR     R2, R1, 2
+                AND     R2, R2, 7
+                MOVE    R4, @__nice.level3[R2]
+                SHL     R4, R4, 8
+                OR      R3, R3, R4
+                AND     R2, R1, 3
+                OR      R3, R3, @__nice.level2[R2]
+                MOVE    @__nice.palette[R1], R3
+                TST     R1
+        ?!Z     JMPR    _nice_palette_default.loop
+                RET
+__nice.level3
+                .DAT    0, 36, 73, 109, 146, 182, 219, 255
+__nice.level2
+                .DAT    0, 85, 170, 255

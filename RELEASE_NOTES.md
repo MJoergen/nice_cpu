@@ -141,6 +141,20 @@ link stays version `0x10`.
 - `nice_screen_clear` and the constants of the screen's rows and of the
   chunky mode's (#229), with the tests `device`, `nice.c`, `nicezig`,
   and `nicers` at the new last word.
+- The bitmap mode and the frame counter (#227): `nice_frame_wait`,
+  which waits for the frame counter to change, `nice_bitmap_copy`, which
+  copies a frame of 20480 words to the screen, 16 to a pass in
+  assembly, and `nice_palette_default`, which loads the colors of RGB
+  3-3-2, in `lib.nasm` and the C library, and `frameWait`,
+  `bitmapCopy`, and `paletteDefault` in `nice.zig`, and `frame_wait`,
+  `bitmap_copy`, and `palette_default` in `nice.rs`. The constants of the
+  mode, the palette, and the frame counter in `nice.h`, `nice.zig`, and
+  `nice.rs`, which `colors.py` checks. The test `bitmap`, with
+  `--step-time`, and the C test `frames` wait for frames, and are not
+  kept for the cores, whose frame counter is memory; `nice.c`,
+  `nicezig`, and `nicers` load the palette and copy a frame from the
+  heap, with `--memory-pages 3`. `start_wasm_trap_mon` follows the 69
+  words that `lib.nasm` grew by.
 
 **Demo (`demo/`)**
 

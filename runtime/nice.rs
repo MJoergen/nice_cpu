@@ -47,6 +47,8 @@ extern "C" {
     fn nice_instructions() -> u64;
     fn nice_screen_put(col: i32, row: i32, c: i32);
     fn nice_screen_clear();
+    fn nice_frame_wait() -> u32;
+    fn nice_palette_default();
 }
 
 /// Reads the NICE word at a word address.
@@ -170,6 +172,16 @@ pub const MODE_TEXT: u32 = 0;
 pub const MODE_CHUNKY: u32 = 1;
 pub const PIXEL_COLS: u32 = 160;
 pub const PIXEL_ROWS: u32 = 128;
+/// Mode 2 is the bitmap of doc/DEVICES.md §1.12: 320x256 pixels, a byte
+/// each, 4 to a word, the leftmost in bits 7..0, in the colors of the
+/// palette, 256 words of 0x00RRGGBB from PALETTE. The frame counter of
+/// §1.11 is at FRAMES.
+pub const MODE_BITMAP: u32 = 2;
+pub const BITMAP_COLS: u32 = 320;
+pub const BITMAP_ROWS: u32 = 256;
+pub const BITMAP_WORDS: u32 = 20480;
+pub const PALETTE: u32 = 0xFFFD_2000;
+pub const FRAMES: u32 = 0xFFFF_FF10;
 
 /// The colors of a screen word (doc/DEVICES.md §1.1): FG_* in bits 19..8, the
 /// foreground, and BG_* in bits 31..20, the background. A color is a
@@ -217,6 +229,27 @@ pub fn screen_put(col: u32, row: u32, c: u32) {
 /// screen.
 pub fn screen_clear() {
     unsafe { nice_screen_clear() }
+}
+
+/// Waits for the frame counter to change, and returns its new count
+/// (doc/DEVICES.md §1.11).
+pub fn frame_wait() -> u32 {
+    unsafe { nice_frame_wait() }
+}
+
+/// Copies a frame of the bitmap mode to the screen (doc/DEVICES.md
+/// §1.12). A program that shows it without tearing calls frame_wait
+/// first, and then this at once.
+pub fn bitmap_copy(frame: &[u32; BITMAP_WORDS as usize]) {
+    for (i, w) in frame.iter().enumerate() {
+        poke(0xFFFF_0000 + i as u32, *w);
+    }
+}
+
+/// Loads the palette with the colors of RGB 3-3-2: pixel value v has the
+/// red of bits 7..5, the green of bits 4..2, and the blue of bits 1..0.
+pub fn palette_default() {
+    unsafe { nice_palette_default() }
 }
 
 // The heap: first fit, as the C library's malloc.c. It starts at

@@ -180,7 +180,8 @@ to the console and then jumps to `___wasm_trap`:
 ## Device routines
 
 `lib.nasm` also has the device routines of ABI.md, for the console,
-the performance counters, and the emulator's character screen. Programs
+the performance counters, the emulator's character screen, the frame
+counter, and the bitmap mode. Programs
 call them instead of using the devices' addresses. They are C functions,
 so their labels are their C names with `_` in front.
 
@@ -194,6 +195,9 @@ so their labels are their C names with `_` in front.
 | `_nice_instructions` | `unsigned long long nice_instructions(void)` | R1:R2 = the instruction counter. | none |
 | `_nice_screen_put` | `void nice_screen_put(int col, int row, int c)` | Writes R3 to column R1, 0 to 79, of row R2, 0 to 31. | R2, R4 |
 | `_nice_screen_clear` | `void nice_screen_clear(void)` | Writes `0x000FFF20`, a blank in white on black, to each of the screen's 2560 words, so that a cursor shows on it. | R1, flags |
+| `_nice_frame_wait` | `unsigned nice_frame_wait(void)` | Waits for the frame counter at `0xFFFFFF10` to change (DEVICES.md §1.11), and returns its new count in R1. | R2, flags |
+| `_nice_bitmap_copy` | `void nice_bitmap_copy(const void *frame)` | Copies the 20480 words from R1 to the screen of the bitmap mode (DEVICES.md §1.12), 16 to a pass of its loop, in 23043 steps. | R1–R3, flags |
+| `_nice_palette_default` | `void nice_palette_default(void)` | Loads the palette at `0xFFFD2000` with the colors of RGB 3-3-2 (DEVICES.md §1.12), in 3586 steps. | R1–R4, flags |
 
 From assembly, for example:
 
@@ -214,6 +218,12 @@ per character; a UART's rate is the limit on a board anyway. The input
 has no vector, as the console's input is the line and the keyboard both.
 
 The counter routines read the low word first, as DEVICES.md §3 describes.
+A program that shows a frame of the bitmap mode without tearing calls
+`_nice_frame_wait`, and then `_nice_bitmap_copy` at once: the copy then
+starts in the vertical blank, and stays ahead of the display (DEVICES.md
+§1.12). `_nice_frame_wait` never returns on a system whose frame counter
+is memory, such as the simulation of the FPGA core in `hdl/`, so a
+program for it copies without waiting.
 The screen routines write `0xFFFF0000` to
 `0xFFFF09FF`, so with the emulator's `-2004` they miss the screen. On a
 system without a screen, those words are RAM or nothing.
@@ -332,7 +342,7 @@ Zig keeps only the objects of `libc.a` that the program references.
 | `time.h` | `clock`, with `CLOCKS_PER_SEC` 1000000 and `clock_t` unsigned, from the microsecond counter of DEVICES.md §3, which counts the host's time in the emulator, and wraps after 71.6 minutes on a board; `time`, from the clock of the time of day of DEVICES.md §10, which returns −1 while the clock holds no time; and the types `clock_t` and `time_t`. |
 | `errno.h` | `errno`, one for the whole program, 0 at start, and the codes `EINVAL`, `EDOM`, `ERANGE`, and `EILSEQ`. Only the conversions from text set it: `strtol` and `strtoul`, and so `atoi` and `atol`, to `ERANGE` on an overflow and to `EINVAL` for a base other than 0 and 2 to 36, and `strtod` and `strtof`, and so `atof` and `scanf`, to `ERANGE` when a float overflows or underflows, and to `EINVAL` when there is none. |
 | `ctype.h` | `isalnum`, `isalpha`, `iscntrl`, `isdigit`, `isgraph`, `islower`, `isprint`, `ispunct`, `isspace`, `isupper`, `isxdigit`, `tolower`, `toupper` |
-| `nice.h` | The device routines (see above): `nice_putc`, `nice_getc`, `nice_pollc`, `nice_print`, `nice_cycles`, `nice_instructions`, `nice_micros`, `nice_clock`, `nice_clock_isset`, and `nice_clock_set` (C only, with no assembly routine), `nice_screen_put`, and `nice_screen_clear`, with `NICE_SCREEN_COLS`, `NICE_SCREEN_ROWS`, and `NICE_SCREEN_BLANK`, the blank it writes, and the names of the colors, `NICE_FG_*` and `NICE_BG_*` (Screen colors, above). Also `nice_peek`, `nice_poke`, `nice_heap_end`, and `nice_grow`, the `nice` imports of WASM.md, and the devices' addresses, for devices that have no routine, among them `NICE_SCREEN_MODE`, the screen's mode word, with `NICE_MODE_TEXT`, `NICE_MODE_CHUNKY`, `NICE_PIXEL_COLS`, and `NICE_PIXEL_ROWS` (DEVICES.md §1.10). The sound, the SD card, and the network have no names there: a program uses their addresses of DEVICES.md with `nice_peek` and `nice_poke`, such as `nice_poke(0xFFFFFF08, w)` for a write of `OPM_WRITE`. |
+| `nice.h` | The device routines (see above): `nice_putc`, `nice_getc`, `nice_pollc`, `nice_print`, `nice_cycles`, `nice_instructions`, `nice_micros`, `nice_clock`, `nice_clock_isset`, and `nice_clock_set` (C only, with no assembly routine), `nice_screen_put`, `nice_screen_clear`, `nice_frame_wait`, `nice_bitmap_copy`, which takes the address of a C array of the pixels' bytes, a multiple of 4, and `nice_palette_default`, with `NICE_SCREEN_COLS`, `NICE_SCREEN_ROWS`, and `NICE_SCREEN_BLANK`, the blank it writes, and the names of the colors, `NICE_FG_*` and `NICE_BG_*` (Screen colors, above). Also `nice_peek`, `nice_poke`, `nice_heap_end`, and `nice_grow`, the `nice` imports of WASM.md, and the devices' addresses, for devices that have no routine, among them `NICE_SCREEN_MODE`, the screen's mode word, with `NICE_MODE_TEXT`, `NICE_MODE_CHUNKY`, `NICE_PIXEL_COLS`, and `NICE_PIXEL_ROWS` (DEVICES.md §1.10), `NICE_MODE_BITMAP`, `NICE_BITMAP_COLS`, `NICE_BITMAP_ROWS`, `NICE_BITMAP_WORDS`, and `NICE_PALETTE` (§1.12), and `NICE_FRAMES`, the frame counter (§1.11). The sound, the SD card, and the network have no names there: a program uses their addresses of DEVICES.md with `nice_peek` and `nice_poke`, such as `nice_poke(0xFFFFFF08, w)` for a write of `OPM_WRITE`. |
 
 The device routines, in `src/nice.c`, are the only functions that touch
 hardware. They use `nice_peek` and `nice_poke`. `nice_putc` is not among
@@ -598,6 +608,7 @@ prints a byte slice instead.
 | Input | `getc()`, a `?u8`, `pollc()`, a `Poll`: `.byte`, `.empty`, or `.end`, and `readLine(buf)`, a `?[]u8` | `getc()`, an `Option<u8>`, `pollc()`, a `Poll`: `Byte`, `Empty`, or `End`, and `read_line(buf)`, an `Option<&str>` |
 | Counters | `cycles()`, `instructions()` | `cycles()`, `instructions()` |
 | Screen | `screenPut(col, row, c)`, `screenClear()`, `screen_cols`, `screen_rows`, `screen_blank`, the colors `fg_*` and `bg_*`, and for the chunky mode of DEVICES.md §1.10 `screen_mode`, the address of the mode word, `mode_text`, `mode_chunky`, `pixel_cols`, and `pixel_rows` | `screen_put(col, row, c)`, `screen_clear()`, `SCREEN_COLS`, `SCREEN_ROWS`, `SCREEN_BLANK`, the colors `FG_*` and `BG_*`, and for the chunky mode `SCREEN_MODE`, `MODE_TEXT`, `MODE_CHUNKY`, `PIXEL_COLS`, and `PIXEL_ROWS` |
+| Bitmap mode and frames | for DEVICES.md §1.11 and §1.12, `frameWait()`, `bitmapCopy(frame)`, with a `*const [bitmap_words]u32`, `paletteDefault()`, `mode_bitmap`, `bitmap_cols`, `bitmap_rows`, `bitmap_words`, `palette`, and `frames`, the addresses of the palette and of the frame counter | `frame_wait()`, `bitmap_copy(frame)`, with a `&[u32; BITMAP_WORDS]`, `palette_default()`, `MODE_BITMAP`, `BITMAP_COLS`, `BITMAP_ROWS`, `BITMAP_WORDS`, `PALETTE`, and `FRAMES` |
 | Heap | `heap`, a `std.mem.Allocator` | `Heap`, a `GlobalAlloc` for the `alloc` crate |
 | Math | none needed: `@sqrt`, `@sin`, and `std.math` | `Float`, std's math methods for `f64` and `f32` |
 
@@ -719,7 +730,9 @@ routine of its own, `argc` = 1, and an `argv`, and halts when the program
 returns, with the number of bytes its routine wrote in R2. `test/exit.nasm`
 and `test/exit_mon.nasm` call `exit` from inside a nested call.
 `test/console_mon.nasm` runs after `test/monitor_console.nasm`, the
-stand-in with R1 = 0, so its output stays on the console. The expected
+stand-in with R1 = 0, so its output stays on the console.
+`test/bitmap.nasm` runs with `--step-time`, so that its wait for the
+frame counter takes the same steps each time. The expected
 values were checked by hand. The comments in each test show how.
 
 With `make test KEEP=DIR`, where DIR is an absolute path, each test also
@@ -732,6 +745,8 @@ unless the test has nicewasm options of its own, it is translated again
 with `--memory-bytes 8192`, then 16384, then 32768, and the first whose
 output is the expected one is kept. `___wasm_start` then clears fewer
 words. `mchess`, whose stack alone is 128 KB, keeps its four pages.
+`test/bitmap.nasm` and `libc/test/frames.c` are not kept, as they wait
+for the frame counter, which is memory on the core, and would never end.
 
 Then it runs the C library's tests, `libc/test/X.c`, with
 `libc/test/X.input` as the console input if there is one. Their `.wasm` files
@@ -749,7 +764,10 @@ middle of the page, and fewer blocks fit before `malloc` fails. Its
 output is the same. `noheap.c` also runs as `libc/noheap_cut`,
 translated with `--memory-bytes 4108`, which ends the memory after
 `malloc`'s own three words, 4 bytes below `__heap_base`: the heap is
-empty, and `malloc` must return `NULL`. The exception is `mchess.expected`, 142 lines of
+empty, and `malloc` must return `NULL`. `nice.c` takes a frame of the
+bitmap mode, 80 KB, from the heap, and is translated with
+`--memory-pages 3`, so that the heap can grow to hold it. `frames.c`
+waits for two frames on the host's time. The exception is `mchess.expected`, 142 lines of
 board output. It was checked against a native build of `mchess.c` on the
 same input, and the perft counts 20, 400, and 8902 are the known ones for
 the start position. The test runs perft only, so the search of `mchess`,
@@ -769,14 +787,17 @@ translated with `--memory-pages 2`, so that their heap can grow by one
 page, and no more. `test/zignoheap.zig` and `test/rustnoheap.rs` are
 translated with `--memory-bytes`, so that the memory ends after their
 static data, below `__heap_base`: the heap is empty, and an allocation
-must fail. Their `.wasm`
+must fail. `test/nicezig.zig` and `test/nicers.rs` take a frame of the
+bitmap mode from the heap, and are translated with `--memory-pages 3`.
+Their `.wasm`
 files are checked in; `make wasm` rebuilds them, with Zig 0.17 and rustc
 with the `wasm32-unknown-unknown` target.
 
 `test/colors.py` checks that `colors.nasm`, `nice.h`, `nice.zig`, and
 `nice.rs` give each color of Screen colors the same value, and that the
-last three give the screen's mode word, its two modes, and the size in
-pixels the values of DEVICES.md §1.10.
+last three give the screen's mode word, its three modes, the sizes in
+pixels, the palette, and the frame counter the values of DEVICES.md
+§1.10 to §1.12.
 
 Last, `test/float_fpu.py` checks `float_fpu.nasm` against exact
 arithmetic. One program calls each of the 52 routines of the float

@@ -25,6 +25,8 @@ extern "env" fn nice_pollc() i32;
 extern "env" fn nice_cycles() u64;
 extern "env" fn nice_instructions() u64;
 extern "env" fn nice_screen_put(col: i32, row: i32, c: i32) void;
+extern "env" fn nice_frame_wait() u32;
+extern "env" fn nice_palette_default() void;
 extern "env" fn nice_screen_clear() void;
 
 /// Writes c to the console.
@@ -112,6 +114,16 @@ pub const mode_text: u32 = 0;
 pub const mode_chunky: u32 = 1;
 pub const pixel_cols = 160;
 pub const pixel_rows = 128;
+/// Mode 2 is the bitmap of doc/DEVICES.md §1.12: 320x256 pixels, a byte
+/// each, 4 to a word, the leftmost in bits 7..0, in the colors of the
+/// palette, 256 words of 0x00RRGGBB from `palette`. The frame counter of
+/// §1.11 is at `frames`.
+pub const mode_bitmap: u32 = 2;
+pub const bitmap_cols = 320;
+pub const bitmap_rows = 256;
+pub const bitmap_words = 20480;
+pub const palette: u32 = 0xFFFD2000;
+pub const frames: u32 = 0xFFFFFF10;
 
 /// The colors of a screen word (doc/DEVICES.md §1.1): fg_* in bits 19..8, the
 /// foreground, and bg_* in bits 31..20, the background. A color is a
@@ -159,6 +171,25 @@ pub fn screenPut(col: u32, row: u32, c: u32) void {
 /// screen.
 pub fn screenClear() void {
     nice_screen_clear();
+}
+
+/// Waits for the frame counter to change, and returns its new count
+/// (doc/DEVICES.md §1.11).
+pub fn frameWait() u32 {
+    return nice_frame_wait();
+}
+
+/// Copies a frame of the bitmap mode to the screen (doc/DEVICES.md
+/// §1.12). A program that shows it without tearing calls frameWait first,
+/// and then this at once.
+pub fn bitmapCopy(frame: *const [bitmap_words]u32) void {
+    for (frame, 0..) |w, i| poke(0xFFFF0000 + @as(u32, @intCast(i)), w);
+}
+
+/// Loads the palette with the colors of RGB 3-3-2: pixel value v has the
+/// red of bits 7..5, the green of bits 4..2, and the blue of bits 1..0.
+pub fn paletteDefault() void {
+    nice_palette_default();
 }
 
 fn drain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {

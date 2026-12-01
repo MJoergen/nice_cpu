@@ -15,7 +15,7 @@ EMU = ../emulator/zig-out/bin/niceemu
 # with R1 = 0, which leaves the output on the console.
 TESTS = start start_wasm start_mon start_wasm_mon start_wasm_trap_mon exit exit_mon console_mon \
   mul trap div div64 mul64 bits clz isqrt device edge trapvec trapreport trapreport_big \
-  trapreport_nofpu
+  trapreport_nofpu bitmap
 SOFT_TESTS = mul div mul64 div64 edge bits clz isqrt
 START_start_wasm = start_wasm.nasm
 START_start_mon  = start_mon.nasm
@@ -55,6 +55,10 @@ OPTS_edge       = -d 0xb9:124
 OPTS_trapvec    = -d 0x6:1 -d 0x1a:3
 OPTS_device     = -s -d 0x4e:8 -d 0xffff0000:3 -d 0xffff0052:1 -d 0xffff09fe:2
 INPUT_device    = test/device.input
+OPTS_bitmap     = --step-time -d 0xfffd2000:8 -d 0xfffd206d:1 -d 0xfffd20f8:8 -d 0xffff0000:1 -d 0xffff4fff:2
+# The tests that are not kept for the cores (below): bitmap waits for the
+# frame counter, which is memory there.
+NOKEEP = bitmap
 
 # With KEEP=DIR, an absolute path, each test also leaves its program in
 # DIR/X.bin, and its console input, if any, in DIR/X.input, for the tests
@@ -70,7 +74,7 @@ define check
 	@$(ASM) -o test/$(1).out.bin test/$(1).out.nasm
 	@$(EMU) $(OPTS_$(2)) $(if $(INPUT_$(2)),--input $(INPUT_$(2))) test/$(1).out.bin > test/$(1).out; \
 	  echo "exit $$?" >> test/$(1).out
-	$(call keep,test/$(1).out.bin,$(INPUT_$(2)),$(1))
+	$(if $(filter $(2),$(NOKEEP)),,$(call keep,test/$(1).out.bin,$(INPUT_$(2)),$(1)))
 	@if cmp -s test/$(1).out test/$(1).expected; then echo "PASS $(1)"; \
 	else echo "FAIL $(1)"; diff test/$(1).expected test/$(1).out; exit 1; fi
 
@@ -96,6 +100,10 @@ FLOAT_WASM_TESTS = zigfloat rustfloat
 # the data does not fit, or the heap's use of its words traps (code 2).
 WASM_OPTS_rustheap = --memory-pages 2
 WASM_OPTS_zigheap = --memory-pages 2
+# nicezig and nicers take a frame of the bitmap mode, 80 KB, from the heap,
+# which grows past the first page.
+WASM_OPTS_nicezig = --memory-pages 3
+WASM_OPTS_nicers = --memory-pages 3
 WASM_OPTS_rustnoheap = --memory-bytes 4108
 WASM_OPTS_zignoheap = --memory-bytes 4132
 

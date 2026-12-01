@@ -88,3 +88,30 @@ void nice_screen_clear(void)
     for (unsigned i = 0; i < NICE_SCREEN_COLS * NICE_SCREEN_ROWS; i++)
         nice_poke(NICE_SCREEN + i, NICE_SCREEN_BLANK);
 }
+
+unsigned nice_frame_wait(void)
+{
+    unsigned last = nice_peek(NICE_FRAMES);
+    unsigned now;
+    while ((now = nice_peek(NICE_FRAMES)) == last)
+        ;
+    return now;
+}
+
+void nice_bitmap_copy(const void *frame)
+{
+    const unsigned *w = frame;
+    for (unsigned i = 0; i < NICE_BITMAP_WORDS; i++)
+        nice_poke(NICE_SCREEN + i, w[i]);
+}
+
+// The bytes of 3 bits and of 2: n * 255 / 7, rounded, and n * 85.
+static const unsigned char level3[8] = {0, 36, 73, 109, 146, 182, 219, 255};
+static const unsigned char level2[4] = {0, 85, 170, 255};
+
+void nice_palette_default(void)
+{
+    for (unsigned v = 0; v < 256; v++)
+        nice_poke(NICE_PALETTE + v,
+                  (unsigned)level3[v >> 5] << 16 | (unsigned)level3[v >> 2 & 7] << 8 | level2[v & 3]);
+}

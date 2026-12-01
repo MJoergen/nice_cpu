@@ -58,6 +58,19 @@ void nice_clock_set(unsigned long long sec, unsigned usec);
 void nice_screen_put(int col, int row, int c);
 void nice_screen_clear(void);
 
+// The frame counter and the bitmap mode (DEVICES.md §1.11, §1.12).
+// nice_frame_wait waits for the frame counter to change, and returns its
+// new count. nice_bitmap_copy copies the NICE_BITMAP_WORDS words of frame,
+// a multiple of 4 bytes, 4 pixels to a word as a uint8_t[320 * 256] holds
+// them, to the screen; a program that shows a frame without tearing calls
+// nice_frame_wait first, and then nice_bitmap_copy at once.
+// nice_palette_default loads the palette with the colors of RGB 3-3-2:
+// pixel value v has the red of bits 7..5, the green of bits 4..2, and the
+// blue of bits 1..0.
+unsigned nice_frame_wait(void);
+void nice_bitmap_copy(const void *frame);
+void nice_palette_default(void);
+
 #define NICE_SCREEN_COLS 80
 #define NICE_SCREEN_ROWS 32
 // The blank that nice_screen_clear writes: a space in white on black, the
@@ -126,6 +139,16 @@ void nice_screen_clear(void);
 #define NICE_MODE_CHUNKY 1u
 #define NICE_PIXEL_COLS 160
 #define NICE_PIXEL_ROWS 128
+// Mode 2 is the bitmap of DEVICES.md §1.12: 320x256 pixels, a byte each,
+// 4 to a word, the leftmost in bits 7..0, in the colors of the palette,
+// 256 words of 0x00RRGGBB from NICE_PALETTE. The frame counter of §1.11
+// is at NICE_FRAMES.
+#define NICE_MODE_BITMAP 2u
+#define NICE_BITMAP_COLS 320
+#define NICE_BITMAP_ROWS 256
+#define NICE_BITMAP_WORDS 20480
+#define NICE_PALETTE 0xFFFD2000u
+#define NICE_FRAMES 0xFFFFFF10u
 
 // Reads the NICE word at a word address.
 __attribute__((import_module("nice"), import_name("peek")))

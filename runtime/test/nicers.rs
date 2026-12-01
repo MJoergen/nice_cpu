@@ -1,12 +1,20 @@
 // nice.rs: the console, the performance counters, and the screen. It
 // prints a line with core::fmt, echoes the console input in upper case
 // until it ends, checks that pollc then finds the end, checks the counters
-// as libc/test/nice.c does, and reads back what it wrote to the screen.
-// main returns the number of bytes it read, 4 with test/nicers.input.
+// as libc/test/nice.c does, and reads back what it wrote to the screen,
+// and the palette and a frame of the bitmap mode. main returns the number
+// of bytes it read, 4 with test/nicers.input.
 #![no_std]
+
+extern crate alloc;
+
+use core::convert::TryInto;
 
 #[path = "../nice.rs"]
 mod nice;
+
+#[global_allocator]
+static HEAP: nice::Heap = nice::Heap;
 
 #[no_mangle]
 pub extern "C" fn main() -> i32 {
@@ -37,6 +45,21 @@ pub extern "C" fn main() -> i32 {
         nice::peek(SCREEN + 82),
         nice::peek(SCREEN + 2239),
         nice::peek(SCREEN + 2559)
+    );
+
+    nice::palette_default();
+    // A frame of the bitmap mode, 4 pixels to a word, from the heap.
+    let mut words = alloc::vec![0u32; nice::BITMAP_WORDS as usize];
+    let frame: &mut [u32; nice::BITMAP_WORDS as usize] = words.as_mut_slice().try_into().unwrap();
+    frame[0] = 0x0400_0001;
+    frame[nice::BITMAP_WORDS as usize - 1] = 0xDD00_0000;
+    nice::bitmap_copy(frame);
+    println!(
+        "{:x} {:x} {:x} {:x}",
+        nice::peek(nice::PALETTE + 0x6D),
+        nice::peek(nice::PALETTE + 255),
+        nice::peek(SCREEN),
+        nice::peek(SCREEN + nice::BITMAP_WORDS - 1)
     );
     n
 }

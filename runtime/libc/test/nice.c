@@ -1,8 +1,10 @@
 // The device routines of nice.h, with "ab" as the console input. main
-// returns the number of checks of the counters, the screen, and the
-// square root that fail, 0.
+// returns the number of checks of the counters, the screen, the bitmap
+// mode, and the square root that fail, 0. It does not wait for a frame,
+// as the cores of hdl/, which run it too, have no frame counter.
 #include <nice.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 int main(void)
 {
@@ -39,6 +41,26 @@ int main(void)
     fails += nice_peek(NICE_SCREEN + 2239) != NICE_SCREEN_BLANK;
     fails += nice_peek(NICE_SCREEN + 2558) != NICE_SCREEN_BLANK;
     fails += nice_peek(NICE_SCREEN + 2559) != 'Z';
+
+    // The palette of RGB 3-3-2: 0x6D is 011 011 01. And a frame, a byte a
+    // pixel, from the heap, whose pixels (0, 0), (3, 0), and (319, 255)
+    // are bytes 0, 3, and 3 of the first and the last word on the screen
+    // (DEVICES.md §1.12). malloc's blocks are 8-aligned.
+    nice_palette_default();
+    fails += nice_peek(NICE_PALETTE) != 0;
+    fails += nice_peek(NICE_PALETTE + 4) != 0x2400;
+    fails += nice_peek(NICE_PALETTE + 0x6D) != 0x6D6D55;
+    fails += nice_peek(NICE_PALETTE + 255) != 0xFFFFFF;
+    unsigned char *frame = calloc(NICE_BITMAP_COLS * NICE_BITMAP_ROWS, 1);
+    if (!frame)
+        return 100;
+    frame[0] = 1;
+    frame[3] = 4;
+    frame[NICE_BITMAP_COLS * NICE_BITMAP_ROWS - 1] = 0xDD;
+    nice_bitmap_copy(frame);
+    fails += nice_peek(NICE_SCREEN) != 0x04000001;
+    fails += nice_peek(NICE_SCREEN + 1) != 0;
+    fails += nice_peek(NICE_SCREEN + NICE_BITMAP_WORDS - 1) != 0xDD000000;
 
     // The square root, with the math unit: 99 = 9^2 + 18, the largest
     // radicand, and 10^18 - 1, just below (10^9)^2.

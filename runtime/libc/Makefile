@@ -33,7 +33,15 @@ BIGSTACK = -Wl,-z,stack-size=131072 -Wl,--initial-memory=262144
 # test needs no C compiler; make wasm rebuilds them. A test/X.input file is
 # the console input of test X.
 TESTS = stdio stream lines string stdlib scanf iscanf nice printf iprintf strings numbers sscanf malloc noheap abort exit limits assert time math floatio \
-  mchess
+  mchess frames
+# The options for nicewasm.py of a test, if any: nice takes a frame of the
+# bitmap mode, 80 KB, from the heap, which grows past the first page.
+WASM_OPTS_nice = --memory-pages 3
+# The tests that are not kept with KEEP=DIR for the cores of hdl/: frames
+# waits for the frame counter, which is memory there.
+NOKEEP = frames
+# Whether test $(1) is kept: KEEP, or nothing.
+kept = $(if $(filter $(1),$(NOKEEP)),,$(KEEP))
 # The tests of the i families, which must name no label of the float
 # library, so that a program that calls only them is joined without it.
 NOFLOAT_TESTS = iprintf iscanf
@@ -125,9 +133,9 @@ define check
 	  echo "FAIL libc/$(1): it names a label of the float library"; exit 1; fi)
 	@if cmp -s test/$(1).out test/$(1).expected; then echo "PASS libc/$(1)"; \
 	else echo "FAIL libc/$(1)"; diff test/$(1).expected test/$(1).out; exit 1; fi
-	$(if $(KEEP),@mkdir -p $(KEEP) && cp test/$(1).out.bin $(KEEP)/libc_$(1).bin)
-	$(if $(KEEP),$(if $(wildcard test/$(2).input),@cp $(or $(wildcard test/$(2).core.input),test/$(2).input) $(KEEP)/libc_$(1).input))
-	$(if $(KEEP),$(if $(5),,@for n in $(KEEP_BYTES); do \
+	$(if $(call kept,$(2)),@mkdir -p $(KEEP) && cp test/$(1).out.bin $(KEEP)/libc_$(1).bin)
+	$(if $(call kept,$(2)),$(if $(wildcard test/$(2).input),@cp $(or $(wildcard test/$(2).core.input),test/$(2).input) $(KEEP)/libc_$(1).input))
+	$(if $(call kept,$(2)),$(if $(5),,@for n in $(KEEP_BYTES); do \
 	  if { $(call run,$(1)_keep,$(2),$(3),$(4),--memory-bytes $$n); } 2>/dev/null && \
 	    cmp -s test/$(1)_keep.out test/$(1).expected; then cp test/$(1)_keep.out.bin $(KEEP)/libc_$(1).bin; break; fi; \
 	done))
@@ -138,7 +146,7 @@ endef
 # ___name for the float operations, and _name for the functions of math.h.
 test: emulator
 	@mkdir -p build && grep -oE '^_[A-Za-z0-9_]+$$' ../float_fpu.nasm > build/float.labels
-	$(foreach t,$(TESTS),$(call check,$(t),$(t),../start_wasm.nasm,R1  [0-9a-f]*))
+	$(foreach t,$(TESTS),$(call check,$(t),$(t),../start_wasm.nasm,R1  [0-9a-f]*,$(WASM_OPTS_$(t))))
 	$(foreach t,$(MON_TESTS),$(call check,$(t)_mon,$(t),../test/monitor.nasm ../start_wasm_mon.nasm,R1  [0-9a-f]* R2  [0-9a-f]*))
 	$(foreach t,$(SMALL_TESTS),$(call check,$(t)_small,$(t),../start_wasm.nasm,R1  [0-9a-f]*,--memory-bytes 32768))
 	$(foreach t,$(CUT_TESTS),$(call check,$(t)_cut,$(t),../start_wasm.nasm,R1  [0-9a-f]*,--memory-bytes $(CUT_BYTES)))

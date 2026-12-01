@@ -34,7 +34,7 @@ MEGA65, clears the screen and returns, to a board's monitor or, in
 
 The typewriter's top ten rows are the welcome: the two bars, what the
 demo is, where to go further, and a third blue bar with the keys and F12.
-The 18 rows below it are a typewriter. What you type on the keyboard, or
+The 22 rows below it are a typewriter. What you type on the keyboard, or
 send to the console, appears at the blinking cursor:
 
 | Key | What it does |
@@ -64,10 +64,10 @@ input file is always there, an ESC shows with the key after it. A function
 key with a demo starts that demo, so its bytes show only for a moment, or
 not at all. Past the last row, the rows scroll up by one.
 
-Both the typewriter and the key codes use the screen down to row 27, so
-a board that shows fewer rows, as NiceMonMEGA65 with its 25 before its
-`V2.5` (MJoergen/NiceMonMEGA65#157), hides the last 3, and with them the cursor
-once it is past row 24
+Both the typewriter and the key codes use the screen down to row 31, so
+a board that shows fewer rows hides the last ones, and with them the
+cursor once it is past the board's last row: NiceMonMEGA65 shows 28 rows
+until MJoergen/NiceMonMEGA65#183, and 25 before its `V2.5`
 ([DEVICES.md §8](../doc/DEVICES.md#8-systems-built-on-the-fpga-core)).
 
 The characters and the colors check the font and the video output at a

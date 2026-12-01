@@ -972,6 +972,17 @@ that on NiceMonMEGA65 the 28 rows and the debugger's strip of 4 fill
 the 1024 lines of its display. With `-2004` it keeps the 25 rows,
 whose screen at `0x400` would grow into the code (#203).
 
+Until 2026-12-01, the screen was those 28 rows, `0xFFFF0000` to
+`0xFFFF08BF`, in a window of 1280×896, and the chunky mode 160×112
+pixels, to `0xFFFF45FF`. The demo's typewriter had 18 rows. Then the
+screen grew to 32 rows and 160×128 pixels, which fill the 1280×1024 of
+NiceMonMEGA65's display, and its debugger's strip goes over 4 of them
+while it is up. The window, now taller than a display of 1080 lines
+with a task bar has room for, opens scaled down to fit one too small,
+and scales with `SDL_SCALEMODE_PIXELART` instead of
+`SDL_SCALEMODE_NEAREST`, which drew the strokes of the characters in
+uneven widths at a scale below 1 (#229).
+
 ## The codes 0x80 to 0x9F of the character ROM
 
 Until 2026-11-23, the character ROM had blank glyphs at `0x80` to

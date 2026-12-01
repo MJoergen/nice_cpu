@@ -1,6 +1,6 @@
 //! The frame of the window (doc/DEVICES.md §1): the character screen drawn
 //! with the font that the font base selects, in the colors of its words,
-//! with the cursor, or the 160×112 pixels of the chunky mode (§1.10). It
+//! with the cursor, or the 160×128 pixels of the chunky mode (§1.10). It
 //! needs no SDL, so its tests run in every build.
 
 const std = @import("std");
@@ -10,16 +10,16 @@ const Cpu = cpu_.Cpu;
 
 /// The character screen (doc/DEVICES.md §1), in characters and in pixels.
 pub const cols = 80;
-pub const rows = 28;
+pub const rows = 32;
 pub const cells = cols * rows;
 pub const width = cols * font.width;
 pub const height = rows * font.height;
 
-/// The chunky mode (doc/DEVICES.md §1.10): 160×112 pixels, one word each,
+/// The chunky mode (doc/DEVICES.md §1.10): 160×128 pixels, one word each,
 /// each a block of 8×8 pixels of the frame, which they cover as the text
 /// does.
 pub const pixel_cols = 160;
-pub const pixel_rows = 112;
+pub const pixel_rows = 128;
 pub const pixels = pixel_cols * pixel_rows;
 pub const block = width / pixel_cols;
 comptime {
@@ -291,14 +291,14 @@ test "the cursor swaps the colors, all lines or the bottom 4" {
 }
 
 test "the cursor is not shown when off, in a blink, or out of range" {
-    const c: Cursor = .{ .state = cursor_show, .col = 79, .row = 27 };
+    const c: Cursor = .{ .state = cursor_show, .col = 79, .row = 31 };
     try testing.expect(c.at(false) != null);
     try testing.expectEqual(cells - 1, c.at(false).?.cell);
     try testing.expect((Cursor{ .state = 0xFFFF_FFBF, .col = 0, .row = 0 }).at(true) == null);
     try testing.expect((Cursor{ .state = cursor_show | cursor_blink }).at(false) == null);
     try testing.expect((Cursor{ .state = cursor_show | cursor_blink }).at(true) != null);
     try testing.expect((Cursor{ .state = cursor_show, .col = 80, .row = 0 }).at(true) == null);
-    try testing.expect((Cursor{ .state = cursor_show, .col = 0, .row = 28 }).at(true) == null);
+    try testing.expect((Cursor{ .state = cursor_show, .col = 0, .row = 32 }).at(true) == null);
 }
 
 test "a draw redraws only the cells that changed" {
@@ -378,7 +378,7 @@ test "the chunky mode draws each word as a block of 8x8 in its background (DEVIC
     var f = try Frame.init(testing.allocator, false);
     defer f.deinit(testing.allocator);
     var px: [pixels]u32 = @splat(0);
-    // Red at (0, 0), and white at (159, 111), the last pixel; bits 19..0 do
+    // Red at (0, 0), and white at (159, 127), the last pixel; bits 19..0 do
     // not count, so the last is white whatever its character.
     px[0] = 0xF000_0000;
     px[pixels - 1] = 0xFFF_FFF41;

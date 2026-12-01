@@ -32,9 +32,9 @@ const usage =
     \\
     \\Options:
     \\  -t, --trace          Print one line per instruction.
-    \\  -s, --screen         Print the 80x28 character screen at 0xFFFF0000.
+    \\  -s, --screen         Print the 80x32 character screen at 0xFFFF0000.
     \\      --color          Like --screen, with the colors as ANSI escapes,
-    \\                       and the pixels of the 160x112 mode.
+    \\                       and the pixels of the 160x128 mode.
     \\      --invert-fg      With --color, invert the foreground, as the 2004 IDE does.
     \\  -2004                Put the screen at 0x400, as the 2004 emulator does,
     \\                       with 25 rows, and 100 rows of pixels.

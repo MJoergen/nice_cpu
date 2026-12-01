@@ -35,8 +35,8 @@ pub extern "C" fn main() -> i32 {
         "{:x} {:x} {:x} {:x}",
         nice::peek(SCREEN),
         nice::peek(SCREEN + 82),
-        nice::peek(SCREEN + 1999),
-        nice::peek(SCREEN + 2239)
+        nice::peek(SCREEN + 2239),
+        nice::peek(SCREEN + 2559)
     );
     n
 }

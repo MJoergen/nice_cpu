@@ -115,7 +115,12 @@ pub const Window = struct {
         const texture = c.SDL_CreateTexture(renderer, c.SDL_PIXELFORMAT_ARGB8888, c.SDL_TEXTUREACCESS_STREAMING, frame.width, height) orelse
             return sdlError("SDL_CreateTexture");
         errdefer c.SDL_DestroyTexture(texture);
-        _ = c.SDL_SetTextureScaleMode(texture, c.SDL_SCALEMODE_NEAREST);
+        // Pixel for pixel at a scale of 1. At another, each pixel keeps
+        // its size within one of the window's, where nearest sampling
+        // would drop or double whole lines and columns, so that the
+        // strokes of a character came out of uneven widths.
+        _ = c.SDL_SetTextureScaleMode(texture, c.SDL_SCALEMODE_PIXELART);
+        fit(window.?, frame.width, height);
         if (!c.SDL_StartTextInput(window)) return sdlError("SDL_StartTextInput");
         self.* = .{
             .window = window.?,
@@ -284,6 +289,49 @@ pub const Window = struct {
 
 /// The control code of a key event: Ctrl with a letter, but not with Alt
 /// too, as AltGr is Ctrl and Alt on some layouts, and types a character.
+/// The size of a window of `width`×`height` whose frame, its borders
+/// included, fits into the room of `room_w`×`room_h`: its own size if it
+/// fits, or else scaled down, with the same aspect.
+fn fitted(width: c_int, height: c_int, room_w: c_int, room_h: c_int) [2]c_int {
+    if (width <= room_w and height <= room_h) return .{ width, height };
+    // The smaller of the two scales, as a fraction, with no rounding up.
+    const w: i64 = width;
+    const h: i64 = height;
+    const rw: i64 = @max(room_w, 1);
+    const rh: i64 = @max(room_h, 1);
+    if (rw * h <= rh * w) return .{ @intCast(rw), @intCast(@max(@divFloor(h * rw, w), 1)) };
+    return .{ @intCast(@max(@divFloor(w * rh, h), 1)), @intCast(rh) };
+}
+
+/// Scale the window of `width`×`height`, which is shown, down to fit the
+/// usable part of its display, with its borders and title bar, if it does
+/// not fit there (doc/DEVICES.md §1.3). The borders are known only once
+/// the window manager has framed the window, so it waits for that. A
+/// display or a size that SDL does not tell leaves the window as it is.
+fn fit(window: *c.SDL_Window, width: c_int, height: c_int) void {
+    _ = c.SDL_SyncWindow(window);
+    const display = c.SDL_GetDisplayForWindow(window);
+    if (display == 0) return;
+    var usable: c.SDL_Rect = undefined;
+    if (!c.SDL_GetDisplayUsableBounds(display, &usable)) return;
+    var top: c_int = 0;
+    var left: c_int = 0;
+    var bottom: c_int = 0;
+    var right: c_int = 0;
+    if (!c.SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right)) {
+        top = 0;
+        left = 0;
+        bottom = 0;
+        right = 0;
+    }
+    const size = fitted(width, height, usable.w - left - right, usable.h - top - bottom);
+    if (size[0] == width and size[1] == height) return;
+    _ = c.SDL_SetWindowSize(window, size[0], size[1]);
+    const centered: c_int = @bitCast(c.SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    _ = c.SDL_SetWindowPosition(window, centered, centered);
+    _ = c.SDL_SyncWindow(window);
+}
+
 fn control(code: c.SDL_Keycode, mod: c.SDL_Keymod) ?u8 {
     if (mod & c.SDL_KMOD_CTRL == 0 or mod & c.SDL_KMOD_ALT != 0) return null;
     if (code >= 0x80) return null;
@@ -451,12 +499,29 @@ fn colorAt(surface: *c.SDL_Surface, x: c_int, y: c_int) !u32 {
     return @as(u32, r) << 16 | @as(u32, g) << 8 | b;
 }
 
+test "a window too large for its room is scaled down, with its aspect (DEVICES §1.3)" {
+    // Room for it, or exactly.
+    try testing.expectEqual([2]c_int{ 1280, 1024 }, fitted(1280, 1024, 2560, 1400));
+    try testing.expectEqual([2]c_int{ 1280, 1024 }, fitted(1280, 1024, 1280, 1024));
+    // A display of 1920×1080 with a task bar of 48 lines and a title bar
+    // of 30: the height sets the scale, 1002 / 1024, so the width is
+    // 1280 · 1002 / 1024 = 1252.5, rounded down.
+    try testing.expectEqual([2]c_int{ 1252, 1002 }, fitted(1280, 1024, 1920, 1080 - 48 - 30));
+    // A narrow room: the width sets it.
+    try testing.expectEqual([2]c_int{ 1000, 800 }, fitted(1280, 1024, 1000, 2000));
+    try testing.expectEqual([2]c_int{ 1000, 625 }, fitted(1280, 800, 1000, 2000));
+    // No room at all still gives a window.
+    try testing.expectEqual([2]c_int{ 1, 1 }, fitted(1280, 1024, 0, -5));
+}
+
 test "the window is as high as its rows, and shows no word after them (DEVICES §1.1, §1.3)" {
-    // The window is 1280×896, and 1280×800 with -2004, whose screen is at
-    // 0x400.
-    const cases = [_]struct { size: frame.Size, base: u32, lines: c_int }{
-        .{ .size = frame.size_full, .base = 0xFFFF_0000, .lines = 896 },
-        .{ .size = frame.size_2004, .base = 0x400, .lines = 800 },
+    // The window is 1280×1024, and 1280×800 with -2004, whose screen is at
+    // 0x400. The dummy video driver's display is 1024×768, too small for
+    // either, so each opens scaled down to fit it, to 960×768 and
+    // 1024×640.
+    const cases = [_]struct { size: frame.Size, base: u32, lines: c_int, shown: [2]c_int }{
+        .{ .size = frame.size_full, .base = 0xFFFF_0000, .lines = 1024, .shown = .{ 960, 768 } },
+        .{ .size = frame.size_2004, .base = 0x400, .lines = 800, .shown = .{ 1024, 640 } },
     };
     for (cases) |case| {
         // SDL's dummy video driver needs no display. SDL_Quit, in close,
@@ -474,21 +539,25 @@ test "the window is as high as its rows, and shows no word after them (DEVICES �
         var width: c_int = 0;
         var height: c_int = 0;
         try testing.expect(c.SDL_GetWindowSize(w.window, &width, &height));
-        try testing.expectEqual(1280, width);
-        try testing.expectEqual(case.lines, height);
+        try testing.expectEqual(case.shown, [2]c_int{ width, height });
+        // The frame keeps the window's full size, which SDL scales.
+        var lw: c_int = 0;
+        var lh: c_int = 0;
+        try testing.expect(c.SDL_GetRenderLogicalPresentation(w.renderer, &lw, &lh, null));
+        try testing.expectEqual([2]c_int{ 1280, case.lines }, [2]c_int{ lw, lh });
         for ([_]u32{ 0, cpu_.mode_chunky }) |mode| {
             try cpu.write(cpu_.screen_mode, mode);
             w.redraw(&cpu, case.base, true);
             // The frame is black after the rows of the size.
             try testing.expect(whiteAbove(&w.frame, @intCast(case.lines)));
-            // And the window shows the lines before that, with its last
-            // row at its bottom edge.
+            // And the window shows the lines before that, scaled, with its
+            // last row at its bottom edge.
             const shot: *c.SDL_Surface = c.SDL_RenderReadPixels(w.renderer, null) orelse return sdlError("SDL_RenderReadPixels");
             defer c.SDL_DestroySurface(shot);
-            try testing.expectEqual(1280, shot.w);
-            try testing.expectEqual(case.lines, shot.h);
-            for ([_]c_int{ 0, 1279 }) |x| {
-                for ([_]c_int{ 0, case.lines - 1 }) |y| try testing.expectEqual(0xFFFFFF, try colorAt(shot, x, y));
+            try testing.expectEqual(width, shot.w);
+            try testing.expectEqual(height, shot.h);
+            for ([_]c_int{ 0, width - 1 }) |x| {
+                for ([_]c_int{ 0, height - 1 }) |y| try testing.expectEqual(0xFFFFFF, try colorAt(shot, x, y));
             }
         }
     }

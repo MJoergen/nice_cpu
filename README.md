@@ -48,7 +48,7 @@ follows a tag.
 `niceemu` runs NICE programs on the host. It implements the whole
 instruction set of [doc/ISA.md](doc/ISA.md) and the devices of
 [doc/DEVICES.md](doc/DEVICES.md): the console, the
-80×28 character screen, the math unit, the performance counters, the
+80×32 character screen, the math unit, the performance counters, the
 SD card controller, the network station's registers, the
 port for Ethernet frames, the clock of the time of day, the
 floating-point unit, and the sound with its sample player. It is the

@@ -2927,6 +2927,21 @@ test "SD card: SD_SELECT, and reset (DEVICES §5)" {
     try testing.expectEqual(0xABCD, sd.buf[40]); // the buffer keeps what it had
 }
 
+test "SD card: a host's Init of a card neither ready nor changed (DEVICES §5)" {
+    var img: TestImage = .{};
+    var sd: Sd = .{};
+    sd.insert(0, img.image(false));
+    sd.write(0, 0); // the program's Init
+    sd.write(4, 1);
+    sd.write(4, 0);
+    try testing.expectEqual(0x04, sd.read(0)); // present, not ready, not changed
+    sd.write(0, 0); // the host's Init
+    try testing.expectEqual(0x20C, sd.read(0));
+    sd.write(4, 1);
+    sd.write(4, 0);
+    try testing.expectEqual(0x04, sd.read(0)); // as the program had it
+}
+
 test "SD card: the processor's accesses, and a write while stopped" {
     var img: TestImage = .{};
     img.bytes[0] = 0x5A;

@@ -118,6 +118,12 @@ debug link stays version `0x10`.
   video at `0xFFFD0000`, and how a program draws a frame without
   tearing. §1.1 has the colors of 24 bits, and §1.3, §1.4, §1.8,
   §1.10, the address map, and the **Screen** note of §8 follow.
+- The **debug link** note of DEVICES.md §5 lets a host do an Init of
+  the card of a paused program when the card is present and neither
+  ready nor changed, if it then selects another slot and the
+  program's again, which leaves the card as the program had it
+  (#231). A host that has written the card can then read it again.
+  The emulator's unit tests walk the sequence.
 - HISTORY.md has the 28 rows and the window of 1280×896.
 - `doc/window.png` is retaken at 1280×1024, and the introduction's
   slides have the 32 rows.

@@ -774,7 +774,9 @@ translated with `--memory-bytes 4108`, which ends the memory after
 empty, and `malloc` must return `NULL`. `nice.c` takes a frame of the
 bitmap mode, 80 KB, from the heap, and is translated with
 `--memory-pages 3`, so that the heap can grow to hold it. `frames.c`
-waits for two frames on the host's time. The exception is `mchess.expected`, 142 lines of
+waits for two frames on the host's time, so it checks the order of the
+counts and not their values, as a busy host passes more than one frame
+in a wait. The exception is `mchess.expected`, 142 lines of
 board output. It was checked against a native build of `mchess.c` on the
 same input, and the perft counts 20, 400, and 8902 are the known ones for
 the start position. The test runs perft only, so the search of `mchess`,

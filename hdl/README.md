@@ -1449,8 +1449,11 @@ program.
   `sim/wb_mem.vhd`, which shows RAM or a ROM at `0x1000`–`0x10FF`. It
   writes the register, and at once calls into the words it changed,
   jumps there with `MOVE R15, label`, reads one, and runs straight on
-  into them, and checks that each ran the new words. The emulator has
-  no map register, so it must end with R12 = 0 and exit status 0.
+  into them, and checks that each ran the new words. The store's
+  address comes from a register written long before, from one that the
+  instruction before wrote, and from SR, the three that WRITE compares
+  with the register (MICROARCH.md §5.5). The emulator has no map
+  register, so it must end with R12 = 0 and exit status 0.
 - 100 random programs from `test/random_prog.py`, each stopped at 300 steps,
   on a memory that stalls in 30% of the cycles. Besides random ALU and
   shift instructions, they use R15 with every side effect, the one-word

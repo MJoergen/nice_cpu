@@ -207,11 +207,11 @@ pub const Window = struct {
         c.SDL_Quit();
     }
 
-    /// Handle the events that have come, waiting up to `timeout_ms` for
-    /// the first, play the samples of the sound up to now, and redraw the
-    /// screen at `base` and count the frame if it is time. With the sound, the wait plays the
-    /// samples every `sound_look_ms`. Returns false when the window has
-    /// been closed.
+    /// Handle the events that have come, waiting up to `timeout_ms` for the
+    /// first, play the samples of the sound up to now, and redraw the
+    /// screen at `base` and count the frame if it is time. With the sound,
+    /// the wait plays the samples every `sound_look_ms`. Returns false when
+    /// the window has been closed.
     pub fn pump(self: *Window, cpu: *Cpu, base: u32, timeout_ms: i32) bool {
         var ev: c.SDL_Event = undefined;
         var left = timeout_ms;

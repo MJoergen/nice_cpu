@@ -74,18 +74,18 @@
 --
 -- CONTROL FLOW (MICROARCH.md §5.4). WRITE flushes every younger stage and
 -- redirects FETCH after an instruction that wrote R15, after a halt, and
--- after a store into a word that is fetched but not retired (MICROARCH.md §5.5),
--- or to a word that G_MAP_BASE and G_MAP_MASK name, whose write changes
--- the memory map (ISA.md §8.2).
--- Those words are the 16 that pipe_fetch holds from its addr_o on and the
--- instructions in dec_r, dec_q, skid_r, and prep_r. DECODE redirects
--- FETCH itself for the jump and the call of one word, "MOVE R15, c", and
--- "ADD R15, R15, c", each with condition "always". It predicts two
--- conditional jumps taken, and redirects FETCH for them too: a JMPR of one
--- word with a negative distance, and "ADD R15, R15, c" with a negative c.
--- WRITE then does not flush, but for a conditional one whose condition is
--- false. WRITE's redirect reaches FETCH a cycle after its flush, from
--- w_redir_r and w_target_r. DECODE drops what it takes in that cycle.
+-- after a store into a word that is fetched but not retired (MICROARCH.md
+-- §5.5), or to a word that G_MAP_BASE and G_MAP_MASK name, whose write
+-- changes the memory map (ISA.md §8.2). Those words are the 16 that
+-- pipe_fetch holds from its addr_o on and the instructions in dec_r, dec_q,
+-- skid_r, and prep_r. DECODE redirects FETCH itself for the jump and the
+-- call of one word, "MOVE R15, c", and "ADD R15, R15, c", each with
+-- condition "always". It predicts two conditional jumps taken, and
+-- redirects FETCH for them too: a JMPR of one word with a negative
+-- distance, and "ADD R15, R15, c" with a negative c. WRITE then does not
+-- flush, but for a conditional one whose condition is false. WRITE's
+-- redirect reaches FETCH a cycle after its flush, from w_redir_r and
+-- w_target_r. DECODE drops what it takes in that cycle.
 --
 -- PAUSE (MICROARCH.md §6.1). While pause_i is '1', WRITE stops at the next
 -- step boundary: before an instruction's first micro-operation runs, if

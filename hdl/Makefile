@@ -414,24 +414,23 @@ define check_selfonly
 endef
 
 # Random programs from test/random_prog.py, each run for RANDOM_STEPS steps
-# on a memory that stalls in RANDOM_STALL
-# percent of the cycles, and compared in the same way. A program mostly
-# ends in a loop after a third of its instructions, whatever its steps
-# (test/random_stats.py), so the runs are many and short. A random program
-# may read any address, so the cycle counter, which the core and the
-# emulator count differently, is memory in both: G_CYCLE_COUNTER=false and
-# --no-cycle-counter, which makes the emulator's frame counter, which the
-# cores do not have, memory too. The emulator's fonts, which the cores do not have,
-# are memory too: --no-font, and so are the screen's mode word, the
-# palette, and the sprites: --no-screen-mode. So is the FPU, in both, which leaves it to its
-# own tests: G_FPU=false and --no-fpu. The sound, which tb_core does
-# not have, is memory too: --no-sound. The fetch statistics read 0 and
-# ignore writes in both: G_FETCH_STATS=false. random_prog.py writes the
-# program. The seeds
+# on a memory that stalls in RANDOM_STALL percent of the cycles, and
+# compared in the same way. A program mostly ends in a loop after a third of
+# its instructions, whatever its steps (test/random_stats.py), so the runs
+# are many and short. A random program may read any address, so the cycle
+# counter, which the core and the emulator count differently, is memory in
+# both: G_CYCLE_COUNTER=false and --no-cycle-counter, which makes the
+# emulator's frame counter, which the cores do not have, memory too. The
+# emulator's fonts, which the cores do not have, are memory too: --no-font,
+# and so are the screen's mode word, the palette, and the sprites:
+# --no-screen-mode. So is the FPU, in both, which leaves it to its own
+# tests: G_FPU=false and --no-fpu. The sound, which tb_core does not have,
+# is memory too: --no-sound. The fetch statistics read 0 and ignore writes
+# in both: G_FETCH_STATS=false. random_prog.py writes the program. The seeds
 # of PAUSE_SEEDS run again with random pauses, as random_pause_N, and with
-# pauses held for a random time, as random_hold_N (G_PAUSE and
-# G_PAUSE_HOLD of test/tb_core.vhd), which must not change the trace. In check_random, $(2)
-# is any more generics, and $(3) the suffix of the name.
+# pauses held for a random time, as random_hold_N (G_PAUSE and G_PAUSE_HOLD
+# of test/tb_core.vhd), which must not change the trace. In check_random,
+# $(2) is any more generics, and $(3) the suffix of the name.
 RANDOM_SEEDS = $(shell seq 1 100)
 PAUSE_SEEDS = $(shell seq 1 30)
 RANDOM_STEPS = 300

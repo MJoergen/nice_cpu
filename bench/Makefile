@@ -366,9 +366,9 @@ typecheck:
 	  cycprof.py words.py dhrycheck.py coremarkcheck.py rayexpected.py
 
 # Rebuilds bench.wasm from bench.c, float.wasm from float.c,
-# dhrystone/dhry.wasm from its sources, coremark/coremark.wasm from its,
-# and ray.wasm from ray.c. Needs clang with the wasm32 target and wasm-ld, and builds the C
-# library first.
+# dhrystone/dhry.wasm from its sources, coremark/coremark.wasm from its, and
+# ray.wasm from ray.c. Needs clang with the wasm32 target and wasm-ld, and
+# builds the C library first.
 wasm:
 	$(MAKE) -C $(LIBC) libc.a
 	$(CLANG) $(CFLAGS) $(LDFLAGS) -o bench.wasm bench.c $(LIBC)/libc.a

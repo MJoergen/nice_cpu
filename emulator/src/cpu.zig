@@ -948,10 +948,10 @@ pub const Cpu = struct {
     /// The watchpoints of the debug link, and what the current step hit.
     watch: Watch,
     /// The idle reads so far: console reads that found no byte, and reads
-    /// of `TIME_LO` and of the frame counter. A program that makes them in a loop waits for a key
-    /// or for a time, and the run loop of the window sleeps in such a
-    /// loop (DEVICES §1.6). Only the differences of the counts matter, so
-    /// a reset leaves them.
+    /// of `TIME_LO` and of the frame counter. A program that makes them in
+    /// a loop waits for a key or for a time, and the run loop of the window
+    /// sleeps in such a loop (DEVICES §1.6). Only the differences of the
+    /// counts matter, so a reset leaves them.
     idle_reads: u64,
     /// The reads of `TIME_LO` and of the frame counter among the idle
     /// reads: a loop that makes them waits for a time, which a long sleep

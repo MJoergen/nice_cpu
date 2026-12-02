@@ -1,7 +1,7 @@
 // The device routines of nice.h, with "ab" as the console input. main
 // returns the number of checks of the counters, the screen, the bitmap
-// mode, the sprites, and the square root that fail, 0. It does not wait for a frame,
-// as the cores of hdl/, which run it too, have no frame counter.
+// mode, the sprites, and the square root that fail, 0. It does not wait for
+// a frame, as the cores of hdl/, which run it too, have no frame counter.
 #include <nice.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -172,9 +172,10 @@ RUNS: List[Tuple[str, List[str], int, List[str]]] = [
 # "!"). ESC is the escape of a color, and BLOCK the upper half block.
 ESC = "\x1b"
 BLOCK = "\u2580"
-# The screen's mode word (DEVICES.md §1.10) keeps 0 and 1, and a write of
-# another value writes 0: R1 = 0 for 2, and R2 = 0 for 0x10001, whose low
-# half is 1. The text shows, as the mode is 0.
+# The screen's mode word (DEVICES.md §1.10) keeps 0, 1, and 2, with or
+# without bit 8, and a write of another value writes 0: R1 = 0 for 3, and
+# R2 = 0 for 0x10001, whose low half is 1. The text shows, as the mode is
+# 0.
 MODE_WORD = """
  MOVE @0xFFFFFF87, 3
  MOVE R1, @0xFFFFFF87

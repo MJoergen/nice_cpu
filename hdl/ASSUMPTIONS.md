@@ -90,6 +90,9 @@ core does and why. MICROARCH.md has since taken up items 1, 9, 10, and 12 to 15.
    the header of `src/pipeline.vhd`. `wb_mem` and `wb_dmux`, which has no
    buffer, keep it. A refetch after a store into fetched code relies on
    it, and so does FETCH's wait for the store in DBUS (MICROARCH.md §5.5).
+   A store to a register of `G_MAP_BASE` and `G_MAP_MASK`, which changes
+   the memory map, must change it for such a fetch too, as the map
+   register of `wb_mem` does.
 9. **The read of a performance counter.** DEVICES.md §3 wants a read of
    `INSTR_LO` to count every older instruction, and MICROARCH.md §8 lets
    the core raise `instret_o` early for that. The core raises it in the

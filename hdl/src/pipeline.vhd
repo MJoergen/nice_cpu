@@ -74,7 +74,9 @@
 --
 -- CONTROL FLOW (MICROARCH.md §5.4). WRITE flushes every younger stage and
 -- redirects FETCH after an instruction that wrote R15, after a halt, and
--- after a store into a word that is fetched but not retired (MICROARCH.md §5.5).
+-- after a store into a word that is fetched but not retired (MICROARCH.md §5.5),
+-- or to a word that G_MAP_BASE and G_MAP_MASK name, whose write changes
+-- the memory map (ISA.md §8.2).
 -- Those words are the 16 that pipe_fetch holds from its addr_o on and the
 -- instructions in dec_r, dec_q, skid_r, and prep_r. DECODE redirects
 -- FETCH itself for the jump and the call of one word, "MOVE R15, c", and
@@ -147,7 +149,8 @@
 -- INTERFACE CONTRACTS -- these are requirements on the environment:
 -- a) The bus slaves acknowledge every request, in order. On the data bus, a
 --    write accepted in one cycle is seen by an instruction fetch accepted
---    in a later cycle.
+--    in a later cycle. So is a change of the memory map by a write to a
+--    word that G_MAP_BASE and G_MAP_MASK name.
 -- b) pause_i comes from a flip-flop, and does not depend combinationally on
 --    the core's outputs: it feeds the flush.
 -- c) A system that raises pause_i waits for paused_o or halted_o, as the
@@ -175,13 +178,18 @@ library ieee;
 entity pipeline is
    generic (
       -- Adds the invariants that a formal proof needs.
-      G_FORMAL  : boolean := false;
+      G_FORMAL   : boolean := false;
       -- The reset leaves the core paused, for a formal check alone.
-      G_PAUSED  : boolean := false;
+      G_PAUSED   : boolean := false;
       -- The number of breakpoints, 0 to C_BREAKS_MAX (doc/DEBUG.md §6)
-      G_BREAKS  : natural range 0 to C_BREAKS_MAX := 0;
+      G_BREAKS   : natural range 0 to C_BREAKS_MAX := 0;
       -- The number of watchpoints, 0 to C_WATCHES_MAX (doc/DEBUG.md §6)
-      G_WATCHES : natural range 0 to C_WATCHES_MAX := 0
+      G_WATCHES  : natural range 0 to C_WATCHES_MAX := 0;
+      -- The words whose write changes the memory map (ISA.md §8.2,
+      -- MICROARCH.md §5.5): an address A with (A and G_MAP_MASK) =
+      -- G_MAP_BASE. A mask of 0 names none.
+      G_MAP_BASE : std_logic_vector(31 downto 0) := (others => '0');
+      G_MAP_MASK : std_logic_vector(31 downto 0) := (others => '0')
    );
    port (
       clk_i         : in  std_logic;
@@ -518,7 +526,9 @@ begin
 
    i_pipe_write : entity work.pipe_write
       generic map (
-         G_PAUSED => G_PAUSED
+         G_PAUSED   => G_PAUSED,
+         G_MAP_BASE => G_MAP_BASE,
+         G_MAP_MASK => G_MAP_MASK
       )
       port map (
          clk_i        => clk_i,

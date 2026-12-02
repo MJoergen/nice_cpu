@@ -95,11 +95,16 @@ library ieee;
 entity multicycle is
    generic (
       -- Adds the invariants that formal/multicycle.sby needs.
-      G_FORMAL  : boolean                       := false;
+      G_FORMAL   : boolean                       := false;
       -- The number of breakpoints, from 0 to 8 (doc/DEBUG.md §6)
-      G_BREAKS  : natural range 0 to C_BREAKS_MAX := 0;
+      G_BREAKS   : natural range 0 to C_BREAKS_MAX := 0;
       -- The number of watchpoints, from 0 to 4 (doc/DEBUG.md §6)
-      G_WATCHES : natural range 0 to C_WATCHES_MAX := 0
+      G_WATCHES  : natural range 0 to C_WATCHES_MAX := 0;
+      -- The words whose write changes the memory map, as for the
+      -- pipelined core. This core fetches nothing ahead, so it keeps the
+      -- rule of ISA.md §8.2 without them, and ignores them.
+      G_MAP_BASE : std_logic_vector(31 downto 0)  := (others => '0');
+      G_MAP_MASK : std_logic_vector(31 downto 0)  := (others => '0')
    );
    port (
       clk_i         : in  std_logic;

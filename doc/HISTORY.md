@@ -1161,3 +1161,34 @@ within 0.3% of the core before the change, and within 0.8% with
 core in the phase `convert` and 7% over it in `mandel`. After the change
 it is 0.4% over the core for `float.c`, and 3.6% under it with
 `--inline-fpu`: 13.5% under in `convert`, and 0.3% over in `mandel`.
+
+## A store that changes the memory map
+
+Until `V3.2`, ISA.md §8.2 left undefined which words ran after a store
+that changed what memory an address reached, as it does for a store
+through another address. NiceMonMEGA65 found the case with its register
+at `0xFFFFFF9D`, which hides its ROM (MJoergen/NiceMonMEGA65#177): on
+the pipelined core, a `CALL` into the RAM right after the write ran the
+ROM's word there, which DECODE had fetched early. Its rule was six
+instructions between the write and a jump to the words, a figure from
+a test. #228 made the rule exact, with the generics `G_MAP_BASE` and
+`G_MAP_MASK`. A bound in MICROARCH.md, an input that flushes on the
+acknowledge of the store, and a flush after every store to the I/O
+range were decided against there.
+
+The first try compared the store's address after its mux, as the
+compares of fetched code do. It cost the median of the outputs over the
+seven variants of `make timing-spread` 1.1 ns in the `default` flow, at
+`instret_o`, from 3.014 to 1.907 ns, and the core 0.2 ns, from 0.312 to
+0.109 ns, and only 2 of the 7 variants met the budget. A compare on each
+register that the address may come from left the outputs at 3.054 ns.
+
+The table of the spread in hdl/README.md was of the core without the
+map register until then, of 2026-11-30. In the `default` flow the core
+had 0.109, 0.312, and 0.564 ns, the least, the median, and the most, the
+inputs 2.164, 2.597, and 3.252 ns, and the outputs 2.416, 3.014, and
+3.353 ns, and all 7 variants met the budget. In the `timing` flow they
+had 0.070, 0.271, and 0.419 ns, 1.859, 2.154, and 2.539 ns, and 1.945,
+2.453, and 3.021 ns, and 5 of 7 met it. The core took 7179 LUTs and
+3208 registers at the median of the `default` flow, and 7178 and 3212
+with the register.

@@ -17,6 +17,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [tb_perf_hz.vhd](tb_perf_hz.vhd) | A self-checking test of the microsecond counter at 33333333, 83333333, and 100000000 Hz, against the integer part of N·10⁶/`G_CLK_HZ`. |
 | [tb_tod.vhd](tb_tod.vhd) | A self-checking test of the clock of the time of day, at 2 MHz, so that it counts a microsecond in two cycles. |
 | [tb_fetch_stats.vhd](tb_fetch_stats.vhd) | A self-checking test of the fetch statistics. |
+| [mapfetch.nasm](mapfetch.nasm) | Stores to the map register of `sim/wb_mem.vhd` that are followed at once by a fetch of the words they change, on both cores, and checks itself. |
 | [fstats.nasm](fstats.nasm) | A program that reads the fetch statistics on the pipelined core, and checks itself. |
 | [tb_wb_dmux.vhd](tb_wb_dmux.vhd) | A self-checking test of the data bus decoder. |
 | [tb_sd_regs.vhd](tb_sd_regs.vhd) | A self-checking test of the SD card controller's registers, with the test as its engine. |

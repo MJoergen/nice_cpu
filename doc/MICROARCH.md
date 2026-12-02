@@ -485,6 +485,23 @@ the bus: it was in FETCH's range when WRITE checked the store.
 A store into the storing instruction's own constant words must not change
 it, and refetching from the next instruction gives that.
 
+A store that changes the memory map (ISA §8.2) changes the words of
+other addresses, which the compares above do not see. A system names
+the words of such registers with the generics `G_MAP_BASE` and
+`G_MAP_MASK`: the addresses A with A AND `G_MAP_MASK` equal to
+`G_MAP_BASE`. WRITE counts a store to one as a hit, whatever FETCH
+holds, and flushes and refetches from the next instruction. The compare
+is an equality with constants, made on each register the address may
+come from, PREPARE's value, the value written last, and SR, so that only
+the source picks one bit, and the compare does not wait for the
+address's mux, which the flush cannot afford. FETCH makes no
+request while the store waits in DBUS, as after any hit, so the refetch
+sees the new map, if the system changes it for a fetch accepted after
+the store, as [hdl/ASSUMPTIONS.md](../hdl/ASSUMPTIONS.md), item 8, asks
+of a store into memory. A mask of 0, the default, names no word, and the
+compare is then left out. The multi-cycle core fetches nothing ahead,
+and ignores the generics.
+
 ### 5.6 How often the hazards occur
 
 `bench/hazards.py` counts the hazards above in a program, from the

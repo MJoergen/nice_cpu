@@ -127,7 +127,7 @@ warns about lines over 100 columns.
 ## Integrating the core
 
 Both cores have the same ports, but for the pipelined core's `stats_o`,
-and the same three generics, and the pipelined core a fourth, for a
+and the same five generics, and the pipelined core a sixth, for a
 formal check alone: a system instantiates `pipeline` of
 `src/pipeline.vhd`, or `multicycle` of `src/multicycle.vhd`, with these.
 
@@ -136,6 +136,7 @@ formal check alone: a system instantiates `pipeline` of
 | `G_FORMAL` | `false` | Adds the invariants that a formal proof needs ([The formal checks](#the-formal-checks)). A system leaves it false. |
 | `G_BREAKS` | 0 | The number of breakpoints, 0 to 8 (DEBUG.md §6). |
 | `G_WATCHES` | 0 | The number of watchpoints, 0 to 4 (DEBUG.md §6). |
+| `G_MAP_BASE`, `G_MAP_MASK` | 0, 0 | The words whose write changes the memory map (ISA.md §8.2): the addresses A with A AND `G_MAP_MASK` = `G_MAP_BASE`. The pipelined core flushes and refetches after a store to one (MICROARCH.md §5.5). A mask of 0 names none. The multi-cycle core ignores them. `make timing` sets NiceMonMEGA65's register, `0xFFFFFF9D`, and all ones. |
 | `G_PAUSED` | `false` | The pipelined core only: the reset leaves the core paused, as a pause on `pause_i` does, for the `bmc_paused` task of `formal/pipeline.sby`. A system leaves it false. |
 
 | Port | What it is |
@@ -322,20 +323,22 @@ the slacks with it. `make timing-spread` runs `make timing` for `BOARD` and
 `2-0`, and `2-4`, all at once, and prints the least, the median, and the
 most of each slack, and how many runs met the budget. With `UNIT=fpu` the
 seven variants are the FPU with its functions rotated by 0, 2, 4, 6, 8,
-10, and 12 in its ROM (`ROTATE`). On the MEGA65 on 2026-11-30:
+10, and 12 in its ROM (`ROTATE`). The core is built with the map
+register of NiceMonMEGA65 in `G_MAP_BASE` and `G_MAP_MASK`, as the
+board builds it. On the MEGA65 on 2026-12-02:
 
 | MEGA65, 10 ns | core | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.109, 0.312, 0.564 ns | 2.164, 2.597, 3.252 ns | 2.416, 3.014, 3.353 ns | 7 of 7 |
-| `timing` flow | 0.070, 0.271, 0.419 ns | 1.859, 2.154, 2.539 ns | 1.945, 2.453, 3.021 ns | 5 of 7 |
+| `default` flow | 0.045, 0.210, 0.701 ns | 1.840, 2.434, 2.766 ns | 2.155, 3.054, 3.592 ns | 6 of 7 |
+| `timing` flow | 0.086, 0.151, 0.269 ns | 1.693, 2.083, 2.487 ns | 2.321, 2.601, 3.195 ns | 7 of 7 |
 
-So every variant meets the budget in the `default` flow, and the budget
-of the outputs lies inside the range of the `timing` flow: the variant
-with 4 breakpoints and no watchpoints leaves 1.945 ns there, at
-`instret_o`, where the budget is 2.2 ns. The
+So the budget of the outputs lies inside the range of the `default`
+flow: the variant with 2 breakpoints and no watchpoints leaves 2.155 ns
+there, at `instret_o`, where the budget is 2.2 ns. Every variant meets
+the budget in the `timing` flow. The
 variant of the boards, 4 of each, which `make timing` runs, leaves the
-core 0.274 ns in the `default` flow and 0.070 ns in the `timing` flow.
-The core takes 7179 LUTs and 3208 registers at the median of the
+core 0.294 ns in the `default` flow and 0.145 ns in the `timing` flow.
+The core takes 7178 LUTs and 3212 registers at the median of the
 `default` flow.
 A change that moves a median by less than the range is noise. `SPREAD`
 in `timing_budget.py` holds the ranges of this table and of the FPU's
@@ -1441,6 +1444,13 @@ program.
   with the emulator, and `tb_core`'s line of read waits (The pipelined
   core) must give 1 and 1 that went on, and 0 and 2 dropped: its reads
   behind a skipped jump and behind a skipped control word must not wait.
+- On both cores, `test/mapfetch.nasm`, also on a memory that stalls in
+  30% of the cycles, with `tb_core`'s `G_MAP`: the map register of
+  `sim/wb_mem.vhd`, which shows RAM or a ROM at `0x1000`–`0x10FF`. It
+  writes the register, and at once calls into the words it changed,
+  jumps there with `MOVE R15, label`, reads one, and runs straight on
+  into them, and checks that each ran the new words. The emulator has
+  no map register, so it must end with R12 = 0 and exit status 0.
 - 100 random programs from `test/random_prog.py`, each stopped at 300 steps,
   on a memory that stalls in 30% of the cycles. Besides random ALU and
   shift instructions, they use R15 with every side effect, the one-word
@@ -1533,7 +1543,10 @@ the names of the I/O words it knows:
 **The generics of `tb_core`.** The generic `G_CYCLE_COUNTER` set to false sends the
 two words of the cycle counter to the memory model instead of `perf`, as
 `--no-cycle-counter` does in the emulator. The generic `G_FPU` set to false sends the
-FPU's eight words to the memory model, as `--no-fpu` does.
+FPU's eight words to the memory model, as `--no-fpu` does. The generic
+`G_MAP` gives the memory model its map register at `0xFFFFFF02`, which
+the emulator does not have, and sets the core's `G_MAP_BASE` and
+`G_MAP_MASK` to it, for `test/mapfetch.nasm`.
 
 With the generic `G_PAUSE` = P, `tb_core` raises `pause_i` in a random
 P percent of the cycles. With `G_PAUSE_HOLD` = H as well, a pause starts

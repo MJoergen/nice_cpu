@@ -390,6 +390,7 @@ Polling has its own cost, which falls on the program:
 - A read from an address with no memory or device behind it returns 0. A write to such an address is ignored.
 - Each instruction runs with the words that memory held when the instructions before it had completed. So a store may change the next instruction or its constant words, and the change takes effect. An instruction that overwrites its own constant words does not see the change, because they were fetched in step 2.
 - A system may let more than one address reach the same word, as the aliasing and the byte windows of [DEVICES.md](DEVICES.md) do. The rule above then holds for a store to the address that the word is fetched from. A store through another address leaves undefined which value runs.
+- A system may have a register whose write changes what memory an address reaches, such as one that hides a ROM. The system's documents name such registers. The first rule holds for a write to one: the next instruction, and every one after it, runs with the words of the memory that the write left. A write that changes the map in a register that the system does not name leaves undefined which value runs.
 
 Memory accesses are of two kinds. **Instruction fetches** read the instruction word and the constant words (steps 1 and 2 of §5). **Data accesses** are the operand reads and the destination writes.
 
@@ -592,7 +593,7 @@ It executes as follows:
 | Missing memory, I/O | Reads return 0; I/O at `0xFFFFFF00`–`0xFFFFFFFF` | Not specified anywhere |
 | SR bit 24 within an instruction | Always 1; every write to R14, side effects included, sets it (§4.3) | Not specified anywhere. The emulator forces it only before and after each instruction. |
 | `R14--` and `R14++` as destinations | r is written, then decremented or incremented, and each write sets bit 24 (§4.2) | Not specified anywhere |
-| Memory access order | Each data access exactly once, unmerged, and in program order. Instruction fetches may run ahead, repeat, or be wasted (§8.2) | Not specified anywhere |
+| Memory access order | Each data access exactly once, unmerged, and in program order. Instruction fetches may run ahead, repeat, or be wasted. A store into the code, or to a register that changes the memory map, takes effect for the next instruction (§8.2) | Not specified anywhere |
 | Instruction fetches from the I/O range | Read 0 and never reach a device (§8.3) | Not specified anywhere |
 | Carry input timing | The C flag as step 5 of §5 left it (§5.1, §5.2) | Not specified anywhere. The emulator also reads C after the source operands. |
 | Assembler numbers | `0x`, `0b`, decimal | The emulator reads a leading 0 as octal; the articles use `#` and `$` |

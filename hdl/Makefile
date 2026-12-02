@@ -400,6 +400,10 @@ define check_waits
 
 endef
 
+# test/mapfetch.nasm writes the map register of sim/wb_mem.vhd, which the
+# emulator does not have, and reaches the words it changes at once. With
+# G_MAP, the core is told of the register (ISA.md §8.2). The program
+# checks itself, on both cores, as above.
 define check_selfonly
 	@($(in_rundir) && $(call sim_run,tb_core,-gG_CORE=$(CORE) -gG_BIN_FILE=$(abspath $(2)) \
 	  -gG_TRACE_FILE=core.out -gG_TRACE=false $(3)) > core.log 2>&1); echo "exit $$?" >> $(RUNDIR)/core.out
@@ -533,6 +537,8 @@ $(foreach t,$(HAZARD_PROGS),$(eval $(call core_run,$(1),$(t),$(BUILD)/$(t).bin,,
 $(foreach t,$(HAZARD_PROGS),$(eval $(call core_run,$(1),$(t)_stall,$(BUILD)/$(t).bin,-gG_STALL=30 -gG_SEED=25)))
 $(eval $(call core_run,$(1),samereg,$(BUILD)/samereg.bin))
 $(eval $(call core_run,$(1),samereg_stall,$(BUILD)/samereg.bin,-gG_STALL=30 -gG_SEED=27))
+$(eval $(call core_run,$(1),mapfetch,$(BUILD)/mapfetch.bin,-gG_MAP=true,check_selfonly))
+$(eval $(call core_run,$(1),mapfetch_stall,$(BUILD)/mapfetch.bin,-gG_MAP=true -gG_STALL=30 -gG_SEED=59,check_selfonly))
 $(if $(filter pipeline,$(1)),$(eval $(call core_run,$(1),fstats,$(BUILD)/fstats.bin,,check_selfonly)))
 $(if $(filter pipeline,$(1)),$(eval $(call core_run,$(1),fstats_stall,$(BUILD)/fstats.bin,-gG_STALL=30 -gG_SEED=19,check_selfonly)))
 $(if $(filter pipeline,$(1)),$(eval $(call core_run,$(1),bubble,$(BUILD)/bubble.bin,,check_selfonly)))

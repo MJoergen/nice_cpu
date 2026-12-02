@@ -50,8 +50,11 @@ which fill the 1280×1024 of NiceMonMEGA65's display (#229). The
 emulator's window opens scaled down to fit a display that is too small
 for it. A bitmap mode shows 320×256 pixels in 256 colors of a palette
 of 24 bits, and a frame counter at `0xFFFFFF10` counts the frames of
-the display, so that a program draws without tearing (#227). The debug
-link stays version `0x10`.
+the display, so that a program draws without tearing (#227). A store
+to a register that changes the memory map, such as one that hides a
+ROM, takes effect for the next instruction, on a system that names the
+register, and the pipelined core has the generics for that (#228). The
+debug link stays version `0x10`.
 
 **Upgrade notes.**
 
@@ -87,6 +90,12 @@ link stays version `0x10`.
   `0xFFFD2000`–`0xFFFD20FF`, where the words were ordinary memory: a
   write keeps bits 23..0. `--no-screen-mode` makes the palette memory
   too. The rest of `0xFFFD0000`–`0xFFFD7FFF` is reserved for video.
+- **A store that changes the memory map** (#228, ISA.md §8.2) takes
+  effect for the next instruction, its fetches included, if the system
+  names the register; before, which words ran after it was undefined.
+  A system with such a register sets the generics `G_MAP_BASE` and
+  `G_MAP_MASK` of the core to it. Their defaults name no word, and
+  leave the core as it was.
 - **With `--window --step-time`**, a loop that polls `TIME_LO` or the
   frame counter no longer sleeps a millisecond at each poll, as their
   time passes only with the steps. A loop that waits for a key still
@@ -94,7 +103,10 @@ link stays version `0x10`.
 
 **Specification and documents**
 
-- ISA.md is unchanged.
+- ISA.md §8.2 has the rule for a store that changes the memory map
+  (#228), and Appendix B follows. The **Memory map** note of
+  DEVICES.md §8 says how a board names such a register, and
+  MICROARCH.md §5.5 how the pipelined core keeps the rule.
 - DEVICES.md §1.1, §1.3, §1.4, §1.10, the address map, and the
   **Screen** note of §8 have the 32 rows, the window, and what a board
   that shows fewer rows, or its debugger over 4 of them, means for a
@@ -167,6 +179,24 @@ link stays version `0x10`.
 **Demo (`demo/`)**
 
 - The typewriter has 22 rows, and it and the key codes reach row 31.
+
+**FPGA cores (`hdl/`)**
+
+- The generics `G_MAP_BASE` and `G_MAP_MASK` of both cores (#228): the
+  pipelined core counts a store to the words they name as a store into
+  fetched code, and flushes and refetches from the next instruction.
+  The multi-cycle core ignores them. `sim/wb_mem.vhd` has a map
+  register with `G_MAP`, and `test/mapfetch.nasm` writes it and at
+  once reaches the words it changes, on both cores, also on a stalling
+  memory.
+- `make timing` builds the core with NiceMonMEGA65's map register,
+  `0xFFFFFF9D`, as the board builds it. The medians of `make
+  timing-spread` on the MEGA65 are 0.210 ns for the core, 2.434 for the
+  inputs, and 3.054 for the outputs in the `default` flow, where they
+  were 0.312, 2.597, and 3.014, and 6 of 7 variants meet the budget,
+  where 7 did. In the `timing` flow they are 0.151, 2.083, and 2.601,
+  where they were 0.271, 2.154, and 2.453, and all 7 meet it, where 5
+  did. The core's changes are inside the range of the spread.
 
 ## V3.1 (2026-11-30)
 

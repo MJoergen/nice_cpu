@@ -60,7 +60,12 @@ library ieee;
 entity pipe_write is
    generic (
       -- The reset leaves the core paused, for a formal check.
-      G_PAUSED : boolean := false
+      G_PAUSED   : boolean                       := false;
+      -- The words whose write changes the memory map (ISA.md §8.2): an
+      -- address A with (A and G_MAP_MASK) = G_MAP_BASE. A mask of 0
+      -- names none.
+      G_MAP_BASE : std_logic_vector(31 downto 0) := (others => '0');
+      G_MAP_MASK : std_logic_vector(31 downto 0) := (others => '0')
    );
    port (
       clk_i        : in  std_logic;
@@ -149,6 +154,16 @@ architecture synthesis of pipe_write is
       return res_v;
    end function watch_hits;
 
+
+   -- Whether a store to addr changes the memory map (G_MAP_BASE and
+   -- G_MAP_MASK). A mask of 0 names no word.
+   pure function is_map (
+      addr : std_logic_vector(31 downto 0)
+   ) return boolean is
+   begin
+      return G_MAP_MASK /= X"00000000" and (addr and G_MAP_MASK) = G_MAP_BASE;
+   end function is_map;
+
 begin
 
    state_o <= w_r;
@@ -182,6 +197,7 @@ begin
       variable store_v  : boolean;
       variable adjust_v : boolean;   -- The destination is adjusted by one after the result
       variable hit_v    : boolean;   -- The store lies in fetched code
+      variable map_v    : boolean;   -- The store changes the memory map
       variable two_v    : boolean;   -- The micro-operation needs a second cycle after this
       variable done_v   : boolean;
       variable flush_v  : boolean;
@@ -281,13 +297,22 @@ begin
       -- fetched but not retired (MICROARCH.md §5.5): FETCH holds at most
       -- 16 words from f_addr_i on, and an instruction at most 4. Decided
       -- here, from the operand alone, so that the flush depends on as
-      -- little as possible.
+      -- little as possible. A store to a word that changes the memory map
+      -- counts as a hit, whatever FETCH holds. That compare is made on each
+      -- register the address may come from, and the source picks one
+      -- result, so that it does not wait for the address's mux.
+      case u_v.src(0) is
+         when SRC_LAST => map_v := is_map(w_r.last);
+         when SRC_SR   => map_v := is_map(w_r.regs(14));
+         when others   => map_v := is_map(u_v.val(0));
+      end case;
       a_v   := base_v(0);
       hit_v := near(a_v, f_addr_i, f_blk_i, 5) or a_v(31 downto 5) = f_blk_i + 1 or
                (dec_i.valid = '1' and near(a_v, dec_i.addr, dec_i.blk, 2)) or
                (dec2_i.valid = '1' and near(a_v, dec2_i.addr, dec2_i.blk, 2)) or
                (skid_i.valid = '1' and near(a_v, skid_i.addr, skid_i.blk, 2)) or
-               (prep_i.valid = '1' and near(a_v, prep_i.inst.addr, prep_i.inst.blk, 2));
+               (prep_i.valid = '1' and near(a_v, prep_i.inst.addr, prep_i.inst.blk, 2)) or
+               map_v;
 
       -- A step boundary where no data access of the next instruction has
       -- begun. The core pauses there, but not before the first step after a
@@ -555,7 +580,8 @@ begin
                   if store_v then
                      st_o <= '1';
 
-                     -- A store into a word fetched but not retired
+                     -- A store into a word fetched but not retired, or
+                     -- to a word that changes the memory map
                      if hit_v then
                         flush_v := true;
                         fwhy_v  := C_FLUSH_STORE;

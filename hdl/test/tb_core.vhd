@@ -50,6 +50,11 @@
 -- With G_FPU false, the FPU's eight words are memory, as with the
 -- emulator's --no-fpu.
 --
+-- With G_MAP, the memory has its map register at 0xFFFFFF02
+-- (sim/wb_mem.vhd), and the core is told that a write of it changes the
+-- memory map: G_MAP_BASE is 0xFFFFFF02 and G_MAP_MASK all ones. The
+-- emulator has no such register, so a run with G_MAP checks itself.
+--
 -- With G_CYCLE_COUNTER false, CYCLE_LO and CYCLE_HI at 0xFFFFFF40 and
 -- 0xFFFFFF41, TIME_LO and TIME_HI at 0xFFFFFF44 and 0xFFFFFF45, and the
 -- clock of the time of day at 0xFFFFFF46-0xFFFFFF49 are memory, as with
@@ -149,6 +154,7 @@ entity tb_core is
       G_CYCLE_COUNTER : boolean  := true;
       G_FETCH_STATS   : boolean  := true;
       G_FPU           : boolean  := true;
+      G_MAP           : boolean  := false;
       -- The memory's stall rate in percent, and its seed (sim/wb_mem.vhd).
       G_STALL         : natural  := 0;
       G_SEED          : positive := 1;
@@ -173,6 +179,20 @@ architecture simulation of tb_core is
    -- FPU, whose longest command, TAN of a huge X, takes at most 6108,
    -- and at most 7350 by its bound in test/tb_fpu.vhd.
    constant C_STEP_TIMEOUT : natural := 10000;
+
+   -- The core's mask for the map register of wb_mem (above): all ones
+   -- with G_MAP, else 0, which names no word.
+   pure function map_mask (
+      shown : boolean
+   ) return std_logic_vector is
+   begin
+      if shown then
+         return X"FFFFFFFF";
+      end if;
+      return X"00000000";
+   end function map_mask;
+
+   constant C_MAP_MASK : std_logic_vector(31 downto 0) := map_mask(G_MAP);
 
    -- A word in hex, for G_PATCH_DATA
    function hex_word(s : string) return std_logic_vector is
@@ -408,8 +428,10 @@ begin
 
       i_multicycle : entity work.multicycle
          generic map (
-            G_BREAKS  => C_BREAKS.count,
-            G_WATCHES => C_WATCHES.count
+            G_BREAKS   => C_BREAKS.count,
+            G_WATCHES  => C_WATCHES.count,
+            G_MAP_BASE => X"FFFFFF02",
+            G_MAP_MASK => C_MAP_MASK
          )
          port map (
             clk_i         => clk,
@@ -447,8 +469,10 @@ begin
 
       i_pipeline : entity work.pipeline
          generic map (
-            G_BREAKS  => C_BREAKS.count,
-            G_WATCHES => C_WATCHES.count
+            G_BREAKS   => C_BREAKS.count,
+            G_WATCHES  => C_WATCHES.count,
+            G_MAP_BASE => X"FFFFFF02",
+            G_MAP_MASK => C_MAP_MASK
          )
          port map (
             clk_i         => clk,
@@ -571,7 +595,8 @@ begin
          G_INIT_FILE  => G_BIN_FILE,
          G_INPUT_FILE => G_INPUT_FILE,
          G_STALL      => G_STALL,
-         G_SEED       => G_SEED
+         G_SEED       => G_SEED,
+         G_MAP        => G_MAP
       )
       port map (
          clk_i           => clk,

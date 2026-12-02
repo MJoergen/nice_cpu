@@ -31,6 +31,14 @@
 --   A data read returns the number of data reads of it since the last write,
 --   and then counts itself. A write sets the count and stores nothing. It
 --   lets tests see the number and order of data reads (ISA.md §8.2).
+-- * With G_MAP, a map register is at 0xFFFFFF02, for the rule of ISA.md
+--   §8.2 on a store that changes the memory map. It is 0 after a reset.
+--   While it is 0, both ports reach the words 0x2000-0x20FF at
+--   0x1000-0x10FF, as a ROM shown over the RAM. While it is 1, they reach
+--   the words 0x1000-0x10FF. A data read returns it, and a write sets it
+--   to bit 0 of the value. A store accepted in cycle c changes the map
+--   for a fetch accepted in cycle c + 1 (hdl/ASSUMPTIONS.md, item 8).
+--   Without G_MAP, as in the emulator, the word is plain memory.
 -- * The rest of the range is plain memory, as in the emulator.
 --
 -- The byte windows of DEVICES.md §9, 0x10000000-0x5FFFFFFF, are as in the
@@ -44,8 +52,8 @@
 -- b) A master holds STB and the request while STALL is high.
 --
 -- RESET
--- Synchronous. It drops the ACKs owed and leaves the memory as it is
--- (ISA.md §8.1).
+-- Synchronous. It drops the ACKs owed, sets the map register to 0, and
+-- leaves the memory as it is (ISA.md §8.1).
 
 library ieee;
    use ieee.std_logic_1164.all;
@@ -58,7 +66,8 @@ entity wb_mem is
       G_INIT_FILE  : string;
       G_INPUT_FILE : string                 := "";
       G_STALL      : natural range 0 to 100 := 0;
-      G_SEED       : positive               := 1
+      G_SEED       : positive               := 1;
+      G_MAP        : boolean                := false
    );
    port (
       clk_i           : in  std_logic;
@@ -93,6 +102,7 @@ architecture simulation of wb_mem is
    constant C_IO_BASE : std_logic_vector(31 downto 0) := X"FFFFFF00";
    constant C_CONSOLE : std_logic_vector(31 downto 0) := X"FFFFFF00";
    constant C_COUNTER : std_logic_vector(31 downto 0) := X"FFFFFF01";
+   constant C_MAP     : std_logic_vector(31 downto 0) := X"FFFFFF02";
 
    -- The byte window of a data address (DEVICES.md §9), 1 to 5, or 0 if it
    -- is in none.
@@ -193,6 +203,18 @@ begin
       variable seed2_v    : positive                      := 1;
       variable ibus_acc_v : std_logic;
       variable dbus_acc_v : std_logic;
+      variable map_v      : std_logic := '0';
+      variable iaddr_v    : std_logic_vector(31 downto 0);
+      variable daddr_v    : std_logic_vector(31 downto 0);
+
+      -- The word that addr reaches through the map register.
+      impure function mapped(addr : std_logic_vector(31 downto 0)) return std_logic_vector is
+      begin
+         if G_MAP and map_v = '0' and addr(31 downto 8) = X"000010" then
+            return X"000020" & addr(7 downto 0);
+         end if;
+         return addr;
+      end function mapped;
 
       -- '1' with a chance of G_STALL percent.
       impure function draw_stall return std_logic is
@@ -324,24 +346,28 @@ begin
 
          ibus_ack_o <= ibus_acc_v;
          if ibus_acc_v = '1' then
+            iaddr_v := mapped(ibus_addr_i & '0');
             if ibus_addr_i & '0' >= C_IO_BASE or window_of(ibus_addr_i & '0') /= 0 then
                ibus_data_o <= (others => '0');
             else
-               ibus_data_o <= mem_read(ibus_addr_i & '1') & mem_read(ibus_addr_i & '0');
+               ibus_data_o <= mem_read(iaddr_v(31 downto 1) & '1') & mem_read(iaddr_v);
             end if;
          end if;
 
          dbus_ack_o <= dbus_acc_v;
          if dbus_acc_v = '1' then
+            daddr_v := mapped(dbus_addr_i);
             if dbus_we_i = '1' then
                if dbus_addr_i = C_COUNTER then
                   count_v := dbus_data_i;
+               elsif G_MAP and dbus_addr_i = C_MAP then
+                  map_v := dbus_data_i(0);
                elsif window_of(dbus_addr_i) /= 0 then
                   mem_write(window_word(dbus_addr_i),
                             window_write(window_of(dbus_addr_i), dbus_addr_i,
                                          mem_read(window_word(dbus_addr_i)), dbus_data_i));
                elsif dbus_addr_i /= C_CONSOLE then
-                  mem_write(dbus_addr_i, dbus_data_i);
+                  mem_write(daddr_v, dbus_data_i);
                end if;
             elsif dbus_addr_i = C_CONSOLE then
                if input_v and not endfile(input_f) then
@@ -353,11 +379,13 @@ begin
             elsif dbus_addr_i = C_COUNTER then
                dbus_data_o <= count_v;
                count_v     := count_v + 1;
+            elsif G_MAP and dbus_addr_i = C_MAP then
+               dbus_data_o <= X"0000000" & "000" & map_v;
             elsif window_of(dbus_addr_i) /= 0 then
                dbus_data_o <= window_read(window_of(dbus_addr_i), dbus_addr_i,
                                           mem_read(window_word(dbus_addr_i)));
             else
-               dbus_data_o <= mem_read(dbus_addr_i);
+               dbus_data_o <= mem_read(daddr_v);
             end if;
          end if;
 
@@ -367,6 +395,7 @@ begin
          if rst_i = '1' then
             ibus_ack_o <= '0';
             dbus_ack_o <= '0';
+            map_v      := '0';
          end if;
       end loop main_loop;
    end process p_mem;

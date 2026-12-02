@@ -1003,6 +1003,11 @@ were ordinary memory, reserved for video. Then bit 8 came to show the
 128 sprites of DEVICES.md §13, whose positions, control words,
 palettes, and bitmaps are there (#226).
 
+Until 2026-12-02, `0xFFFC0000`–`0xFFFC00FF` were ordinary memory in the
+emulator, and a program saw the keys only as the bytes of the console,
+with no key up. Then the words became a block for input, with the
+bitmap of the keys held down and its signature in the first 9 (#233).
+
 ## The codes 0x80 to 0x9F of the character ROM
 
 Until 2026-11-23, the character ROM had blank glyphs at `0x80` to

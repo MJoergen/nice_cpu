@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap sprites short shortfar sound pcm frames
+  fpu fpustack fpudec fpufunc chunky bitmap sprites short shortfar sound pcm frames keys
 OPTS_dest    = -d 0x200:1 -d 0x211:1 -d 0x221:1
 OPTS_selfmod = -d 4:1
 OPTS_addr    = -d 0:1 -d 0x1fffff:1
@@ -98,6 +98,10 @@ OPTS_sprites = $(SPRITE_DUMPS)
 # sprites again with --no-screen-mode, where the sprites' words are
 # memory, which keeps every bit.
 OPTS_sprites_mem = --no-screen-mode $(SPRITE_DUMPS)
+OPTS_keys    = -d 0xfffc0000:10
+# keys again with --no-keys, where the keys and their signature are
+# memory, which keeps what was written.
+OPTS_keys_mem = --no-keys -d 0xfffc0000:10
 OPTS_fpu     = --step-time -d 0x200:24 -d 0xffffff88:8
 # fpu again, with the FPU's words ordinary memory: each read returns the
 # last value written there, or 0.
@@ -184,6 +188,7 @@ programs:
 	$(call check,bitmap_screen2004,test/bitmap.bin)
 	$(call check,bitmap_mem,test/bitmap.bin)
 	$(call check,sprites_mem,test/sprites.bin)
+	$(call check,keys_mem,test/keys.bin)
 	@if cmp -s test/eth.frames.out test/eth.frames.expected; then echo "PASS eth frames"; \
 	else echo "FAIL eth frames"; diff test/eth.frames.expected test/eth.frames.out; exit 1; fi
 	@rm -f test/*.out

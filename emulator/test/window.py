@@ -158,6 +158,17 @@ def test_screen() -> None:
     stop(p)
 
 
+def test_keys() -> None:
+    """The keys held down (DEVICES.md §14) with the window: no key is
+    typed on the dummy driver, so none is held, and the signature and
+    the ignored writes are as without the window."""
+    with open(os.path.join(HERE, "keys.expected")) as f:
+        want = f.read().split("\n")[:7]
+    p = start(["-d", "0xfffc0000:10", os.path.join(HERE, "keys.bin")])
+    expect("keys", read_lines(p, 7), want)
+    stop(p)
+
+
 def test_2004() -> None:
     """With -2004, the window opens with the 25 rows of the screen at
     0x400, and the report at the halt has them. The dummy driver shows no
@@ -530,6 +541,7 @@ def test_link_skip(tmp: str) -> None:
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         test_screen()
+        test_keys()
         test_2004()
         test_poll(tmp)
         test_speed(tmp)
@@ -544,7 +556,7 @@ def main() -> None:
         test_close_link(tmp)
         test_sound(tmp)
         test_player(tmp)
-    print("PASS window (15 tests)")
+    print("PASS window (16 tests)")
 
 
 if __name__ == "__main__":

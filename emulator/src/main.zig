@@ -83,6 +83,9 @@ const usage =
     \\      --no-screen-mode Make the screen's mode word, 0xFFFFFF87, the
     \\                       palette, and the sprites, 0xFFFD0000-0xFFFD7FFF,
     \\                       ordinary memory, for the same.
+    \\      --no-keys        Make the keys held down and their signature,
+    \\                       0xFFFC0000-0xFFFC0008, ordinary memory, for the
+    \\                       same.
     \\      --step-time      Count one microsecond per step in 0xFFFFFF44 and
     \\                       0xFFFFFF45, and in the clock at 0xFFFFFF46-
     \\                       0xFFFFFF49 from 0, rather than the host's time,
@@ -133,6 +136,7 @@ const Options = struct {
     cycle_counter: bool = true,
     fpu: bool = true,
     sound: bool = true,
+    keys: bool = true,
     /// The WAV file of the sound's samples, or "" for none.
     wav: []const u8 = "",
     /// The WAV file of the sample player's samples, or "" for none.
@@ -476,6 +480,8 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
             opts.cycle_counter = false;
         } else if (std.mem.eql(u8, arg, "--no-fpu")) {
             opts.fpu = false;
+        } else if (std.mem.eql(u8, arg, "--no-keys")) {
+            opts.keys = false;
         } else if (std.mem.eql(u8, arg, "--no-sound")) {
             opts.sound = false;
         } else if (std.mem.eql(u8, arg, "--no-font")) {
@@ -814,6 +820,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     cpu.cycle_counter = opts.cycle_counter;
     cpu.fpu_enabled = opts.fpu;
     cpu.sound_enabled = opts.sound;
+    cpu.keys_enabled = opts.keys;
     cpu.mem.fonts = opts.fonts;
     cpu.mem.screen_mode_word = opts.screen_mode_word;
     const wav: ?*WavFile = if (opts.wav.len != 0) try WavFile.open(arena, io, opts.wav, opm.sample_rate) else null;
@@ -1131,6 +1138,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
     cpu.cycle_counter = opts.cycle_counter;
     cpu.fpu_enabled = opts.fpu;
     cpu.sound_enabled = opts.sound;
+    cpu.keys_enabled = opts.keys;
     cpu.mem.fonts = opts.fonts;
     cpu.mem.screen_mode_word = opts.screen_mode_word;
     // The sound runs on through a hold, a pause, and a halt (doc/DEVICES.md §12.3).

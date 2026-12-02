@@ -1446,6 +1446,27 @@ def test_screen_mode() -> None:
     e.stop()
 
 
+def test_keys() -> None:
+    """The keys held down over the link (DEVICES.md §14.1): a write of
+    the keys or of their signature is ignored, and a clear keeps the
+    signature. No key is held without the window. With --no-keys the
+    words are ordinary memory."""
+    keys = 0xFFFC0000
+    e = Emu()
+    e.take(len(HELLO))
+    e.send(write(keys + 7, [5, 0]) + read(keys, 10))
+    e.expect("the keys", ok(keys + 7, 2) + answer(keys, [0] * 8 + [0x4B455953, 0]))
+    # 0x5 clears and stays held.
+    e.send(write(CONTROL, [0x5]) + read(keys + 8, 1))
+    e.expect("the keys after a clear", ok(CONTROL, 1) + answer(keys + 8, [0x4B455953]))
+    e.stop()
+    e = Emu(["--no-keys"])
+    e.take(len(HELLO))
+    e.send(write(keys + 7, [5, 0]) + read(keys + 7, 2))
+    e.expect("--no-keys: memory", ok(keys + 7, 2) + answer(keys + 7, [5, 0]))
+    e.stop()
+
+
 def test_start_reset() -> None:
     """A start gives the FPU its reset values (§6, DEVICES.md §11): an
     empty stack with no flags. 0xFFFFFF02, a reserved word of the I/O
@@ -1548,7 +1569,7 @@ def main() -> None:
             lambda: test_write_regs(regs, at20, count),
             lambda: test_time_skip(skipper), lambda: test_reserved_regs(count),
             lambda: test_old_host(stop, echo), lambda: test_net(spin), test_fpu, test_screen_mode,
-            test_start_reset,
+            test_keys, test_start_reset,
             test_address, test_usage, lambda: test_not_at_0(tmp),
         ]
         for t in tests:

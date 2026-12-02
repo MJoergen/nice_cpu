@@ -614,6 +614,19 @@ pub const frame_addr: u32 = io_base + 0x10;
 /// The microseconds of a frame, when the frame counter counts them.
 pub const frame_us = 16667;
 
+/// The keys held down (DEVICES §14), in the block for input below the
+/// block for video: 8 words of 32 keys each, by USB HID usage ID, and the
+/// signature after them. All 9 words are read-only.
+pub const keys_base: u32 = 0xFFFC_0000;
+pub const key_words = 8;
+pub const keys_signature: u32 = 0x4B45_5953;
+
+/// The word of the keys that `addr` names, 0 to 7, or 8 for the
+/// signature, if it names one.
+fn keysWord(addr: u32) ?u4 {
+    return if (addr -% keys_base <= key_words) @truncate(addr -% keys_base) else null;
+}
+
 /// The word of the performance counters of `TIME_SKIP`, 0xFFFFFF5F (DEVICES §3).
 const time_skip_word: u6 = 0x1F;
 
@@ -919,6 +932,12 @@ pub const Cpu = struct {
     /// The frames that the window has drawn, which the frame counter
     /// reads when `window_frames` is set (DEVICES §1.11).
     frames: u32,
+    /// The keys held down (DEVICES §14), which the window keeps, bit
+    /// `n mod 32` of word `n / 32` for key n. A reset leaves them.
+    keys: [key_words]u32,
+    /// When false, the keys and their signature are ordinary memory
+    /// (`--no-keys`).
+    keys_enabled: bool,
     /// Whether the frame counter counts the window's frames, with
     /// `--window` and the host's time, or the microsecond counter's time.
     window_frames: bool,
@@ -988,6 +1007,8 @@ pub const Cpu = struct {
             .sound_start_ns = 0,
             .sound_us = 0,
             .frames = 0,
+            .keys = @splat(0),
+            .keys_enabled = true,
             .window_frames = false,
             .perf = .{},
             .tod = .{},
@@ -1113,6 +1134,17 @@ pub const Cpu = struct {
         };
     }
 
+    /// The word of the keys that `addr` names, or 8 for their signature,
+    /// if it names one and they are a device, not memory (`--no-keys`).
+    fn keysDevice(self: *const Cpu, addr: u32) ?u4 {
+        return if (self.keys_enabled) keysWord(addr) else null;
+    }
+
+    /// A word of the keys, or their signature (DEVICES §14.1).
+    fn keysRead(self: *const Cpu, i: u4) u32 {
+        return if (i < key_words) self.keys[i] else keys_signature;
+    }
+
     /// The word of the sound that `addr` names, if it names one and the
     /// sound is a device, not memory (`--no-sound`).
     fn soundDevice(self: *const Cpu, addr: u32) ?u3 {
@@ -1179,6 +1211,7 @@ pub const Cpu = struct {
         if (sdWord(addr)) |i| return self.sd.read(i);
         if (netWord(addr)) |i| return self.net.read(i);
         if (ethWord(addr)) |i| return self.eth.read(i);
+        if (self.keysDevice(addr)) |i| return self.keysRead(i);
         if (window(addr)) |n| return windowRead(n, addr, self.mem.read(windowWord(addr)));
         return self.mem.read(addr);
     }
@@ -1238,6 +1271,7 @@ pub const Cpu = struct {
         if (sdWord(addr)) |i| return self.sd.read(i);
         if (netWord(addr)) |i| return self.net.read(i);
         if (ethWord(addr)) |i| return self.eth.read(i);
+        if (self.keysDevice(addr)) |i| return self.keysRead(i);
         if (window(addr)) |n| return windowRead(n, addr, self.mem.peek(windowWord(addr)));
         return self.mem.peek(addr);
     }
@@ -1285,6 +1319,8 @@ pub const Cpu = struct {
             self.net.write(i, value);
         } else if (ethWord(addr)) |i| {
             self.eth.write(i, value, self.station());
+        } else if (self.keysDevice(addr) != null) {
+            // The keys and their signature cannot be written.
         } else if (window(addr)) |n| {
             const w = windowWord(addr);
             try self.mem.write(w, windowWrite(n, addr, self.mem.read(w), value));
@@ -1473,10 +1509,16 @@ pub const Cpu = struct {
 
     /// An instruction fetch (§8.2). It never reaches the I/O range, where
     /// it reads 0 (§8.3), nor the byte windows, where it reads 0 too
-    /// (DEVICES §9).
+    /// (DEVICES §9). The keys are memory to it, as to a data read
+    /// (DEVICES §14.1).
     fn fetch(self: *Cpu) u32 {
         const pc = self.regs[15];
-        const word = if (pc >= io_base or window(pc) != null) 0 else self.mem.read(pc);
+        const word = if (pc >= io_base or window(pc) != null)
+            0
+        else if (self.keysDevice(pc)) |i|
+            self.keysRead(i)
+        else
+            self.mem.read(pc);
         self.regs[15] +%= 1;
         return word;
     }
@@ -2318,6 +2360,43 @@ test "idle reads are the console reads that find no byte and the reads of TIME_L
     cpu.reset();
     try testing.expectEqual(2, cpu.idle_reads);
     try testing.expectEqual(1, cpu.time_reads);
+}
+
+test "the keys held down are read-only, with their signature (DEVICES §14)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    // No key is held, and the signature is "KEYS".
+    for (0..key_words) |i| try testing.expectEqual(0, cpu.read(keys_base + @as(u32, @intCast(i))));
+    try testing.expectEqual(0x4B455953, cpu.read(keys_base + 8));
+    // A read and a peek give the words that the window keeps.
+    cpu.keys[2] = 0x10000;
+    cpu.keys[7] = 0x22;
+    try testing.expectEqual(0x10000, cpu.read(keys_base + 2));
+    try testing.expectEqual(0x22, cpu.peek(keys_base + 7));
+    // A write is ignored, and writes no memory.
+    try cpu.write(keys_base + 2, 0xFFFF_FFFF);
+    try cpu.write(keys_base + 8, 0);
+    try testing.expectEqual(0x10000, cpu.read(keys_base + 2));
+    try testing.expectEqual(0x4B455953, cpu.read(keys_base + 8));
+    try testing.expectEqual(0, cpu.mem.peek(keys_base + 8));
+    // An instruction fetch reads them as a data read does.
+    cpu.regs[15] = keys_base + 8;
+    try testing.expectEqual(0x4B455953, cpu.fetch());
+    // A reset leaves them.
+    cpu.reset();
+    try testing.expectEqual(0x10000, cpu.read(keys_base + 2));
+    // The words around them are memory.
+    try cpu.write(keys_base + 9, 0x66);
+    try testing.expectEqual(0x66, cpu.read(keys_base + 9));
+    try cpu.write(keys_base -% 1, 0x77);
+    try testing.expectEqual(0x77, cpu.read(keys_base -% 1));
+    // With --no-keys, all 9 words are memory.
+    cpu.keys_enabled = false;
+    try testing.expectEqual(0, cpu.read(keys_base + 8));
+    try cpu.write(keys_base + 8, 0x55);
+    try testing.expectEqual(0x55, cpu.read(keys_base + 8));
+    try cpu.write(keys_base + 2, 0x44);
+    try testing.expectEqual(0x44, cpu.peek(keys_base + 2));
 }
 
 test "the frame counter counts frames of the microsecond counter, or of the window (DEVICES §1.11)" {

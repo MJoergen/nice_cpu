@@ -57,6 +57,10 @@ data read returns.
   - [13.1 Memory](#131-memory)
   - [13.2 Showing them](#132-showing-them)
   - [13.3 Programs](#133-programs)
+- [14. Keys held down](#14-keys-held-down)
+  - [14.1 Memory](#141-memory)
+  - [14.2 The emulator](#142-the-emulator)
+  - [14.3 Programs](#143-programs)
 
 ## Memory map
 
@@ -66,6 +70,7 @@ its ordinary memory, is in [emulator/README.md](../emulator/README.md).
 | Address | Words | What |
 |---|---|---|
 | `0x10000000`–`0x5FFFFFFF` | 5 × 2^28 | The byte windows onto words `0x00000000`–`0x03FFFFFF` (§9). |
+| `0xFFFC0000`–`0xFFFC00FF` | 256 | The block for input: the keys held down at `0xFFFC0000`–`0xFFFC0007`, and their signature at `0xFFFC0008` (§14). The other words are reserved for input. With `--no-keys`, the emulator makes the keys and the signature ordinary memory. |
 | `0xFFFD0000`–`0xFFFD7FFF` | 32768 | The block for video: the sprites' positions and control words at `0xFFFD0000`–`0xFFFD00FF`, their palettes at `0xFFFD1000`–`0xFFFD17FF`, and their bitmaps at `0xFFFD4000`–`0xFFFD7FFF` (§13), and the palette of the bitmap mode at `0xFFFD2000`–`0xFFFD20FF` (§1.12). The other words are reserved for video. |
 | `0xFFFE0000`–`0xFFFE1FFF` | 8192 | The font RAM (§1.8). |
 | `0xFFFE2000`–`0xFFFE3FFF` | 8192 | The character ROM (§1.8). |
@@ -141,7 +146,7 @@ With `--window`, the console reads the input of `--input`, if given, and then th
 | F9 to F12 | `ESC [ 20 ~`, `ESC [ 21 ~`, `ESC [ 23 ~`, `ESC [ 24 ~` |
 | Ctrl with a letter | Its control code, `0x01` to `0x1A`, so Ctrl-C is `0x03` |
 
-A character outside ASCII and the other keys give nothing. A held key repeats as the host repeats it.
+A character outside ASCII and the other keys give nothing. A held key repeats as the host repeats it. The keys held down are in a bitmap of their own, apart from these bytes (§14).
 
 With `--link`, the keys and the bytes from the host go into the one input buffer, in the order they arrive, as a board's keyboard and UART share one FIFO (§8). Keys typed while the processor is held or has halted are dropped, and keys typed while it is paused wait in the buffer, as the host's bytes do. A byte of a key waits until the buffer has room for two bytes, so that a byte from the host still finds room. When the host's input ends ([DEBUG.md §7](DEBUG.md#7-transports)), the host's bytes are dropped until the next start or the next connection, but the keys still go into the buffer, as after a break on a board's UART (§8). A read then returns a byte if one waits, and `0x200` otherwise. So a program that reads until the end still ends with the host's input, and one that reads on, as a monitor does, gets the keys.
 
@@ -337,7 +342,7 @@ A test that runs a program with `--step-time` counts the same each time, but a p
 
 `0xFFFFFF02`–`0xFFFFFF07` and `0xFFFFFF11`–`0xFFFFFF1F` are reserved for I/O (§8). No system of this file maps a device there. `0xFFFFFF08`–`0xFFFFFF0F` are the sound's (§12), and `0xFFFFFF10` is the frame counter (§1.11).
 
-These 21 words are all that is free of the 256 words of I/O, so a new device follows a rule. The range holds a device's few control and status words, and every word whose read has a side effect, as an instruction fetch reads 0 there (ISA.md §8.3). What comes in a count, for each sprite, color, or pixel, is a block of memory outside the range, with no side effects, as the screen and the fonts are (§1). An absolute address is a constant word wherever it points (ISA.md §2.3), so a block outside the range costs a program nothing. Of the 21 words, `0xFFFFFF11`–`0xFFFFFF1F` are kept for video, after the frame counter, and `0xFFFFFF02`–`0xFFFFFF07` are spare.
+These 21 words are all that is free of the 256 words of I/O, so a new device follows a rule. The range holds a device's few control and status words, and every word whose read has a side effect, as an instruction fetch reads 0 there (ISA.md §8.3). What comes in a count, for each sprite, color, or pixel, is a block of memory outside the range, with no side effects, as the screen and the fonts are (§1), and the keys held down (§14). An absolute address is a constant word wherever it points (ISA.md §2.3), so a block outside the range costs a program nothing. Of the 21 words, `0xFFFFFF11`–`0xFFFFFF1F` are kept for video, after the frame counter, and `0xFFFFFF02`–`0xFFFFFF07` are spare.
 
 ## 5. SD card
 
@@ -546,6 +551,7 @@ A board that wraps the FPGA core, such as [NiceMonMEGA65](https://github.com/MJo
 - **Byte windows.** A system may leave out the windows of §9. Then a program translated to use them does not run there. NiceMonMEGA65 has them (MJoergen/NiceMonMEGA65#90), on the MEGA65 and the Nexys4DDR, in its RAM, and in its ROM while the ROM is shown. There a read of a byte or a halfword takes a cycle more than a read of a word, for the timing at 100 MHz, which does not change the step counts. An instruction fetch from a window reads the memory that the address aliases (**Aliasing** below).
 - **FPU.** A system may leave out the FPU of §11. Then it has nothing at `0xFFFFFF88`–`0xFFFFFF8F`, and runs integer programs only: the float library, `runtime/float_fpu.nasm`, uses the FPU. A program that nicewasm translates looks for the FPU at start-up, if it uses floats or a function of `math.h` that the float library holds, and traps with code 9 when it finds none ([WASM.md](../translator/WASM.md), Start-up). The check writes `0xFFFFFF88`, `0xFFFFFF8C`, and `0xFFFFFF8D` before it reads `0xFFFFFF8D`. A program written in assembly that joins `runtime/float_fpu.nasm` does not look for the FPU: on a system without one it reads what the system has at those words, and computes wrong results. NiceMonMEGA65 has the FPU from its `V2.2` on, on the MEGA65 and the Nexys4DDR (MJoergen/NiceMonMEGA65#136). Its releases before that have none, and their screen registers are at those words, so a program that uses floats does not run there.
 - **Sound.** A system may leave out the sound of §12. Then it has nothing at `0xFFFFFF08`–`0xFFFFFF0F`, and a program finds that out from `OPM_STATUS`, whose bits 31..16 read `0x2151` only where the sound is (§12.1). A system with the sound may leave out its sample player (§12.7), whose words then read 0. A system that has the sound mixes the samples and converts them to the rate of its output (§12.3). NiceMonMEGA65 has no sound yet (MJoergen/NiceMonMEGA65#176).
+- **Keys.** A system may leave out the bitmap of the keys held down of §14, and a program finds that out from its signature (§14.3). A system with it shows the keys of its keyboard there, by their USB HID usage IDs, and may not show every combination of keys held at once (§14.1). NiceMonMEGA65 does not have it yet: on its releases so far, `0xFFFC0000`–`0xFFFC00FF` reach the RAM, which repeats through the address space (**Aliasing** below), so the signature reads back what was written (MJoergen/NiceMonMEGA65#191).
 - **ROM.** A system may map a ROM at 0 that it can hide, so that a program loads at 0 as in the emulator.
 - **Memory map.** A register whose write changes what memory an address reaches, such as one that hides the ROM, follows [ISA.md §8.2](ISA.md): a board names it in its documents, and the next instruction runs from the memory that the write left. A board builds the pipelined core with the generics `G_MAP_BASE` and `G_MAP_MASK` set to such registers ([hdl/README.md](../hdl/README.md#integrating-the-core)). The emulator has no such register. NiceMonMEGA65 has one at `0xFFFFFF9D`, which hides its ROM (MJoergen/NiceMonMEGA65#177). Until it builds the core of `V3.2` with the generics set, its own documents give the rule for reaching the words that the write changes.
 - **Font.** A board that shows the screen on a display draws it from the font of §1.8, with the same font RAM, character ROM, and base, and its clear makes the font RAM and the base 0. An instruction fetch from `0xFFFE0000`–`0xFFFE3FFF` may reach the board's RAM there instead, as an alias (**Aliasing** below). NiceMonMEGA65 has the font RAM, the character ROM, and the base from its V1.6 (MJoergen/NiceMonMEGA65#71), on the MEGA65 and the Nexys4DDR; there an instruction fetch from the range reads the RAM it aliases. Its ROM has the blocks and arrows of §1.8 at `0x80`–`0x99` from its `V2.6` on (MJoergen/NiceMonMEGA65#171). In its releases before that they are blank, and `0xFFFE3000` reads 0.
@@ -1146,3 +1152,57 @@ To show sprite 0 at (100, 50) with bitmap 5, in the text mode, after its palette
             ?!Z     JMP     no_sprites
 
 The runtime's `nice_sprites_on` does this, and its `nice_sprite_move`, `nice_sprite_show`, `nice_sprite_hide`, `nice_sprite_bitmap`, and `nice_sprite_palette` write the sprites' words ([runtime README](../runtime/README.md#device-routines)).
+
+## 14. Keys held down
+
+The keyboard of the console (§1.5, §8) gives a program bytes, as a terminal sends them: a key when it is pressed, again when it repeats, and nothing when it is released. So a program cannot tell from them how long a key is held, or which keys are held at once, as a game needs to. A system may have a bitmap of the keys held down beside them, which a program reads, once a frame, after the frame counter of §1.11 changes.
+
+### 14.1 Memory
+
+The bitmap is in a block for input, below the block for video (§1.12):
+
+| Address | Words | What |
+|---|---|---|
+| `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down: bit `n mod 32` of word `n / 32` is set while key `n` is held. |
+| `0xFFFC0008` | 1 | The signature, `0x4B455953`, "KEYS" in ASCII. |
+| `0xFFFC0009`–`0xFFFC00FF` | 247 | Reserved for input. In the emulator they are ordinary memory. |
+
+- **The key numbers** are the USB HID usage IDs of the keyboard page, 0x07. A number names a key by its place on the keyboard, not by what it types, so `A` is 0x04 on every layout. The modifiers, 0xE0 to 0xE7, are in the last word.
+- **One key, one bit.** A key sets the bit of its own ID, and only it. A key that a keyboard has on its own, such as the MEGA65's CRSR← and CRSR↑, sets 0x50 or 0x52, and not the bits of Shift and of another key, so that a program that reads Left does not see Right held too.
+- **The console is not changed.** The keys still type into the console as before, and the bits do not depend on it: a key held while its bytes wait for room is shown, and a key that types nothing, such as Shift, Ctrl, or F13, has its bit too.
+- **Reads and writes.** The 9 words are read-only: a write is ignored, also one of the debug link. They are memory to every access: an instruction fetch reads them as a data read does, and `--dump` and the debug link read them. A read has no side effect.
+- **What is not promised.** A keyboard may not show every combination of keys held at once: a matrix may ghost, and a PS/2 or USB keyboard has a limit of its own, so two players choose keys that the keyboard shows together. A program that reads the bitmap once a frame may miss a tap shorter than a frame, whose bytes still reach the console.
+
+A keyboard that has the bitmap gives at least these keys:
+
+| Keys | IDs |
+|---|---|
+| `A` to `Z` | 0x04 to 0x1D |
+| `1` to `9`, `0` | 0x1E to 0x26, 0x27 |
+| Return | 0x28 |
+| Esc | 0x29 |
+| Space | 0x2C |
+| Right, Left, Down, Up | 0x4F, 0x50, 0x51, 0x52 |
+| Left Ctrl | 0xE0 |
+| Left Shift, Right Shift | 0xE1, 0xE5 |
+
+A keyboard with one Ctrl gives 0xE0 for it. The IDs of the other keys are those of the USB HID Usage Tables.
+
+### 14.2 The emulator
+
+With `--window`, the window keeps the bitmap from the key events of SDL, whose scancodes are the HID IDs. A key down sets the key's bit, and a key up clears it. A repeat of a key changes nothing, and a scancode above 0xFF has no bit. When the window loses the focus, it clears the bitmap, as it gets no key up for a key released then. The bitmap follows the keys also while the processor is held, paused, or halted, and a reset and the debug link's clear leave it. Without the window, no key is held.
+
+The emulator has the signature with and without the window. `--no-keys` makes the 9 words ordinary memory, for comparing traces with an FPGA core, whose simulation has no keyboard.
+
+### 14.3 Programs
+
+A program finds out whether the system has the bitmap from the signature: it writes 0 there and reads it back. `0x4B455953` means that the system has the bitmap. A system without it may have RAM there (§8), which keeps the 0, or nothing, which reads 0. A system without a keyboard may have the bitmap, with no key ever held.
+
+To find the bitmap, and then to test the key Left, 0x50, bit 16 of word 2:
+
+                    MOVE    @0xFFFC0008, 0
+                    SUB[M]  R0, @0xFFFC0008, 0x4B455953
+            ?!Z     JMP     no_keys
+                    ...
+                    AND[M]  R0, @0xFFFC0002, 0x10000
+            ?!Z     JMP     left_held

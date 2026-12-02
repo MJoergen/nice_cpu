@@ -1344,7 +1344,8 @@ program.
   `screeninvert`, `chunky`, `bitmap`, `sprites`, and `font` its screen, sprites, and font, with `--color`
   and `--invert-fg`; `clock`, `clockhost`, `time`, `skip`, and `frames`
   the clock of the time of day, the microsecond counter, `TIME_SKIP`, and
-  the frame counter, with `--step-time` or on the host's clock; `sound` and `pcm` the sound and
+  the frame counter, with `--step-time` or on the host's clock; `keys` the
+  keys held down; `sound` and `pcm` the sound and
   its sample player, with `--step-time`, which `tb_opm` and `tb_pcm`
   test by themselves; and `stack` and `trapsym` the
   options `--stack` and `--symbols`. Their memory dumps
@@ -1482,7 +1483,9 @@ program.
   with the generic `G_FPU` false and `--no-fpu`, which leaves the FPU to
   its own tests. `tb_core` has no sound, so its eight words,
   `0xFFFFFF08`–`0xFFFFFF0F` (DEVICES.md §12), are memory there, and
-  `--no-sound` makes them memory in the emulator. The generic `G_FETCH_STATS` false makes the
+  `--no-sound` makes them memory in the emulator. Nor has it the keys
+  held down at `0xFFFC0000`–`0xFFFC0008` (DEVICES.md §14), which
+  `--no-keys` makes memory. The generic `G_FETCH_STATS` false makes the
   fetch statistics read 0 and ignore writes, as in the emulator. The
   instruction counter and the math unit stay, because both sides agree
   on them.
@@ -1525,7 +1528,9 @@ on the emulator and compares them, as `make test` does, with the console
 input on both sides. A program that is the same as another, `.bin` and
 `.input`, runs once: many translator cases come out the same in their
 three modes. The runtime's clock reads the cycle counter, so these
-runs make its two words memory, as the random programs do.
+runs make its two words memory, as the random programs do, and they make
+the emulator's keys held down and their signature (DEVICES.md §14)
+memory with `--no-keys`, as `tb_core` has no keyboard.
 
 `test/programs.py` runs a `.bin` on a core in the simulator and compares its output
 with the emulator's. `--sim` picks GHDL or nvc. `--stall PERCENT` sets `G_STALL` of the memory, and

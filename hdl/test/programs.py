@@ -20,7 +20,9 @@ The runtime's clock reads the microsecond counter, where the core counts
 its own time and the emulator the host's, and the benchmarks read the
 cycle counter, where the core counts cycles and the emulator steps
 (DEVICES.md §3). So their words are memory on both sides:
-G_CYCLE_COUNTER=false and --no-cycle-counter.
+G_CYCLE_COUNTER=false and --no-cycle-counter. tb_core has no keyboard,
+so the emulator's keys held down and their signature (DEVICES.md §14)
+are memory too: --no-keys.
 
 The runs go in parallel, the longest first, as test/core_runs.py
 describes. The VHDL must be analyzed in BUILD already.
@@ -39,7 +41,7 @@ from core_runs import DEFAULT_BUILD, DEFAULT_CORE, DEFAULT_EMU, Core, add_sim_ar
 def emulate(args: argparse.Namespace, binfile: str) -> str:
     """The emulator's trace, output, and exit status of the program."""
     infile = binfile[: -len(".bin")] + ".input"
-    opts = ["--no-cycle-counter", *(["--input", infile] if os.path.exists(infile) else [])]
+    opts = ["--no-cycle-counter", "--no-keys", *(["--input", infile] if os.path.exists(infile) else [])]
     return run_emulator(args.emu, binfile, opts)
 
 

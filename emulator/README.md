@@ -123,6 +123,7 @@ goes through these steps on a small program, and a
 | `--stack` | After the halt or the step limit, print the first value of R13, the lowest since, and the words between them (see Stack below). |
 | `--no-cycle-counter` | Make the cycle counter, the microsecond counter, the clock of the time of day, and the frame counter, `0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, and `0xFFFFFF10`, ordinary memory (see Performance counters and Frame counter below). |
 | `--no-fpu` | Make the floating-point unit, `0xFFFFFF88`–`0xFFFFFF8F`, ordinary memory, as on a system without one (see Floating-point unit below). |
+| `--no-keys` | Make the keys held down and their signature, `0xFFFC0000`–`0xFFFC0008`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Keys held down below). |
 | `--no-sound` | Make the sound, `0xFFFFFF08`–`0xFFFFFF0F`, ordinary memory, as on a system without one (see Sound below). |
 | `--wav FILE` | Write the samples of the sound to FILE, a WAV file of 16-bit stereo at 55930 Hz, from the start to the halt, the step limit, or a signal that ends the run (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--pcm-wav FILE` | Write the samples of the sample player to FILE, as `--wav`, at the rate of its first sample (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
@@ -221,7 +222,8 @@ The console writes to stdout, as without the window. It reads the file of
 `--input`, if given, and then the keys typed into the window, with the
 bytes of DEVICES.md §1, and not stdin. A read with no byte waiting returns
 0, and a read never returns `0x200`. The keys wait in a buffer of 2048
-bytes, and a key whose bytes do not all fit is dropped.
+bytes, and a key whose bytes do not all fit is dropped. The window also
+keeps the bitmap of the keys held down (Keys held down below).
 
 The emulator runs as fast as the host can, as without the window, and the
 microsecond counter keeps the host's time (DEVICES.md §1.6). While the
@@ -287,7 +289,7 @@ window ends niceemu with status 0, as a signal does.
 `test/window.py` runs niceemu with SDL's dummy video driver
 (`SDL_VIDEODRIVER=dummy`), which needs no display, but can type no key and
 close no window. It checks the report at the halt with `--color`, and
-with `-2004` and its 25 rows, the
+with `-2004` and its 25 rows, that no key is held, the
 reads of `--input` and then 0, that stdin is not read, that the default is
 faster than `--speed 1000000`, that a program that polls the console
 sleeps, that a long skip with `--speed` goes a chunk at a time, that
@@ -341,7 +343,10 @@ address twice and a file with no words are errors.
 |---|---|---|
 | `0x00000000`–`0x0FFFFFFF` | 268435456 | Ordinary memory. Programs load at 0, or at `0x8000` under a monitor in ROM, as a stand-in for one at 0 shows (runtime/ABI.md, "Programs under a monitor"). |
 | `0x10000000`–`0x5FFFFFFF` | 1342177280 | Byte windows (DEVICES.md §9). A data access reaches a word, a byte, or a halfword of words `0x00000000`–`0x03FFFFFF`. Instruction fetches read 0. |
-| `0x60000000`–`0xFFFCFFFF` | 2684157952 | Ordinary memory. |
+| `0x60000000`–`0xFFFBFFFF` | 2684092416 | Ordinary memory. |
+| `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down (DEVICES.md §14), read-only. With `--no-keys`, ordinary memory. |
+| `0xFFFC0008` | 1 | The keys' signature, `0x4B455953`, read-only. With `--no-keys`, ordinary memory. |
+| `0xFFFC0009`–`0xFFFCFFFF` | 65527 | Ordinary memory, reserved for input up to `0xFFFC00FF` (DEVICES.md §14.1). |
 | `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31 and 6..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD0100`–`0xFFFD0FFF` | 3840 | Ordinary memory, reserved for video (DEVICES.md §13.1). |
 | `0xFFFD1000`–`0xFFFD17FF` | 2048 | The sprites' palettes (DEVICES.md §13). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
@@ -474,6 +479,24 @@ the read, with no work in each step. A read of it is an idle read, as
 one of `TIME_LO` is (Window above). A write is ignored, and `--dump` shows
 the count. `test/frames.nasm` checks it with `--step-time`, and with
 `--no-cycle-counter`, where it is memory.
+
+### Keys held down
+
+The keys held down of DEVICES.md §14 are at `0xFFFC0000`–`0xFFFC0007`,
+bit `n mod 32` of word `n / 32` for the key with the USB HID usage ID
+n, and the signature `0x4B455953` at `0xFFFC0008`. All 9 words are
+read-only: a write is ignored, also over the debug link. An instruction
+fetch reads them as a data read does. With `--window`, the window keeps
+the bitmap from SDL's key down and key up events, whose scancodes are
+those IDs: a repeat changes nothing, a scancode above 0xFF has no bit,
+and the window clears the bitmap when it loses the focus. The bitmap
+follows the keys while the processor is held, paused, or halted, and a
+reset and the link's clear keep it. Without the window, no key is held.
+`--no-keys` makes the 9 words ordinary memory. `test/keys.nasm` checks
+the words, the ignored writes, and the reserved word after them, and
+`keys_mem` runs it again with `--no-keys`. The update of the bitmap
+from an event is a function of `src/keys.zig` with unit tests, as no
+key can be typed in `test/window.py`, which checks that none is held.
 
 ### Floating-point unit
 
@@ -711,6 +734,9 @@ back. A host that refuses the namespace, or has no `/dev/net/tun` or
 Instruction fetches from `0xFFFFFF00`–`0xFFFFFFFF` read 0, as ISA.md §8.3
 requires, whatever the memory there holds. So a program that runs into the
 I/O range runs through it as NOPs. `test/iofetch.nasm` shows this.
+Outside the range, a fetch reads what a data read does, the keys held
+down of DEVICES.md §14 among them, except in the byte windows, where it
+reads 0 (DEVICES.md §9).
 
 All 2³² words of memory exist, and addresses wrap from `0xFFFFFFFF` to 0
 (ISA.md §1.1). Memory is allocated in pages of 4096 words when a nonzero
@@ -869,7 +895,9 @@ but `h` (DEBUG.md §9). And it checks that the reserved registers
 control register, read 0 and take no write, and that the range answers
 while the program runs. And it checks the screen's mode word, the
 palette, and a sprite's words over the link, that a clear makes them
-0, and that `--no-screen-mode` holds after a clear.
+0, and that `--no-screen-mode` holds after a clear. And it checks that
+a write of the keys held down or of their signature is ignored, that a
+clear keeps the signature, and that `--no-keys` makes them memory.
 Then `test/wav.py` checks the files of `--wav` and `--pcm-wav` (Sound
 above), and `test/udp.py` checks the frames over the socket of `--eth-udp`
 (Ethernet frames above), and `test/tap.py` the same through

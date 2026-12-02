@@ -52,6 +52,9 @@ for it. A bitmap mode shows 320×256 pixels in 256 colors of a palette
 of 24 bits, and a frame counter at `0xFFFFFF10` counts the frames of
 the display, so that a program draws without tearing (#227). 128
 sprites of 32×32 pixels in 16 colors each move over each mode (#226).
+A bitmap at `0xFFFC0000` shows the keys held down, by their USB HID
+usage IDs, so that a game reads several keys at once and how long each
+is held (#233).
 A store
 to a register that changes the memory map, such as one that hides a
 ROM, takes effect for the next instruction, on a system that names the
@@ -101,6 +104,13 @@ memory (#230). The debug link stays version `0x10`.
   `0xFFFD4000`–`0xFFFD7FFF`, where the words were ordinary memory: a
   control word keeps bits 31 and 6..0, and a palette word bits 23..0.
   `--no-screen-mode` makes them memory too.
+- **`0xFFFC0000`–`0xFFFC0008` are the keys held down and their
+  signature** (#233, DEVICES.md §14), where the words were ordinary
+  memory in the emulator. All 9 are read-only, and a write is ignored.
+  `0xFFFC0009`–`0xFFFC00FF` are reserved for input, and stay memory in
+  the emulator. `--no-keys` makes the 9 words memory. On NiceMonMEGA65
+  up to its `V3.0` they are RAM, so a program finds no signature
+  there.
 - **A store that changes the memory map** (#228, ISA.md §8.2) takes
   effect for the next instruction, its fetches included, if the system
   names the register; before, which words ran after it was undefined.
@@ -132,6 +142,10 @@ memory (#230). The debug link stays version `0x10`.
 - DEVICES.md §13 is new: the sprites, their memory, how they show, and
   how a program finds them. §1.3, §1.10, §1.12, the address map, and
   the **Screen** note of §8 follow.
+- DEVICES.md §14 is new: the keys held down, by their USB HID usage
+  IDs, the keys that a keyboard gives at least, the emulator's, and how
+  a program finds them. §1.5, §4, the address map, and a **Keys** note
+  of §8 follow.
 - The **debug link** note of DEVICES.md §5 lets a host do an Init of
   the card of a paused program when the card is present and neither
   ready nor changed, if it then selects another slot and the
@@ -175,6 +189,12 @@ memory (#230). The debug link stays version `0x10`.
   the bits that their words keep, with and without
   `--no-screen-mode`; `errors.py` checks bit 8 of the mode word, and
   `link.py` the words over a clear.
+- The keys held down (#233), which the window keeps from SDL's key
+  events, and clears when it loses the focus, and `--no-keys`. A unit
+  test checks the bits of key events, another the words, their reads,
+  writes, and fetches, and `--no-keys`. The probe `keys` checks the
+  words with and without `--no-keys`, `link.py` a write over the link
+  and a clear, and the window's test that no key is held.
 
 **Runtime (`runtime/`)**
 
@@ -251,6 +271,8 @@ memory (#230). The debug link stays version `0x10`.
   where 7 did. In the `timing` flow they are 0.151, 2.083, and 2.601,
   where they were 0.271, 2.154, and 2.453, and all 7 meet it, where 5
   did. The core's changes are inside the range of the spread.
+- `make programs` and the random programs run the emulator with
+  `--no-keys` (#233), as `tb_core` has no keyboard.
 
 ## V3.1 (2026-11-30)
 

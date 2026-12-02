@@ -425,8 +425,9 @@ endef
 # and so are the screen's mode word, the palette, and the sprites:
 # --no-screen-mode. So is the FPU, in both, which leaves it to its own
 # tests: G_FPU=false and --no-fpu. The sound, which tb_core does not have,
-# is memory too: --no-sound. The fetch statistics read 0 and ignore writes
-# in both: G_FETCH_STATS=false. random_prog.py writes the program. The seeds
+# is memory too: --no-sound, and so are the keys held down: --no-keys.
+# The fetch statistics read 0 and ignore writes in both:
+# G_FETCH_STATS=false. random_prog.py writes the program. The seeds
 # of PAUSE_SEEDS run again with random pauses, as random_pause_N, and with
 # pauses held for a random time, as random_hold_N (G_PAUSE and G_PAUSE_HOLD
 # of test/tb_core.vhd), which must not change the trace. In check_random,
@@ -445,7 +446,7 @@ define check_random
 	  -gG_TRACE_FILE=core.out -gG_MAX_STEPS=$(RANDOM_STEPS) -gG_STALL=$(RANDOM_STALL) -gG_SEED=$(1) \
 	  -gG_CYCLE_COUNTER=false -gG_FETCH_STATS=false -gG_FPU=false $(2)) > core.log 2>&1); \
 	  echo "exit $$?" >> $(RUNDIR)/core.out
-	@$(EMU) -t -n $(RANDOM_STEPS) --no-cycle-counter --no-font --no-screen-mode --no-fpu --no-sound $(BUILD)/random_$(1).bin \
+	@$(EMU) -t -n $(RANDOM_STEPS) --no-cycle-counter --no-font --no-screen-mode --no-fpu --no-sound --no-keys $(BUILD)/random_$(1).bin \
 	  < /dev/null > $(RUNDIR)/core.expected; echo "exit $$?" >> $(RUNDIR)/core.expected
 	@if cmp -s $(RUNDIR)/core.expected $(RUNDIR)/core.out; then echo "PASS $(CORE) random$(3) $(1)"; \
 	else echo "FAIL $(CORE) random$(3) $(1)"; cat $(RUNDIR)/core.log; \

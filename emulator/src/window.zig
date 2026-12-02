@@ -224,7 +224,7 @@ pub const Window = struct {
             left -= wait;
         }
         while (got) : (got = c.SDL_PollEvent(&ev)) {
-            if (!self.handle(&ev)) return false;
+            if (!self.handle(cpu, &ev)) return false;
         }
         const now = c.SDL_GetTicks();
         if (now -% self.drawn_at >= redraw_ms) {
@@ -237,11 +237,17 @@ pub const Window = struct {
         return true;
     }
 
-    /// Queue the bytes of a key event. Returns false for a close.
-    fn handle(self: *Window, ev: *const c.SDL_Event) bool {
+    /// Queue the bytes of a key event, and keep the keys held down
+    /// (doc/DEVICES.md §14). Returns false for a close.
+    fn handle(self: *Window, cpu: *Cpu, ev: *const c.SDL_Event) bool {
         switch (ev.type) {
             c.SDL_EVENT_QUIT, c.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
+            c.SDL_EVENT_KEY_UP => keys.press(&cpu.keys, @intCast(ev.key.scancode), false),
+            // No key up comes for a key released while the window does not
+            // have the focus.
+            c.SDL_EVENT_WINDOW_FOCUS_LOST => cpu.keys = @splat(0),
             c.SDL_EVENT_KEY_DOWN => {
+                keys.press(&cpu.keys, @intCast(ev.key.scancode), true);
                 if (control(ev.key.key, ev.key.mod)) |b| {
                     self.queue.push(&.{b});
                 } else if (key(ev.key.key)) |k| self.queue.push(keys.bytes(k));

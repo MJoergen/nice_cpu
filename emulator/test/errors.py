@@ -147,6 +147,8 @@ RUNS: List[Tuple[str, List[str], int, List[str]]] = [
      ["Stopped at the step limit after 5 steps, PC=00000005"]),
     ("00000000 00000000", ["-n", "5", "--no-fpu"], 3,
      ["Stopped at the step limit after 5 steps, PC=00000005"]),
+    ("00000000 00000000", ["-n", "5", "--no-keys"], 3,
+     ["Stopped at the step limit after 5 steps, PC=00000005"]),
     # The lines of a .bin file and of an --eth-in file may end with CR LF.
     ("00000000 00000000\r\n00000001 0c000000\r", [], 0, ["Halted (HALT) after 2 steps, PC=00000002"]),
     ("00000000 0c000000", ["--eth-in", "crlf.eth"], 0, ["Halted (HALT) after 1 steps, PC=00000001"]),

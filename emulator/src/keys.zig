@@ -1,5 +1,6 @@
-//! The bytes of the window's keys (doc/DEVICES.md §1), as xterm sends them.
-//! It needs no SDL, so its tests run in every build.
+//! The bytes of the window's keys (doc/DEVICES.md §1), as xterm sends them,
+//! and the keys held down (§14). It needs no SDL, so its tests run in every
+//! build.
 
 const std = @import("std");
 const Input = @import("cpu.zig").Input;
@@ -47,6 +48,21 @@ pub fn ctrl(c: u8) ?u8 {
 /// those drops the character.
 pub fn typed(b: u8) bool {
     return b >= 0x20 and b < 0x7F;
+}
+
+/// The keys held down (doc/DEVICES.md §14): bit `n mod 32` of word `n / 32`
+/// is set while the key with the USB HID usage ID n is held. SDL's
+/// scancodes are those IDs.
+pub const Held = [8]u32;
+
+/// `held` after a key down, or a key up, of `scancode`. A scancode above
+/// 0xFF has no bit. A repeat is a key down of a key held, so it changes
+/// nothing.
+pub fn press(held: *Held, scancode: u32, down: bool) void {
+    if (scancode > 0xFF) return;
+    const bit = @as(u32, 1) << @as(u5, @truncate(scancode));
+    const w = &held[scancode / 32];
+    if (down) w.* |= bit else w.* &= ~bit;
 }
 
 /// The console's input with the window: the bytes of `--input`, if given,
@@ -98,6 +114,35 @@ pub const Queue = struct {
 };
 
 const testing = std.testing;
+
+test "a key down sets the bit of its ID, and a key up clears it (DEVICES §14)" {
+    var held: Held = @splat(0);
+    // A: 0x04, bit 4 of word 0. Left: 0x50, bit 16 of word 2. Right Shift:
+    // 0xE5, bit 5 of word 7. 0xFF: bit 31 of word 7.
+    press(&held, 0x04, true);
+    press(&held, 0x50, true);
+    press(&held, 0xE5, true);
+    press(&held, 0xFF, true);
+    try testing.expectEqual(Held{ 0x10, 0, 0x10000, 0, 0, 0, 0, 0x8000_0020 }, held);
+    // A repeat changes nothing.
+    press(&held, 0x50, true);
+    try testing.expectEqual(0x10000, held[2]);
+    // A key up clears its bit alone: Right, 0x4F, bit 15 of word 2, stays
+    // held. A key up of a key not held changes nothing.
+    press(&held, 0x4F, true);
+    press(&held, 0x50, false);
+    try testing.expectEqual(0x8000, held[2]);
+    press(&held, 0x51, false);
+    try testing.expectEqual(0x8000, held[2]);
+    press(&held, 0x4F, false);
+    try testing.expectEqual(Held{ 0x10, 0, 0, 0, 0, 0, 0, 0x8000_0020 }, held);
+    // A scancode above 0xFF has no bit: SDL's are up to 0x1FF.
+    press(&held, 0x100, true);
+    press(&held, 0x1FF, true);
+    try testing.expectEqual(Held{ 0x10, 0, 0, 0, 0, 0, 0, 0x8000_0020 }, held);
+    press(&held, 0x104, false);
+    try testing.expectEqual(0x10, held[0]);
+}
 
 test "the bytes of the keys, as in DEVICES.md" {
     try testing.expectEqualStrings("\x0d", bytes(.enter));

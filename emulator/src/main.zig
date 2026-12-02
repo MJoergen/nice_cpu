@@ -8,6 +8,7 @@ const sector_bytes = @import("cpu.zig").sector_bytes;
 const screen_mode = @import("cpu.zig").screen_mode;
 const mode_chunky = @import("cpu.zig").mode_chunky;
 const mode_bitmap = @import("cpu.zig").mode_bitmap;
+const modeOf = @import("cpu.zig").modeOf;
 const palette = @import("cpu.zig").palette;
 const palette_words = @import("cpu.zig").palette_words;
 const Link = @import("link.zig").Link;
@@ -1298,7 +1299,7 @@ fn printMemory(out: *std.Io.Writer, cpu: *const Cpu, d: Dump) !void {
 /// foreground is inverted. The sprites (doc/DEVICES.md §13) are not
 /// printed.
 fn printScreen(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool, invert: bool) !void {
-    switch (@import("cpu.zig").modeOf(cpu.peek(screen_mode))) {
+    switch (modeOf(cpu.peek(screen_mode))) {
         mode_chunky => return printChunky(out, cpu, base, size, color),
         mode_bitmap => return printBitmap(out, cpu, base, size, color),
         else => {},

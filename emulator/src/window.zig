@@ -303,8 +303,6 @@ pub const Window = struct {
     }
 };
 
-/// The control code of a key event: Ctrl with a letter, but not with Alt
-/// too, as AltGr is Ctrl and Alt on some layouts, and types a character.
 /// The size of a window of `width`×`height` whose frame, its borders
 /// included, fits into the room of `room_w`×`room_h`: its own size if it
 /// fits, or else scaled down, with the same aspect.
@@ -348,6 +346,8 @@ fn fit(window: *c.SDL_Window, width: c_int, height: c_int) void {
     _ = c.SDL_SyncWindow(window);
 }
 
+/// The control code of a key event: Ctrl with a letter, but not with Alt
+/// too, as AltGr is Ctrl and Alt on some layouts, and types a character.
 fn control(code: c.SDL_Keycode, mod: c.SDL_Keymod) ?u8 {
     if (mod & c.SDL_KMOD_CTRL == 0 or mod & c.SDL_KMOD_ALT != 0) return null;
     if (code >= 0x80) return null;

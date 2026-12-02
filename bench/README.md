@@ -610,14 +610,14 @@ from the emulator:
 On the pipelined core, `make core CORE_PROGRAMS=float` gives:
 
     phase      instructions       cycles  result
-    convert          40743       111447  97943df8  ok
+    convert          40743       111063  97943df8  ok
     dot32             4686        14954  c0c723f7  ok
     dot64             6309        16590  ba3319ea  ok
-    mandel          106727       377603  4c25faf9  ok
-    norm             11077        38050  7703cd00  ok
-    total           169542       558644
+    mandel          106727       375060  4c25faf9  ok
+    norm             11077        37810  7703cd00  ok
+    total           169542       555477
 
-That is 3.30 cycles per instruction. `make cycles` gives 560593. The
+That is 3.28 cycles per instruction. `make cycles` gives 557512. The
 FPU's unit takes 13 cycles for an `ADD` and 15 for a `MUL` of normal
 operands, and the FPU about 2 more for the command. Issue
 [#164](https://github.com/MJoergen/nice_cpu/issues/164) lists ways to
@@ -637,7 +637,7 @@ more, and the emulator gives:
     total            84393        84523
 
 That is 50% fewer instructions than with the calls. On the pipelined core
-it takes 315206 cycles, 44% fewer than 558644, at 3.73 per instruction,
+it takes 315206 cycles, 43% fewer than 555477, at 3.73 per instruction,
 and `make cycles` gives 303799. The top-level `make slow` runs `float`
 and `float_inline` on both cores, and `release.py figures` checks that
 this section quotes their cycles on the pipelined core.

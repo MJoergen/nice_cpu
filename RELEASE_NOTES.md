@@ -260,6 +260,10 @@ stays version `0x10`.
   draws 46.5 frames a second at 100 MHz as translated, and 88.6 with
   `--trust-alignment --byte-windows`, of which the copy of a frame
   takes 84542 cycles (#230).
+- `float.c` takes 555477 cycles on the pipelined core, where 558644,
+  with the same instructions: the routines that the runtime gained move
+  the float library's code. `make cycles` gives 557512, where 560593.
+  With `--inline-fpu` it still takes 315206, now 43% fewer.
 
 **Demo (`demo/`)**
 
@@ -284,6 +288,10 @@ stays version `0x10`.
   did. The core's changes are inside the range of the spread.
 - `make programs` and the random programs run the emulator with
   `--no-keys` (#233), as `tb_core` has no keyboard.
+- The FPU's timing is that of V3.1, as nothing under `hdl/src/fpu*`
+  changed: `make timing UNIT=fpu` leaves 0.460 ns on its own paths,
+  which misses its budget of 1.0 ns by less than one run varies, and
+  the medians of `make timing-spread UNIT=fpu` are 1.026 and 0.879 ns.
 
 ## V3.1 (2026-11-30)
 

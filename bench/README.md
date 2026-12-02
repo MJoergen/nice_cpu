@@ -46,7 +46,8 @@ joined with the float library, `runtime/float_fpu.nasm`, which uses the
 FPU, and go to `build/`. `make core`, `core-dhry`, and `core-coremark`
 run them with the FPU, `hdl/src/fpu.vhd`.
 
-`bench.wasm`, `float.wasm`, `dhrystone/dhry.wasm`, and `coremark/coremark.wasm` are checked in, so `make` and
+`bench.wasm`, `float.wasm`, `dhrystone/dhry.wasm`,
+`coremark/coremark.wasm`, and `ray.wasm` are checked in, so `make` and
 `make test` need only Python 3 and the emulator, as the translator's
 tests do. `make wasm` needs clang with the wasm32 target and wasm-ld, and
 it builds `runtime/libc/libc.a` first.

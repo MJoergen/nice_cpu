@@ -1206,3 +1206,5 @@ To find the bitmap, and then to test the key Left, 0x50, bit 16 of word 2:
                     ...
                     AND[M]  R0, @0xFFFC0002, 0x10000
             ?!Z     JMP     left_held
+
+The runtime's `nice_keys_present` and `nice_key_down` do this ([runtime README](../runtime/README.md#device-routines)).

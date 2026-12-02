@@ -15,7 +15,7 @@ EMU = ../emulator/zig-out/bin/niceemu
 # with R1 = 0, which leaves the output on the console.
 TESTS = start start_wasm start_mon start_wasm_mon start_wasm_trap_mon exit exit_mon console_mon \
   mul trap div div64 mul64 bits clz isqrt device edge trapvec trapreport trapreport_big \
-  trapreport_nofpu bitmap sprites
+  trapreport_nofpu bitmap sprites keys
 SOFT_TESTS = mul div mul64 div64 edge bits clz isqrt
 START_start_wasm = start_wasm.nasm
 START_start_mon  = start_mon.nasm
@@ -56,6 +56,10 @@ OPTS_trapvec    = -d 0x6:1 -d 0x1a:3
 OPTS_device     = -s -d 0x4e:8 -d 0xffff0000:3 -d 0xffff0052:1 -d 0xffff09fe:2
 INPUT_device    = test/device.input
 OPTS_bitmap     = --step-time -d 0xfffd2000:8 -d 0xfffd206d:1 -d 0xfffd20f8:8 -d 0xffff0000:1 -d 0xffff4fff:2
+OPTS_keys       = -d 0xfffc0000:9
+# keys again with --no-keys, where the keys and their signature are
+# memory, as on the cores of hdl/, and keep what the test writes.
+OPTS_keys_mem   = --no-keys -d 0xfffc0000:9
 OPTS_sprites    = -d 0xffffff87:1 -d 0xfffd0000:2 -d 0xfffd00fe:2 -d 0xfffd17f0:16 -d 0xfffd4280:1 -d 0xfffd42ff:2
 # The tests that are not kept for the cores (below): bitmap waits for the
 # frame counter, and sprites reads back a mode word that has no mode,
@@ -71,10 +75,11 @@ define keep
 endef
 
 # $(1) is the name of the run, $(2) the test, and $(3) the muldiv file.
+# The run's options are OPTS_$(1), if there are any, or else the test's.
 define check
 	@cat $(PRE_$(2)) $(or $(START_$(2)),start.nasm) test/$(2).nasm lib.nasm $(3) $(AFTER_$(2)) > test/$(1).out.nasm
 	@$(ASM) -o test/$(1).out.bin test/$(1).out.nasm
-	@$(EMU) $(OPTS_$(2)) $(if $(INPUT_$(2)),--input $(INPUT_$(2))) test/$(1).out.bin > test/$(1).out; \
+	@$(EMU) $(or $(OPTS_$(1)),$(OPTS_$(2))) $(if $(INPUT_$(2)),--input $(INPUT_$(2))) test/$(1).out.bin > test/$(1).out; \
 	  echo "exit $$?" >> test/$(1).out
 	$(if $(filter $(2),$(NOKEEP)),,$(call keep,test/$(1).out.bin,$(INPUT_$(2)),$(1)))
 	@if cmp -s test/$(1).out test/$(1).expected; then echo "PASS $(1)"; \
@@ -146,6 +151,7 @@ endef
 test: emulator
 	$(foreach t,$(TESTS),$(call check,$(t),$(t),muldiv_mpu.nasm))
 	$(foreach t,$(SOFT_TESTS),$(call check,$(t)_soft,$(t),muldiv_soft.nasm))
+	$(call check,keys_mem,keys,muldiv_mpu.nasm)
 	$(foreach t,$(ZIG_TESTS) $(RUST_TESTS),$(call check_wasm,$(t),$(t)))
 	@$(PYTHON) test/float_fpu.py
 	@$(PYTHON) test/colors.py

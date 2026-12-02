@@ -1,6 +1,6 @@
 // The device routines of nice.h, with "ab" as the console input. main
 // returns the number of checks of the counters, the screen, the bitmap
-// mode, the sprites, and the square root that fail, 0. It does not wait for
+// mode, the sprites, the keys, and the square root that fail, 0. It does not wait for
 // a frame, as the cores of hdl/, which run it too, have no frame counter.
 #include <nice.h>
 #include <stdio.h>
@@ -85,6 +85,16 @@ int main(void)
     fails += nice_peek(NICE_SPRITE_BITMAPS + 128 * 5) != 0x12345678;
     fails += nice_peek(NICE_SPRITE_BITMAPS + 128 * 5 + 127) != 0x9ABCDEF0;
     fails += nice_peek(NICE_SPRITE_BITMAPS + 128 * 6) != 0;
+
+    // The keys held down (DEVICES.md §14): Left's bit is written, which
+    // the emulator ignores, where the signature is there and no key is
+    // held. On the cores of hdl/, and with --no-keys, the words are
+    // memory, the signature keeps the 0, and Left reads held. Right is
+    // held in neither.
+    int present = nice_keys_present();
+    nice_poke(NICE_KEYS + NICE_KEY_LEFT / 32, 1u << NICE_KEY_LEFT % 32);
+    fails += nice_key_down(NICE_KEY_LEFT) != !present;
+    fails += nice_key_down(NICE_KEY_RIGHT) != 0;
 
     // The square root, with the math unit: 99 = 9^2 + 18, the largest
     // radicand, and 10^18 - 1, just below (10^9)^2.

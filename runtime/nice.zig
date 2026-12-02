@@ -41,6 +41,8 @@ extern "env" fn nice_sprite_hide(n: i32) void;
 // Take the words' word address.
 extern "env" fn nice_sprite_bitmap(b: i32, bitmap: u32) void;
 extern "env" fn nice_sprite_palette(n: i32, colors: u32) void;
+extern "env" fn nice_keys_present() i32;
+extern "env" fn nice_key_down(id: i32) i32;
 
 /// Writes c to the console.
 pub fn putc(c: u8) void {
@@ -153,6 +155,27 @@ pub const sprite_size = 32;
 pub const sprite_bitmap_words = 128;
 pub const sprite_cols = 640;
 pub const sprite_rows = 512;
+/// The keys held down of doc/DEVICES.md §14: bit id % 32 of the word at
+/// `keys` + id / 32 is set while the key with the USB HID usage ID id is
+/// held, and `keys_signature` reads `keys_id` where the system has them.
+/// The letters follow `key_a` in order, to 0x1D for Z, and the digits 1 to
+/// 9 `key_1`, to 0x26; 0 is `key_0`.
+pub const keys: u32 = 0xFFFC0000;
+pub const keys_signature: u32 = 0xFFFC0008;
+pub const keys_id: u32 = 0x4B455953;
+pub const key_a: u32 = 0x04;
+pub const key_1: u32 = 0x1E;
+pub const key_0: u32 = 0x27;
+pub const key_return: u32 = 0x28;
+pub const key_esc: u32 = 0x29;
+pub const key_space: u32 = 0x2C;
+pub const key_right: u32 = 0x4F;
+pub const key_left: u32 = 0x50;
+pub const key_down: u32 = 0x51;
+pub const key_up: u32 = 0x52;
+pub const key_lctrl: u32 = 0xE0;
+pub const key_lshift: u32 = 0xE1;
+pub const key_rshift: u32 = 0xE5;
 
 /// The colors of a screen word (doc/DEVICES.md §1.1): fg_* in bits 19..8, the
 /// foreground, and bg_* in bits 31..20, the background. A color is a
@@ -254,6 +277,18 @@ pub fn spriteBitmap(b: u32, bitmap: *const [sprite_bitmap_words]u32) void {
 /// transparent.
 pub fn spritePalette(n: u32, colors: *const [16]u32) void {
     nice_sprite_palette(@intCast(n), base() + @intFromPtr(colors) / 4);
+}
+
+/// Whether the system has the keys held down (doc/DEVICES.md §14). It
+/// writes 0 to their signature and reads it back.
+pub fn keysPresent() bool {
+    return nice_keys_present() != 0;
+}
+
+/// Whether the key with the USB HID usage ID `id` is held, such as
+/// `key_left`.
+pub fn keyDown(id: u8) bool {
+    return nice_key_down(id) != 0;
 }
 
 fn drain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {

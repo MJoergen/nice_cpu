@@ -70,6 +70,8 @@ __nice.sprites  .EQU    0xFFFD0000      ; the sprites' positions (DEVICES.md §1
 __nice.controls .EQU    0xFFFD0001      ; and their control words
 __nice.colors   .EQU    0xFFFD1000      ; their palettes
 __nice.bitmaps  .EQU    0xFFFD4000      ; their bitmaps
+__nice.keys     .EQU    0xFFFC0000      ; the keys held down (DEVICES.md §14)
+__nice.keysig   .EQU    0xFFFC0008      ; and their signature
 
 ; nice_putc: writes bits 7..0 of R1 through ___putc_vector, the word of the
 ; start-up code that holds the routine that writes one character. The
@@ -308,4 +310,25 @@ _nice_sprite_palette
                 MOVE    @R1++, @R2++
                 DEC[M]  R3, R3
         ?!Z     JMPR    :-
+                RET
+
+; nice_keys_present: returns 1 in R1 if the system has the keys held down
+; (DEVICES.md §14.3), or else 0. It writes 0 to their signature and reads
+; it back, which a system without them reads as 0. 5 steps. Uses the
+; flags.
+_nice_keys_present
+                MOVE    @__nice.keysig, R0
+                SUB[M]  R0, @__nice.keysig, 0x4B455953
+                MOVE    R1, 0
+        ?Z      MOVE    R1, 1
+                RET
+
+; nice_key_down: returns 1 in R1 while the key with the USB HID usage ID
+; R1, 0 to 255, is held (DEVICES.md §14.1), or else 0: bit R1 mod 32 of
+; word R1 / 32. 5 steps. Uses R2.
+_nice_key_down
+                SHR     R2, R1, 5
+                AND     R1, R1, 31
+                SHR     R1, @__nice.keys[R2], R1
+                AND     R1, R1, 1
                 RET

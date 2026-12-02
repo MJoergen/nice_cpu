@@ -88,6 +88,14 @@ void nice_sprite_hide(int n);
 void nice_sprite_bitmap(int b, const unsigned *bitmap);
 void nice_sprite_palette(int n, const unsigned *colors);
 
+// The keys held down (DEVICES.md §14). nice_keys_present returns 1 if the
+// system has them, or else 0: it writes 0 to their signature and reads it
+// back. nice_key_down returns 1 while the key with the USB HID usage ID
+// id, 0 to 255, is held, or else 0; NICE_KEY_* name the IDs of the keys
+// that a keyboard gives at least.
+int nice_keys_present(void);
+int nice_key_down(int id);
+
 #define NICE_SCREEN_COLS 80
 #define NICE_SCREEN_ROWS 32
 // The blank that nice_screen_clear writes: a space in white on black, the
@@ -182,6 +190,27 @@ void nice_sprite_palette(int n, const unsigned *colors);
 #define NICE_SPRITE_BITMAP_WORDS 128
 #define NICE_SPRITE_COLS 640
 #define NICE_SPRITE_ROWS 512
+// The keys held down of DEVICES.md §14: bit id % 32 of the word at
+// NICE_KEYS + id / 32 is set while the key with the USB HID usage ID id is
+// held, and NICE_KEYS_SIGNATURE reads NICE_KEYS_ID where the system has
+// them. The letters follow NICE_KEY_A in order, to 0x1D for Z, and the
+// digits 1 to 9 NICE_KEY_1, to 0x26; 0 is NICE_KEY_0.
+#define NICE_KEYS 0xFFFC0000u
+#define NICE_KEYS_SIGNATURE 0xFFFC0008u
+#define NICE_KEYS_ID 0x4B455953u
+#define NICE_KEY_A 0x04u
+#define NICE_KEY_1 0x1Eu
+#define NICE_KEY_0 0x27u
+#define NICE_KEY_RETURN 0x28u
+#define NICE_KEY_ESC 0x29u
+#define NICE_KEY_SPACE 0x2Cu
+#define NICE_KEY_RIGHT 0x4Fu
+#define NICE_KEY_LEFT 0x50u
+#define NICE_KEY_DOWN 0x51u
+#define NICE_KEY_UP 0x52u
+#define NICE_KEY_LCTRL 0xE0u
+#define NICE_KEY_LSHIFT 0xE1u
+#define NICE_KEY_RSHIFT 0xE5u
 
 // Reads the NICE word at a word address.
 __attribute__((import_module("nice"), import_name("peek")))

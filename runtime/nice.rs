@@ -60,6 +60,8 @@ extern "C" {
     // Take the words' word address.
     fn nice_sprite_bitmap(b: i32, bitmap: u32);
     fn nice_sprite_palette(n: i32, colors: u32);
+    fn nice_keys_present() -> i32;
+    fn nice_key_down(id: i32) -> i32;
 }
 
 /// Reads the NICE word at a word address.
@@ -216,6 +218,27 @@ pub const SPRITE_SIZE: u32 = 32;
 pub const SPRITE_BITMAP_WORDS: u32 = 128;
 pub const SPRITE_COLS: u32 = 640;
 pub const SPRITE_ROWS: u32 = 512;
+/// The keys held down of doc/DEVICES.md §14: bit id % 32 of the word at
+/// KEYS + id / 32 is set while the key with the USB HID usage ID id is
+/// held, and KEYS_SIGNATURE reads KEYS_ID where the system has them.
+/// The letters follow KEY_A in order, to 0x1D for Z, and the digits 1 to
+/// 9 KEY_1, to 0x26; 0 is KEY_0.
+pub const KEYS: u32 = 0xFFFC_0000;
+pub const KEYS_SIGNATURE: u32 = 0xFFFC_0008;
+pub const KEYS_ID: u32 = 0x4B45_5953;
+pub const KEY_A: u32 = 0x04;
+pub const KEY_1: u32 = 0x1E;
+pub const KEY_0: u32 = 0x27;
+pub const KEY_RETURN: u32 = 0x28;
+pub const KEY_ESC: u32 = 0x29;
+pub const KEY_SPACE: u32 = 0x2C;
+pub const KEY_RIGHT: u32 = 0x4F;
+pub const KEY_LEFT: u32 = 0x50;
+pub const KEY_DOWN: u32 = 0x51;
+pub const KEY_UP: u32 = 0x52;
+pub const KEY_LCTRL: u32 = 0xE0;
+pub const KEY_LSHIFT: u32 = 0xE1;
+pub const KEY_RSHIFT: u32 = 0xE5;
 
 /// The colors of a screen word (doc/DEVICES.md §1.1): FG_* in bits 19..8, the
 /// foreground, and BG_* in bits 31..20, the background. A color is a
@@ -317,6 +340,18 @@ pub fn sprite_bitmap(b: u32, bitmap: &[u32; SPRITE_BITMAP_WORDS as usize]) {
 /// transparent.
 pub fn sprite_palette(n: u32, colors: &[u32; 16]) {
     unsafe { nice_sprite_palette(n as i32, nice_base() + colors.as_ptr() as u32 / 4) }
+}
+
+/// Whether the system has the keys held down (doc/DEVICES.md §14). It
+/// writes 0 to their signature and reads it back.
+pub fn keys_present() -> bool {
+    unsafe { nice_keys_present() != 0 }
+}
+
+/// Whether the key with the USB HID usage ID `id` is held, such as
+/// KEY_LEFT.
+pub fn key_down(id: u8) -> bool {
+    unsafe { nice_key_down(id as i32) != 0 }
 }
 
 // The heap: first fit, as the C library's malloc.c. It starts at

@@ -2,7 +2,8 @@
 // prints a line with std.fmt, echoes the console input in upper case until
 // it ends, checks that pollc then finds the end, checks the counters as
 // libc/test/nice.c does, and reads back what it wrote to the screen, and
-// the palette and a frame of the bitmap mode, and the sprites' words.
+// the palette and a frame of the bitmap mode, the sprites' words, and the
+// keys held down.
 // main returns the number of bytes it read, 4 with test/nicezig.input.
 const nice = @import("nice");
 
@@ -53,5 +54,14 @@ export fn main() i32 {
         nice.peek(nice.sprites + 1),              nice.peek(nice.sprite_palettes + 16 * 127 + 15),
         nice.peek(nice.sprite_bitmaps + 128 * 5), nice.peek(nice.sprite_bitmaps + 128 * 5 + 127),
     });
+
+    // The keys held down (DEVICES.md §14): Left's bit is written, which
+    // the emulator ignores, where the signature is there and no key is
+    // held: true false false. On the cores of hdl/, and with --no-keys,
+    // the words are memory, the signature keeps the 0, and Left reads
+    // held: false true false.
+    const present = nice.keysPresent();
+    nice.poke(nice.keys + nice.key_left / 32, @as(u32, 1) << nice.key_left % 32);
+    nice.print("{} {} {}\n", .{ present, nice.keyDown(nice.key_left), nice.keyDown(nice.key_right) });
     return n;
 }

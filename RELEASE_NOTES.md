@@ -230,6 +230,17 @@ memory (#230). The debug link stays version `0x10`.
   where the mode word is memory; `nice.c`, `nicezig`, and `nicers` set
   the sprites' words too. `start_wasm_trap_mon` follows the 67 words
   that `lib.nasm` grew by.
+- The keys held down (#233): `nice_keys_present`, which writes 0 to
+  the signature and reads it back, and `nice_key_down`, in `lib.nasm`
+  and the C library, and `keysPresent` and `keyDown` in `nice.zig`, and
+  `keys_present` and `key_down` in `nice.rs`, with the addresses, the
+  signature, and the IDs of the keys that a keyboard gives at least in
+  `nice.h`, `nice.zig`, and `nice.rs`, which `colors.py` checks. The
+  test `keys` calls both routines, and runs again as `keys_mem` with
+  `--no-keys`, where the words are memory, as on the cores; `nice.c`,
+  `nicezig`, and `nicers` read a key too, and run on the cores as on
+  the emulator with `--no-keys`.
+  `start_wasm_trap_mon` follows the 19 words that `lib.nasm` grew by.
 
 **Translator (`nicewasm`)**
 

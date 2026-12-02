@@ -10,8 +10,8 @@ must be a space in white on black, 0x000FFF20.
 
 nice.h, nice.zig, and nice.rs also name the screen's mode word, its
 three modes, the sizes of the screen in pixels, the palette, the frame
-counter, and the sprites (DEVICES.md §1.10-§1.12, §13). Each must have
-the 21 names, with the values of DEVICES.md.
+counter, the sprites, and the keys held down (DEVICES.md §1.10-§1.12,
+§13, §14). Each must have the 37 names, with the values of DEVICES.md.
 """
 
 import os
@@ -40,8 +40,9 @@ BLANKS = {
 
 
 # The names of the screen's mode word, of its modes, of the sizes in
-# pixels and in words, of the palette, of the frame counter, and of the
-# sprites, with their values (DEVICES.md §1.10-§1.12, §13), and the
+# pixels and in words, of the palette, of the frame counter, of the
+# sprites, and of the keys held down and their IDs, with their values
+# (DEVICES.md §1.10-§1.12, §13, §14), and the
 # pattern of a name's line in each file. Zig names them in lower case.
 MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "PIXEL_COLS": 160, "PIXEL_ROWS": 128, "MODE_BITMAP": 2,
@@ -50,7 +51,12 @@ MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "SPRITES": 0xFFFD0000, "SPRITE_PALETTES": 0xFFFD1000,
         "SPRITE_BITMAPS": 0xFFFD4000, "SPRITE_SHOW": 0x80000000,
         "SPRITE_COUNT": 128, "SPRITE_SIZE": 32, "SPRITE_BITMAP_WORDS": 128,
-        "SPRITE_COLS": 640, "SPRITE_ROWS": 512}
+        "SPRITE_COLS": 640, "SPRITE_ROWS": 512,
+        "KEYS": 0xFFFC0000, "KEYS_SIGNATURE": 0xFFFC0008, "KEYS_ID": 0x4B455953,
+        "KEY_A": 0x04, "KEY_1": 0x1E, "KEY_0": 0x27, "KEY_RETURN": 0x28,
+        "KEY_ESC": 0x29, "KEY_SPACE": 0x2C, "KEY_RIGHT": 0x4F, "KEY_LEFT": 0x50,
+        "KEY_DOWN": 0x51, "KEY_UP": 0x52, "KEY_LCTRL": 0xE0, "KEY_LSHIFT": 0xE1,
+        "KEY_RSHIFT": 0xE5}
 MODE_FILES = {
     "libc/include/nice.h": r"^#define NICE_(\w+) (0x[0-9A-F]+|\d+)u?$",
     "nice.zig": r"^pub const (\w+)(?:: u32)? = (0x[0-9A-F_]+|\d+);$",
@@ -123,7 +129,7 @@ def main() -> None:
         print("  " + p)
     n = len(first[1]) // 2 if first else 0
     print(f"{'FAIL' if problems else 'PASS'} colors.py ({n} colors in {len(FILES)} files,"
-          f" and the {len(MODE)} names of the screen's mode in {len(MODE_FILES)})")
+          f" and the {len(MODE)} names of the devices in {len(MODE_FILES)})")
     if problems:
         sys.exit(1)
 

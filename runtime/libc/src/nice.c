@@ -160,3 +160,15 @@ void nice_sprite_palette(int n, const unsigned *colors)
 {
     __nice_sprite_palette_words(n, nice_base() + (uintptr_t)colors / 4);
 }
+
+int nice_keys_present(void)
+{
+    nice_poke(NICE_KEYS_SIGNATURE, 0);
+    return nice_peek(NICE_KEYS_SIGNATURE) == NICE_KEYS_ID;
+}
+
+int nice_key_down(int id)
+{
+    unsigned n = (unsigned)id & 0xFF;
+    return nice_peek(NICE_KEYS + n / 32) >> (n % 32) & 1;
+}

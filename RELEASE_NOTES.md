@@ -14,7 +14,8 @@ pin each are:
 
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
-| `V3.1` | none yet |
+| `V3.2` | none yet |
+| `V3.1` | `V3.1` |
 | `V3.0` | `V3.0` |
 | `V2.6` | `V2.6` |
 | `V2.5` | `V2.5`, `V2.5.1` |
@@ -43,7 +44,7 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V3.2 (2026-12-01)
+## V3.2 (2026-12-02)
 
 The character screen is 80×32, and its chunky mode 160×128 pixels,
 which fill the 1280×1024 of NiceMonMEGA65's display (#229). The
@@ -54,14 +55,13 @@ the display, so that a program draws without tearing (#227). 128
 sprites of 32×32 pixels in 16 colors each move over each mode (#226).
 A bitmap at `0xFFFC0000` shows the keys held down, by their USB HID
 usage IDs, so that a game reads several keys at once and how long each
-is held (#233).
-A store
-to a register that changes the memory map, such as one that hides a
-ROM, takes effect for the next instruction, on a system that names the
-register, and the pipelined core has the generics for that (#228). A
-translated program copies a frame of the bitmap mode with the routine of
-`lib.nasm`, through a new import, `nice.base`, the word address of its
-memory (#230). The debug link stays version `0x10`.
+is held (#233). A store to a register that changes the memory map,
+such as one that hides a ROM, takes effect for the next instruction,
+on a system that names the register, and the pipelined core has the
+generics for that (#228). A translated program copies a frame of the
+bitmap mode with the routine of `lib.nasm`, through a new import,
+`nice.base`, the word address of its memory (#230). The debug link
+stays version `0x10`.
 
 **Upgrade notes.**
 
@@ -89,7 +89,7 @@ memory (#230). The debug link stays version `0x10`.
   it was a reserved word, ordinary memory in the emulator. It is
   read-only, and a write is ignored. `0xFFFFFF11`–`0xFFFFFF1F` stay
   reserved for video. With `--no-cycle-counter` the word is memory,
-  as before. On NiceMonMEGA65 up to its `V3.0` the word is RAM, and a
+  as before. On NiceMonMEGA65 up to its `V3.1` the word is RAM, and a
   program that waits there for the count to change never ends.
 - **Mode 2 of the mode word is the bitmap mode** (#227, DEVICES.md
   §1.12), where a write of 2 wrote 0: 320×256 pixels, a byte each, 4 to
@@ -109,7 +109,7 @@ memory (#230). The debug link stays version `0x10`.
   memory in the emulator. All 9 are read-only, and a write is ignored.
   `0xFFFC0009`–`0xFFFC00FF` are reserved for input, and stay memory in
   the emulator. `--no-keys` makes the 9 words memory. On NiceMonMEGA65
-  up to its `V3.0` they are RAM, so a program finds no signature
+  up to its `V3.1` they are RAM, so a program finds no signature
   there.
 - **A store that changes the memory map** (#228, ISA.md §8.2) takes
   effect for the next instruction, its fetches included, if the system

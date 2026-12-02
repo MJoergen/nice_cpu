@@ -53,6 +53,10 @@ data read returns.
   - [12.5 Programs](#125-programs)
   - [12.6 Differences from the YM2151](#126-differences-from-the-ym2151)
   - [12.7 Sample player](#127-sample-player)
+- [13. Sprites](#13-sprites)
+  - [13.1 Memory](#131-memory)
+  - [13.2 Showing them](#132-showing-them)
+  - [13.3 Programs](#133-programs)
 
 ## Memory map
 
@@ -62,7 +66,7 @@ its ordinary memory, is in [emulator/README.md](../emulator/README.md).
 | Address | Words | What |
 |---|---|---|
 | `0x10000000`–`0x5FFFFFFF` | 5 × 2^28 | The byte windows onto words `0x00000000`–`0x03FFFFFF` (§9). |
-| `0xFFFD0000`–`0xFFFD7FFF` | 32768 | The block for video. The palette of the bitmap mode is at `0xFFFD2000`–`0xFFFD20FF` (§1.12), and the other words are reserved for video. |
+| `0xFFFD0000`–`0xFFFD7FFF` | 32768 | The block for video: the sprites' positions and control words at `0xFFFD0000`–`0xFFFD00FF`, their palettes at `0xFFFD1000`–`0xFFFD17FF`, and their bitmaps at `0xFFFD4000`–`0xFFFD7FFF` (§13), and the palette of the bitmap mode at `0xFFFD2000`–`0xFFFD20FF` (§1.12). The other words are reserved for video. |
 | `0xFFFE0000`–`0xFFFE1FFF` | 8192 | The font RAM (§1.8). |
 | `0xFFFE2000`–`0xFFFE3FFF` | 8192 | The character ROM (§1.8). |
 | `0xFFFF0000`–`0xFFFF4FFF` | 20480 | The emulator's screen: the characters of 80×32 in its first 2560 words (§1.1), 160×128 pixels (§1.10), or 320×256 pixels (§1.12). |
@@ -107,7 +111,7 @@ The emulator reads its input from stdin, or from the file of its option `--input
 
 ### 1.3 Window
 
-The emulator built with a window (its README says how) shows the screen in a window with its option `--window`, 1280×1024 pixels, while the program runs, or 1280×800 with `-2004`. On a display too small for that, the window opens scaled down to fit, with the same aspect. Each character is 16×32 pixels, from the font of §1.8, which is Spleen until the program selects a font of its own, with the colors of §1.1. The window shows the 2560 words of the screen, the 20480 pixels of the chunky mode (§1.10), or the 81920 of the bitmap mode (§1.12), which are 2000, 16000, and 64000 with `-2004`, and nothing else; the console still writes to stdout, or to the host with `--link`. It plays the samples of the sound and of its sample player on the host's audio device (§12.3, §12.7), unless `--no-sound` is given. When the program halts, the window stays, with the last screen, until it is closed. Closing the window before then ends the run. With `--link` ([DEBUG.md §7](DEBUG.md#7-transports)), the window opens when the emulator starts and stays open over every run. It shows the screen also while the processor is held, halted, or paused, so the host's writes to the screen show at once. Closing the window ends the emulator, as a signal does.
+The emulator built with a window (its README says how) shows the screen in a window with its option `--window`, 1280×1024 pixels, while the program runs, or 1280×800 with `-2004`. On a display too small for that, the window opens scaled down to fit, with the same aspect. Each character is 16×32 pixels, from the font of §1.8, which is Spleen until the program selects a font of its own, with the colors of §1.1. The window shows the 2560 words of the screen, the 20480 pixels of the chunky mode (§1.10), or the 81920 of the bitmap mode (§1.12), which are 2000, 16000, and 64000 with `-2004`, with the sprites of §13 over them, and nothing else; the console still writes to stdout, or to the host with `--link`. It plays the samples of the sound and of its sample player on the host's audio device (§12.3, §12.7), unless `--no-sound` is given. When the program halts, the window stays, with the last screen, until it is closed. Closing the window before then ends the run. With `--link` ([DEBUG.md §7](DEBUG.md#7-transports)), the window opens when the emulator starts and stays open over every run. It shows the screen also while the processor is held, halted, or paused, so the host's writes to the screen show at once. Closing the window ends the emulator, as a signal does.
 
 ### 1.4 Cursor
 
@@ -198,9 +202,11 @@ The mode word at `0xFFFFFF87` selects how the screen is shown:
 | 1 | Chunky: 160×128 pixels, one word each. |
 | 2 | Bitmap: 320×256 pixels, four to a word, in the colors of a palette (§1.12). |
 
+Bit 8 of the word shows the sprites of §13 over the screen, in each of the three modes: `0x100`, `0x101`, and `0x102` are the modes with the sprites.
+
 In the chunky mode, the pixel in column x, 0 to 159, and row y, 0 to 127, is the word at `0xFFFF0000` + 160·y + x, row by row, as for the characters, so the 20480 words end at `0xFFFF4FFF`. Row 0 is the top, and column 0 the left edge. The pixel's color is bits 31..20 of its word, in the format of the background of §1.1, and bits 19..0 are ignored, so a screen of blank cells looks the same in both modes. Each pixel is a square block of 8×8 of the window's pixels (§1.3), and the 160×128 cover the same 1280×1024 as the 32 rows of text. The cursor (§1.4) and the font (§1.8) are not shown. With `-2004`, the pixels start at `0x400`, as the characters do, and are 160×100, the 16000 words to `0x427F`, which cover the 1280×800 of its 25 rows.
 
-The word reads back the mode it keeps. A write of a mode that the system has keeps it, and a write of any other value writes 0, the text. So a program that wants the chunky mode writes 1 and reads the word back: 1 means the system has the mode, and 0 that it does not, and the screen is still text. The word is 0 at the start of a run and after a reset of the system, and the debug link's clear makes it 0 ([DEBUG.md §6](DEBUG.md#6-the-debug-registers)). In the emulator it is a word of the memory, with the rule above for a write, so the clear makes it 0 as it does all the memory.
+The word reads back the mode it keeps. A write of a mode that the system has, with or without the sprites if it has them, keeps it, and a write of any other value writes 0, the text. So a program that wants the chunky mode writes 1 and reads the word back: 1 means the system has the mode, and 0 that it does not, and the screen is still text. The word is 0 at the start of a run and after a reset of the system, and the debug link's clear makes it 0 ([DEBUG.md §6](DEBUG.md#6-the-debug-registers)). In the emulator it is a word of the memory, with the rule above for a write, so the clear makes it 0 as it does all the memory.
 
 `--screen` prints only the size of the mode, `Screen: 160x128 pixels`, or `Screen: 160x100 pixels` with `-2004`, and in the bitmap mode `Screen: 320x256 pixels` or `Screen: 320x200 pixels`. `--color` prints the size and the pixels, two rows to a line, each pair as an upper half block, `▀`, with the top pixel's color in the foreground and the bottom one's in the background, in the bitmap mode the colors of the palette. The black pixels at the end of a line, and the lines after the last with a pixel that is not black, are left out, as the blanks of the text are.
 
@@ -231,7 +237,7 @@ In mode 2 of the mode word (§1.10), the screen is a bitmap of 320×256 pixels w
 
 A program that wants the mode writes 2 to the mode word and reads it back, as for the chunky mode: 2 means that the system has the mode, and 0 that it does not. A system that has the mode has the frame counter of §1.11 too.
 
-The palette is one part of a block for video at `0xFFFD0000`–`0xFFFD7FFF`, below the fonts, which a board decodes as one block, and its parts by bits 14..12 of the address. The palette is at `0xFFFD2000`, and the other words of the block are reserved for video. In the emulator they are ordinary memory. `--no-screen-mode` makes the palette ordinary memory too, as it does the mode word, for comparing traces with an FPGA core.
+The palette is one part of a block for video at `0xFFFD0000`–`0xFFFD7FFF`, below the fonts, which a board decodes as one block, and its parts by bits 14..12 of the address. The palette is at `0xFFFD2000`, and the sprites of §13 have the other parts, but for the words that §13.1 leaves reserved. In the emulator those are ordinary memory. `--no-screen-mode` makes the palette ordinary memory too, as it does the mode word, for comparing traces with an FPGA core.
 
 **How a program draws.** A program draws a frame in its own memory and copies it to the screen. The byte windows of §9 reach only the words below `0x04000000`, so a frame cannot be drawn in place a byte at a time, and a translated C program reaches the screen only through `nice.poke` and routines in assembly ([WASM.md](../translator/WASM.md)). The copy is 20480 words, which `MOVE @R2++, @R1++`, 16 to a pass of a loop, copies at some 4.1 cycles a word on the pipelined FPGA core, some 0.85 ms at 100 MHz. A display of 1280×1024 at 60 frames a second reads the 256 rows of the bitmap top to bottom in some 16 ms, so a copy that starts when the frame counter changes (§1.11), within the vertical blank, stays ahead of the display, and the display never shows half of a frame. A program that is late for the blank waits for the next count. The runtime's `nice_frame_wait` waits for the count to change, and its `nice_bitmap_copy` copies a frame.
 
@@ -530,7 +536,7 @@ A board that wraps the FPGA core, such as [NiceMonMEGA65](https://github.com/MJo
 
 - **Core.** A board has the core of one release of this repository, and runs the programs of that release. NiceMonMEGA65 has the core of `V3.0`, with no interrupts and with the one-word `JMP`, `JMPR`, and `CALL` of [ISA.md §5.3](ISA.md), from its `V3.0` on (MJoergen/NiceMonMEGA65#169, MJoergen/NiceMonMEGA65#172). Its releases before that have the core of `V2.6` or older, where the three are reserved control words, so a program that niceasm of `V3.0` assembles halts there at the first one-word jump or call that it runs.
 - **Reserved words.** `0xFFFFFF02`–`0xFFFFFF07`, `0xFFFFFF11`–`0xFFFFFF1F`, `0xFFFFFF80`–`0xFFFFFF86`, `0xFFFFFF90`–`0xFFFFFF9F`, and `0xFFFFFFD0`–`0xFFFFFFFF` are reserved for I/O. A board may use them if it documents them. A system without the clock of §10 has nothing at `0xFFFFFF46`–`0xFFFFFF49`. The emulator treats all these words as ordinary memory for data accesses, and only instruction fetches read 0 ([ISA.md §8.3](ISA.md)). NiceMonMEGA65 uses `0xFFFFFF80`–`0xFFFFFF87` for its screen registers, with the mode word of §1.10 at `0xFFFFFF87`, `0xFFFFFF90`–`0xFFFFFF9F` for its board's devices, and `0xFFFFFFD0`–`0xFFFFFFFF` for the debug registers of the link (**Debug link** below).
-- **Screen.** A board's screen may be larger than the emulator's 80×32, or show fewer rows. NiceMonMEGA65's has up to 32K words, and shows 28 rows from its `V2.5` (MJoergen/NiceMonMEGA65#157) and 25 before, so a program written for 32 rows loses its last 4 there, or its last 7. It does not show 32 yet (MJoergen/NiceMonMEGA65#183). When it does, its debugger's strip goes over 4 of the program's rows while the debugger is up, the bottom 4 or the top 4, and the program is not told. No register tells the rows. The runtime's `NICE_SCREEN_ROWS` is the 32 of §1.1, and a program for a system that shows another number takes it from that system's documents. The color format of §1.1 applies unchanged. The display offset belongs to the board. The emulator's window draws the cursor from the board's cursor registers (§1.4), but has no offset. A board may lack the chunky mode of §1.10, and then its mode word reads 0, so a program finds out (§1.10). A board that has it applies its display offset in the mode too. NiceMonMEGA65 has the mode on the MEGA65 from its `V2.3` (MJoergen/NiceMonMEGA65#144), with 160×112 pixels from its `V2.5` (MJoergen/NiceMonMEGA65#157) and 160×100 before, which cover its 28 or 25 rows, so a program written for 128 rows of pixels loses its last 16 there, or its last 28. The Nexys4DDR, whose screen has 8192 words, has no mode: its `0xFFFFFF87` reads 0 and takes no write, so a program finds no mode there. A board may lack the bitmap mode of §1.12 too, and then a write of 2 to its mode word writes 0. NiceMonMEGA65 does not have the mode yet, nor the palette and the frame counter (§1.11): on its releases so far, `0xFFFFFF10` is RAM, and `0xFFFD2000`–`0xFFFD20FF` reach the RAM, which repeats through the address space.
+- **Screen.** A board's screen may be larger than the emulator's 80×32, or show fewer rows. NiceMonMEGA65's has up to 32K words, and shows 28 rows from its `V2.5` (MJoergen/NiceMonMEGA65#157) and 25 before, so a program written for 32 rows loses its last 4 there, or its last 7. It does not show 32 yet (MJoergen/NiceMonMEGA65#183). When it does, its debugger's strip goes over 4 of the program's rows while the debugger is up, the bottom 4 or the top 4, and the program is not told. No register tells the rows. The runtime's `NICE_SCREEN_ROWS` is the 32 of §1.1, and a program for a system that shows another number takes it from that system's documents. The color format of §1.1 applies unchanged. The display offset belongs to the board. The emulator's window draws the cursor from the board's cursor registers (§1.4), but has no offset. A board may lack the chunky mode of §1.10, and then its mode word reads 0, so a program finds out (§1.10). A board that has it applies its display offset in the mode too. NiceMonMEGA65 has the mode on the MEGA65 from its `V2.3` (MJoergen/NiceMonMEGA65#144), with 160×112 pixels from its `V2.5` (MJoergen/NiceMonMEGA65#157) and 160×100 before, which cover its 28 or 25 rows, so a program written for 128 rows of pixels loses its last 16 there, or its last 28. The Nexys4DDR, whose screen has 8192 words, has no mode: its `0xFFFFFF87` reads 0 and takes no write, so a program finds no mode there. A board may lack the bitmap mode of §1.12 too, and then a write of 2 to its mode word writes 0. NiceMonMEGA65 does not have the mode yet, nor the palette and the frame counter (§1.11): on its releases so far, `0xFFFFFF10` is RAM, and `0xFFFD2000`–`0xFFFD20FF` reach the RAM, which repeats through the address space (MJoergen/NiceMonMEGA65#189). A board may lack the sprites of §13, and then a write with bit 8 to its mode word writes 0. A board that has them applies its display offset to them too, and draws its debugger's strip over them. NiceMonMEGA65 does not have them yet: on its releases so far, a write with bit 8 writes 0, and `0xFFFD0000`–`0xFFFD7FFF` reach the RAM (MJoergen/NiceMonMEGA65#190). The Nexys4DDR has no block RAM to spare for them.
 - **Console input.** A UART or a keyboard feeds the same console at `0xFFFFFF00`, with the same bits (§1.2). A break on the UART may end the line's input: the UART's bytes are then dropped until the next start, and a read returns `0x200` once the FIFO is empty, but the keyboard's bytes still go into the FIFO, and a read returns them. So a monitor that a host leaves keeps running on the keyboard, and a program that reads until the end still ends with the host's input. A keyboard sends no break. A board's keyboard gives the bytes of the window's keys (§1.5), and may have more keys.
 - **Input FIFO.** A system's input FIFO may lose bytes. NiceMonMEGA65 drops a UART byte that arrives when the FIFO is full, with the link's `o` notice ([DEBUG.md §4](DEBUG.md#4-notices)), or after a break. Over a transport with flow control, such as TCP, the byte waits up to 50 ms for room first ([DEBUG.md §1](DEBUG.md#1-the-byte-stream)). Input that arrives while the processor is held or has halted is dropped, as by `niceemu --link`, and input that arrives while it is paused waits in the FIFO ([DEBUG.md §1](DEBUG.md#1-the-byte-stream)). A keyboard byte waits until the FIFO has room for two, so that a UART byte still finds room.
 - **SD card slots.** A system without an SD card controller has nothing at `0xFFFFFFA0`–`0xFFFFFFAF`. The MEGA65 has 2 slots: the microSD slot at the back, and the full-size slot underneath, the only one with write protect, whose card detect does not work on the R3 (§5). NiceMonMEGA65 numbers them 0 and 1 (MJoergen/NiceMonMEGA65#55). The Nexys4DDR has 1, its microSD slot.
@@ -1090,3 +1096,51 @@ To play the `n` samples at `buf`, at most 4096, at 8000 Hz:
                     MOVE    @PCM_STATUS, 0  ; clear the underrun flag
 
 A longer sound goes in the same way for its first 4096 samples, and the rest after the rate is set: each write to the full FIFO then waits for a sample to be played. At the end, the FIFO runs empty and the flag is set.
+
+## 13. Sprites
+
+The sprites are 128 movable images of 32×32 pixels, which a system draws over the screen in each of its modes (§1.1, §1.10, §1.12), in the spirit of the sprites of QNICE-FPGA. Each pixel has 4 bits, an index into the sprite's own palette of 16 colors of 24 bits, and index 0 is transparent. The images are 128 bitmaps that the sprites share, so a sprite that shows another bitmap, for an animation or for one image many times, needs one store.
+
+### 13.1 Memory
+
+The sprites are in the block for video (§1.12):
+
+| Address | Words | What |
+|---|---|---|
+| `0xFFFD0000` + 2n | 128 | Sprite n's position: x in bits 15..0, y in bits 31..16, both signed. |
+| `0xFFFD0001` + 2n | 128 | Sprite n's control word: bit 31 shows the sprite, and bits 6..0 are the number of its bitmap. |
+| `0xFFFD1000` + 16n + i | 2048 | Color i of sprite n's palette, `0x00RRGGBB`, as the palette of §1.12. Word 0 of each palette is not used, as index 0 is transparent. |
+| `0xFFFD4000` + 128b + 4r + w | 16384 | Word w of row r of bitmap b: 8 pixels, the leftmost in bits 31..28. |
+
+- **What a write keeps.** A position and a bitmap word keep all 32 bits. A control word keeps bits 31 and 6..0, so bits 30..7 read 0, and a palette word keeps bits 23..0, so bits 31..24 read 0, as the palette of §1.12 does.
+- **Reads.** The words read back what a write kept, so that `ADD @pos, @pos, 1` moves a sprite, and the debug link shows the sprites as they are. They are memory to every access, as the palette of §1.12 is: an instruction fetch reads them as a data read does, and `--dump` and the debug link read and write them.
+- **The bitmaps.** Row r of a bitmap is its 4 words from 4r, row 0 the top. Pixel c of the row, 0 the leftmost, is bits `31−4(c mod 8)..28−4(c mod 8)` of word c/8, so the leftmost pixel of a word is in its top bits, as in a glyph of the font (§1.8). The bitmap mode has its leftmost pixel in the low byte of a word instead (§1.12), for the arrays of bytes of C.
+- **Start and clear.** The words are 0 at the start of a run, and the debug link's clear makes them 0 ([DEBUG.md §6](DEBUG.md#6-the-debug-registers)), as it does the font RAM. So every sprite is hidden then.
+- **Reserved.** `0xFFFD0100`–`0xFFFD0FFF`, `0xFFFD1800`–`0xFFFD1FFF`, and `0xFFFD2100`–`0xFFFD3FFF` are reserved for video. In the emulator they are ordinary memory.
+
+`--no-screen-mode` makes the sprites' words ordinary memory, as it does the mode word and the palette (§1.12), for comparing traces with an FPGA core.
+
+### 13.2 Showing them
+
+Bit 8 of the mode word (§1.10) shows the sprites, and bit 31 of a sprite's control word shows that sprite.
+
+- **The grid.** A pixel of a sprite is a block of 2×2 pixels of the window (§1.3), and a position is on a grid of 640×512 over its 1280×1024. So a sprite covers 64×64 of the window's pixels, 4×2 characters, a pixel of the chunky mode is 4×4 pixels of a sprite, and a pixel of the bitmap mode 2×2. With `-2004` the grid is 640×400, over its 25 rows, and the memory stays where it is.
+- **The position** is that of the sprite's top left pixel. A sprite at x = −8 shows its 24 right columns at the left edge, and one partly past the right or the bottom edge shows the part that is on the grid, so a sprite moves in or out a pixel at a time. One position word holds both coordinates, so a single store moves a sprite, and the display never shows half of a move.
+- **Order.** A sprite with a lower number is in front of one with a higher number, where both have a pixel that is not transparent. Every sprite is in front of the screen: the text with its cursor, the chunky mode, or the bitmap. A board's debugger overlay is in front of the sprites (§8).
+- **No limit.** All 128 sprites may be shown at once, and all of them on the same rows.
+- **The window** draws the sprites over the screen at each redraw. `--screen` and `--color` print the screen without them.
+
+The frame counter of §1.11 counts at the start of each vertical blank, so a program that changes its sprites right after a count has the display show no frame half changed.
+
+### 13.3 Programs
+
+A program finds out whether the system has the sprites from the mode word: it writes its mode with bit 8 set and reads it back. Bit 8 set means that the system has them. A word of 0 means that it has not, and the program writes its mode alone again. A system without the sprites has no value with bit 8, so a write of one writes 0 there (§1.10), on the emulator of earlier releases and on the boards so far too.
+
+To show sprite 0 at (100, 50) with bitmap 5, in the text mode, after its palette and bitmap are written:
+
+                    MOVE    @0xFFFD0000, 0x00320064 ; y = 50, x = 100
+                    MOVE    @0xFFFD0001, 0x80000005 ; shown, bitmap 5
+                    MOVE    @0xFFFFFF87, 0x100      ; text, with the sprites
+                    MOVE    R1, @0xFFFFFF87
+                    CMP     R1, 0x100
+            ?!Z     JMP     no_sprites

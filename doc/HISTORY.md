@@ -997,6 +997,12 @@ memory. Then mode 2 became the bitmap mode of 320×256 pixels, with its
 palette of 24-bit colors there, the first colors of the devices that
 are not of 12 bits (#227).
 
+Until 2026-12-02, a write of a mode with bit 8 set to the mode word
+wrote 0, and `0xFFFD0000`–`0xFFFD1FFF` and `0xFFFD4000`–`0xFFFD7FFF`
+were ordinary memory, reserved for video. Then bit 8 came to show the
+128 sprites of DEVICES.md §13, whose positions, control words,
+palettes, and bitmaps are there (#226).
+
 ## The codes 0x80 to 0x9F of the character ROM
 
 Until 2026-11-23, the character ROM had blank glyphs at `0x80` to

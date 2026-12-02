@@ -127,7 +127,7 @@ goes through these steps on a small program, and a
 | `--wav FILE` | Write the samples of the sound to FILE, a WAV file of 16-bit stereo at 55930 Hz, from the start to the halt, the step limit, or a signal that ends the run (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--pcm-wav FILE` | Write the samples of the sample player to FILE, as `--wav`, at the rate of its first sample (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--no-font` | Make the font RAM and the character ROM, `0xFFFE0000`–`0xFFFE3FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Window below). |
-| `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, and the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2. |
+| `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, and the sprites' words in `0xFFFD0000`–`0xFFFD7FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12, §13). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2, and the sprites with bit 8 set. |
 | `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters, Frame counter, and Skipping time below). |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
 | `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
@@ -169,6 +169,8 @@ In the bitmap mode of DEVICES.md §1.12, `--screen` prints only `Screen:
 prints the pixels as in the chunky mode, each in the color of its
 palette entry, bits 23..0, so a line has up to 320 blocks.
 
+Neither prints the sprites of DEVICES.md §13.
+
 The exit status says how the run ended:
 
 | Status | When |
@@ -189,7 +191,8 @@ empty argument counts as no program.
 With `--window`, niceemu shows the 80×32 screen in a window of 1280×1024
 pixels while the program runs, as DEVICES.md §1 specifies, the 160×128
 pixels of the chunky mode, or the 320×256 of the bitmap mode, when the
-mode word at `0xFFFFFF87` selects one (DEVICES.md §1.10, §1.12). With
+mode word at `0xFFFFFF87` selects one (DEVICES.md §1.10, §1.12), with
+the sprites over them when its bit 8 is set (§13). With
 `-2004`, the window is 1280×800, for the 25 rows of text of 2004, or the
 100 or 200 rows of pixels that cover them. On a display
 too small for the window, with its title bar, it opens scaled down to fit,
@@ -210,7 +213,8 @@ window draws a cursor from `0xFFFFFF80`–`0xFFFFFF82`, and redraws about 60
 times a second. A cell is redrawn when its word, the cursor on it, or its
 glyph changes, a pixel of the chunky mode when its color changes, and the
 four pixels of a word of the bitmap mode when the word changes, or all of
-them when the palette changes.
+them when the palette changes. While a sprite is shown, the sprites are
+drawn over a copy of the frame when the frame or their words change.
 `-2004` and `--invert-fg` work with it as with `--screen`.
 
 The console writes to stdout, as without the window. It reads the file of
@@ -309,7 +313,8 @@ keys one in `src/window.zig`, which `make window-test` runs. Another
 there opens a window on the dummy driver with all the rows, and one with
 those of `-2004`, and checks that each opens scaled down to fit the
 driver's display of 1024×768, at 960×768 and 1024×640, that the words after its rows do not show, in the text, in the chunky
-mode, and in the bitmap mode, and that its last row is at the bottom edge. One more checks
+mode, and in the bitmap mode, and that its last row is at the bottom edge,
+and that a sprite shows over each mode while bit 8 is set. One more checks
 the size that a window scaled down to fit takes, for displays of
 several sizes. One more gives the
 samples of the sound to a stream on the dummy audio driver, paused, and
@@ -336,9 +341,15 @@ address twice and a file with no words are errors.
 |---|---|---|
 | `0x00000000`–`0x0FFFFFFF` | 268435456 | Ordinary memory. Programs load at 0, or at `0x8000` under a monitor in ROM, as a stand-in for one at 0 shows (runtime/ABI.md, "Programs under a monitor"). |
 | `0x10000000`–`0x5FFFFFFF` | 1342177280 | Byte windows (DEVICES.md §9). A data access reaches a word, a byte, or a halfword of words `0x00000000`–`0x03FFFFFF`. Instruction fetches read 0. |
-| `0x60000000`–`0xFFFD1FFF` | 2684166144 | Ordinary memory. `0xFFFD0000`–`0xFFFD7FFF` is the block for video of DEVICES.md §1.12, whose words other than the palette are reserved for video. |
+| `0x60000000`–`0xFFFCFFFF` | 2684157952 | Ordinary memory. |
+| `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31 and 6..0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFD0100`–`0xFFFD0FFF` | 3840 | Ordinary memory, reserved for video (DEVICES.md §13.1). |
+| `0xFFFD1000`–`0xFFFD17FF` | 2048 | The sprites' palettes (DEVICES.md §13). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFD1800`–`0xFFFD1FFF` | 2048 | Ordinary memory, reserved for video. |
 | `0xFFFD2000`–`0xFFFD20FF` | 256 | The palette of the bitmap mode (DEVICES.md §1.12). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
-| `0xFFFD2100`–`0xFFFDFFFF` | 57088 | Ordinary memory. |
+| `0xFFFD2100`–`0xFFFD3FFF` | 7936 | Ordinary memory, reserved for video. |
+| `0xFFFD4000`–`0xFFFD7FFF` | 16384 | The sprites' bitmaps (DEVICES.md §13). Ordinary memory. |
+| `0xFFFD8000`–`0xFFFDFFFF` | 32768 | Ordinary memory. |
 | `0xFFFE0000`–`0xFFFE1FFF` | 8192 | Font RAM (DEVICES.md §1.8). Ordinary memory, but a write keeps only bits 15..0. With `--no-font`, ordinary memory. |
 | `0xFFFE2000`–`0xFFFE3FFF` | 8192 | Character ROM (DEVICES.md §1.8): Spleen 16×32, with blocks and arrows at `0x80`–`0x99`, 32 words per glyph. A write is dropped. With `--no-font`, ordinary memory. |
 | `0xFFFE4000`–`0xFFFEFFFF` | 49152 | Ordinary memory. |
@@ -353,7 +364,7 @@ address twice and a file with no words are errors.
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (DEVICES.md §2). Multiplies and divides A and B and counts the bits of A, and divides C and D and takes the square root of C. |
 | `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (DEVICES.md §3). Cycles, instructions, microseconds, data reads, stores, skips, and jumps, 64 bits each, and `0xFFFFFF52`–`0xFFFFFF5E`, which read 0. The clock of the time of day, at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES.md §10). `TIME_SKIP` at `0xFFFFFF5F`, for `--step-time`. The fetch statistics of the FPGA core, at `0xFFFFFF60`–`0xFFFFFF7F`, read 0. |
 | `0xFFFFFF80`–`0xFFFFFF86` | 7 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. `--window` draws its cursor from `0xFFFFFF80`–`0xFFFFFF82` (DEVICES.md §1.4), and takes its font base from `0xFFFFFF86` (DEVICES.md §1.8). |
-| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode. A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode, and each with bit 8 set for the sprites (§13). A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFFFF88`–`0xFFFFFF8F` | 8 | Floating-point unit (DEVICES.md §11): a stack of 16 doubles, the views of X, and the commands. With `--no-fpu`, ordinary memory. |
 | `0xFFFFFF90`–`0xFFFFFF9F` | 16 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 | `0xFFFFFFA0`–`0xFFFFFFAF` | 16 | SD card controller (DEVICES.md §5). Two slots, with the images of `--sd0` and `--sd1`. |
@@ -856,8 +867,9 @@ of the control register, writes 0 to its other bits, and gets no notice
 but `h` (DEBUG.md §9). And it checks that the reserved registers
 `0xFFFFFFD0`–`0xFFFFFFD3` and `0xFFFFFFD7`, and bits 6 to 10 of the
 control register, read 0 and take no write, and that the range answers
-while the program runs. And it checks the screen's mode word over
-the link, and that `--no-screen-mode` holds after a clear.
+while the program runs. And it checks the screen's mode word, the
+palette, and a sprite's words over the link, that a clear makes them
+0, and that `--no-screen-mode` holds after a clear.
 Then `test/wav.py` checks the files of `--wav` and `--pcm-wav` (Sound
 above), and `test/udp.py` checks the frames over the socket of `--eth-udp`
 (Ethernet frames above), and `test/tap.py` the same through
@@ -868,7 +880,8 @@ runs that stop in each way: `HALT`, a reserved control word, and the
 step limit, `-n 0` included, and that `--irq`, `--nmi`, and
 `--no-timer-irq` are unknown options. It checks the name
 of each trap code with a symbol file, input files with CR LF lines, the
-screen's mode word with and without `--no-screen-mode`, and the pixels
+screen's mode word with and without `--no-screen-mode`, its bit 8 for the
+sprites, and the pixels
 with `-2004`. Last come the tests of the two models,
 `test/fpu_model_test.py` and `test/opm_model_test.py`, below.
 

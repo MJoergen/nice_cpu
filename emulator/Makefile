@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap short shortfar sound pcm frames
+  fpu fpustack fpudec fpufunc chunky bitmap sprites short shortfar sound pcm frames
 OPTS_dest    = -d 0x200:1 -d 0x211:1 -d 0x221:1
 OPTS_selfmod = -d 4:1
 OPTS_addr    = -d 0:1 -d 0x1fffff:1
@@ -92,6 +92,12 @@ OPTS_bitmap_screen2004 = -2004 -s
 # And with --no-screen-mode, where the palette is memory, which keeps
 # bits 31..24 too.
 OPTS_bitmap_mem = --no-screen-mode -d 0xfffd2000:3
+SPRITE_DUMPS = -d 0xffffff87:1 -d 0xfffd0000:2 -d 0xfffd00fe:3 -d 0xfffd1001:1 \
+  -d 0xfffd17ff:2 -d 0xfffd4000:1 -d 0xfffd7fff:1
+OPTS_sprites = $(SPRITE_DUMPS)
+# sprites again with --no-screen-mode, where the sprites' words are
+# memory, which keeps every bit.
+OPTS_sprites_mem = --no-screen-mode $(SPRITE_DUMPS)
 OPTS_fpu     = --step-time -d 0x200:24 -d 0xffffff88:8
 # fpu again, with the FPU's words ordinary memory: each read returns the
 # last value written there, or 0.
@@ -177,6 +183,7 @@ programs:
 	$(call check,bitmap_screen,test/bitmap.bin)
 	$(call check,bitmap_screen2004,test/bitmap.bin)
 	$(call check,bitmap_mem,test/bitmap.bin)
+	$(call check,sprites_mem,test/sprites.bin)
 	@if cmp -s test/eth.frames.out test/eth.frames.expected; then echo "PASS eth frames"; \
 	else echo "FAIL eth frames"; diff test/eth.frames.expected test/eth.frames.out; exit 1; fi
 	@rm -f test/*.out

@@ -422,8 +422,8 @@ endef
 # emulator count differently, is memory in both: G_CYCLE_COUNTER=false and
 # --no-cycle-counter, which makes the emulator's frame counter, which the
 # cores do not have, memory too. The emulator's fonts, which the cores do not have,
-# are memory too: --no-font, and so are the screen's mode word and the
-# palette: --no-screen-mode. So is the FPU, in both, which leaves it to its
+# are memory too: --no-font, and so are the screen's mode word, the
+# palette, and the sprites: --no-screen-mode. So is the FPU, in both, which leaves it to its
 # own tests: G_FPU=false and --no-fpu. The sound, which tb_core does
 # not have, is memory too: --no-sound. The fetch statistics read 0 and
 # ignore writes in both: G_FETCH_STATS=false. random_prog.py writes the

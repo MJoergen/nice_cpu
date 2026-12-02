@@ -50,7 +50,9 @@ which fill the 1280×1024 of NiceMonMEGA65's display (#229). The
 emulator's window opens scaled down to fit a display that is too small
 for it. A bitmap mode shows 320×256 pixels in 256 colors of a palette
 of 24 bits, and a frame counter at `0xFFFFFF10` counts the frames of
-the display, so that a program draws without tearing (#227). A store
+the display, so that a program draws without tearing (#227). 128
+sprites of 32×32 pixels in 16 colors each move over each mode (#226).
+A store
 to a register that changes the memory map, such as one that hides a
 ROM, takes effect for the next instruction, on a system that names the
 register, and the pipelined core has the generics for that (#228). A
@@ -92,6 +94,13 @@ memory (#230). The debug link stays version `0x10`.
   `0xFFFD2000`–`0xFFFD20FF`, where the words were ordinary memory: a
   write keeps bits 23..0. `--no-screen-mode` makes the palette memory
   too. The rest of `0xFFFD0000`–`0xFFFD7FFF` is reserved for video.
+- **Bit 8 of the mode word shows the sprites** (#226, DEVICES.md §13),
+  where a write with it wrote 0. Their positions and control words are
+  at `0xFFFD0000`–`0xFFFD00FF`, their palettes at
+  `0xFFFD1000`–`0xFFFD17FF`, and their bitmaps at
+  `0xFFFD4000`–`0xFFFD7FFF`, where the words were ordinary memory: a
+  control word keeps bits 31 and 6..0, and a palette word bits 23..0.
+  `--no-screen-mode` makes them memory too.
 - **A store that changes the memory map** (#228, ISA.md §8.2) takes
   effect for the next instruction, its fetches included, if the system
   names the register; before, which words ran after it was undefined.
@@ -120,6 +129,9 @@ memory (#230). The debug link stays version `0x10`.
   video at `0xFFFD0000`, and how a program draws a frame without
   tearing. §1.1 has the colors of 24 bits, and §1.3, §1.4, §1.8,
   §1.10, the address map, and the **Screen** note of §8 follow.
+- DEVICES.md §13 is new: the sprites, their memory, how they show, and
+  how a program finds them. §1.3, §1.10, §1.12, the address map, and
+  the **Screen** note of §8 follow.
 - The **debug link** note of DEVICES.md §5 lets a host do an Init of
   the card of a paused program when the card is present and neither
   ready nor changed, if it then selects another slot and the
@@ -156,6 +168,13 @@ memory (#230). The debug link stays version `0x10`.
   runs again with `--screen`, with `-2004`, and with
   `--no-screen-mode`. The chunky probe writes 3 for a mode that the
   emulator lacks, where it wrote 2.
+- The sprites (#226), drawn in the window over each mode, over a copy
+  of the frame, when the frame or the sprites' words change. Unit
+  tests check their pixels, order, transparency, and edges, and the
+  window's test a sprite over each mode. The probe `sprites` checks
+  the bits that their words keep, with and without
+  `--no-screen-mode`; `errors.py` checks bit 8 of the mode word, and
+  `link.py` the words over a clear.
 
 **Runtime (`runtime/`)**
 

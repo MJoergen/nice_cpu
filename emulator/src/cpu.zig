@@ -50,18 +50,44 @@ pub const font_base: u32 = 0xFFFF_FF86;
 
 /// The screen's mode word (doc/DEVICES.md §1.10): 0 for the text of §1.1,
 /// 1 for 160×128 pixels, or 160×100 with `-2004`, and 2 for the bitmap of
-/// 320×256 pixels, or 320×200 (§1.12). A write of another value writes 0,
-/// so that a program finds out which modes there are by reading back what
-/// it wrote.
+/// 320×256 pixels, or 320×200 (§1.12). Bit 8 shows the sprites (§13) in
+/// each of them. A write of another value writes 0, so that a program
+/// finds out which modes there are by reading back what it wrote.
 pub const screen_mode: u32 = 0xFFFF_FF87;
 pub const mode_text: u32 = 0;
 pub const mode_chunky: u32 = 1;
 pub const mode_bitmap: u32 = 2;
+pub const mode_sprites: u32 = 0x100;
+
+/// The mode of a mode word, bits 7..0, or the text for a word that is no
+/// mode, as it can be with `--no-screen-mode`.
+pub fn modeOf(word: u32) u32 {
+    return if (word & ~mode_sprites <= mode_bitmap) word & 0xFF else mode_text;
+}
+
+/// Whether a mode word shows the sprites, by its bit 8.
+pub fn spritesShown(word: u32) bool {
+    return word & ~mode_sprites <= mode_bitmap and word & mode_sprites != 0;
+}
 
 /// The palette of the bitmap mode (doc/DEVICES.md §1.12): 256 colors of
 /// 24 bits, 0x00RRGGBB. A write keeps bits 23..0.
 pub const palette: u32 = 0xFFFD_2000;
 pub const palette_words: u32 = 256;
+
+/// The sprites (doc/DEVICES.md §13), in the block for video: the position
+/// and the control word of each, its palette of 16 colors of 24 bits, and
+/// the bitmaps of 32×32 pixels of 4 bits that they share. A control word
+/// keeps bits 31 and 6..0 of a write, and a palette word bits 23..0.
+pub const sprites: u32 = 0xFFFD_0000;
+pub const sprite_count: u32 = 128;
+pub const sprite_regs_words: u32 = 2 * sprite_count;
+pub const sprite_show: u32 = 1 << 31;
+pub const sprite_ctl_mask: u32 = sprite_show | 0x7F;
+pub const sprite_palettes: u32 = 0xFFFD_1000;
+pub const sprite_palette_words: u32 = 16 * sprite_count;
+pub const sprite_bitmaps: u32 = 0xFFFD_4000;
+pub const sprite_bitmap_words: u32 = 128 * 128;
 
 /// Row `i % 32` of glyph `i / 32` of the character ROM.
 fn romRow(i: u32) u32 {
@@ -74,7 +100,7 @@ fn romRow(i: u32) u32 {
 /// are never allocated, and a read of an unallocated page looks there.
 /// Without `fonts` (`--no-font`), the font RAM and the character ROM are
 /// ordinary memory, and without `screen_mode_word` (`--no-screen-mode`), the
-/// screen's mode word and the palette of the bitmap mode.
+/// screen's mode word, the palette of the bitmap mode, and the sprites.
 pub const Memory = struct {
     const page_bits = 12;
     const Page = [1 << page_bits]u32;
@@ -139,8 +165,10 @@ pub const Memory = struct {
             value &= 0xFFFF;
         }
         if (self.screen_mode_word) {
-            if (addr == screen_mode and value > mode_bitmap) value = mode_text;
+            if (addr == screen_mode and value & ~mode_sprites > mode_bitmap) value = mode_text;
             if (addr -% palette < palette_words) value &= 0x00FF_FFFF;
+            if (addr -% sprites < sprite_regs_words and addr & 1 == 1) value &= sprite_ctl_mask;
+            if (addr -% sprite_palettes < sprite_palette_words) value &= 0x00FF_FFFF;
         }
         const n: u20 = @truncate(addr >> page_bits);
         if (self.lookup(n)) |page| {
@@ -3002,7 +3030,19 @@ test "the mode word keeps the modes there are, and writes 0 for others (DEVICES 
     try testing.expectEqual(mode_chunky, cpu.read(screen_mode));
     try cpu.write(screen_mode, mode_bitmap);
     try testing.expectEqual(mode_bitmap, cpu.read(screen_mode));
-    for ([_]u32{ 3, 0x102, 0xFFFF_FFFF }) |v| {
+    // Bit 8 shows the sprites in each mode (§13).
+    for ([_]u32{ mode_text, mode_chunky, mode_bitmap }) |m| {
+        try cpu.write(screen_mode, mode_sprites | m);
+        try testing.expectEqual(mode_sprites | m, cpu.read(screen_mode));
+        try testing.expectEqual(m, modeOf(cpu.read(screen_mode)));
+        try testing.expect(spritesShown(cpu.read(screen_mode)));
+        try cpu.write(screen_mode, m);
+        try testing.expect(!spritesShown(cpu.read(screen_mode)));
+    }
+    // A word that is no mode, as with --no-screen-mode, is the text.
+    try testing.expectEqual(mode_text, modeOf(0x1_0101));
+    try testing.expect(!spritesShown(0x1_0101));
+    for ([_]u32{ 3, 0x103, 0x200, 0x301, 0x1_0100, 0xFFFF_FFFF }) |v| {
         try cpu.write(screen_mode, mode_chunky);
         try cpu.write(screen_mode, v);
         try testing.expectEqual(mode_text, cpu.read(screen_mode));
@@ -3020,9 +3060,42 @@ test "without the mode word, it is memory (--no-screen-mode)" {
     try testing.expectEqual(2, cpu.read(screen_mode));
     try cpu.write(screen_mode, 0xFFFF_FFFF);
     try testing.expectEqual(0xFFFF_FFFF, cpu.read(screen_mode));
-    // And so is the palette.
+    // And so is the palette, and so are the sprites.
     try cpu.write(palette, 0xFFFF_FFFF);
     try testing.expectEqual(0xFFFF_FFFF, cpu.read(palette));
+    try cpu.write(sprites + 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprites + 1));
+    try cpu.write(sprite_palettes, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprite_palettes));
+}
+
+test "the sprites' words keep what a write gives them (DEVICES §13)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    // A position keeps all 32 bits, and a control word bits 31 and 6..0.
+    try cpu.write(sprites, 0xFFFF_8001);
+    try testing.expectEqual(0xFFFF_8001, cpu.read(sprites));
+    try cpu.write(sprites + 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0x8000_007F, cpu.read(sprites + 1));
+    try cpu.write(sprites + sprite_regs_words - 2, 0x1234_5678);
+    try testing.expectEqual(0x1234_5678, cpu.read(sprites + sprite_regs_words - 2));
+    try cpu.write(sprites + sprite_regs_words - 1, 0x7FFF_FF80);
+    try testing.expectEqual(0, cpu.read(sprites + sprite_regs_words - 1));
+    // A palette word keeps bits 23..0, the first and the last.
+    try cpu.write(sprite_palettes, 0xAB12_3456);
+    try testing.expectEqual(0x0012_3456, cpu.read(sprite_palettes));
+    try cpu.write(sprite_palettes + sprite_palette_words - 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0x00FF_FFFF, cpu.read(sprite_palettes + sprite_palette_words - 1));
+    // A bitmap keeps all 32 bits, the first and the last word.
+    try cpu.write(sprite_bitmaps, 0xFEDC_BA98);
+    try testing.expectEqual(0xFEDC_BA98, cpu.read(sprite_bitmaps));
+    try cpu.write(sprite_bitmaps + sprite_bitmap_words - 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprite_bitmaps + sprite_bitmap_words - 1));
+    // The words after the positions and the palettes are memory.
+    try cpu.write(sprites + sprite_regs_words + 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprites + sprite_regs_words + 1));
+    try cpu.write(sprite_palettes + sprite_palette_words, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprite_palettes + sprite_palette_words));
 }
 
 test "the palette keeps bits 23..0 of a write (DEVICES §1.12)" {

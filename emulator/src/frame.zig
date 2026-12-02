@@ -1,7 +1,7 @@
 //! The frame of the window (doc/DEVICES.md §1): the character screen drawn
 //! with the font that the font base selects, in the colors of its words,
 //! with the cursor, the 160×128 pixels of the chunky mode (§1.10), or the
-//! 320×256 of the bitmap mode (§1.12). It
+//! 320×256 of the bitmap mode (§1.12), and the sprites over it (§13). It
 //! needs no SDL, so its tests run in every build.
 
 const std = @import("std");
@@ -57,6 +57,40 @@ pub const Size = struct {
 };
 pub const size_full: Size = .{ .rows = rows, .pixel_rows = pixel_rows, .bitmap_rows = bitmap_rows };
 pub const size_2004: Size = .{ .rows = 25, .pixel_rows = 100, .bitmap_rows = 200 };
+
+/// The sprites (doc/DEVICES.md §13): 32×32 pixels each, each pixel a
+/// block of 2×2 pixels of the frame, at positions on a grid of 640 by the
+/// frame's lines / 2.
+pub const sprite_size = 32;
+pub const sprite_block = 2;
+pub const sprite_cols = width / sprite_block;
+
+/// The words of the sprites, as the memory holds them (doc/DEVICES.md §13).
+pub const Sprites = struct {
+    /// The position and the control word of each sprite.
+    regs: [cpu_.sprite_regs_words]u32,
+    /// The 16 colors of each sprite's palette, 0x00RRGGBB.
+    palettes: [cpu_.sprite_palette_words]u32,
+    /// The 128 bitmaps, 4 words a row, 8 pixels of 4 bits a word, the
+    /// leftmost in bits 31..28.
+    bitmaps: [cpu_.sprite_bitmap_words]u32,
+
+    /// The sprites' words in the memory of `cpu`.
+    pub fn of(cpu: *const Cpu, out: *Sprites) void {
+        cpu.mem.peekWords(cpu_.sprites, &out.regs);
+        cpu.mem.peekWords(cpu_.sprite_palettes, &out.palettes);
+        cpu.mem.peekWords(cpu_.sprite_bitmaps, &out.bitmaps);
+    }
+
+    /// Whether any sprite is shown, by bit 31 of its control word.
+    pub fn any(self: *const Sprites) bool {
+        var i: usize = 1;
+        while (i < self.regs.len) : (i += 2) {
+            if (self.regs[i] & cpu_.sprite_show != 0) return true;
+        }
+        return false;
+    }
+};
 
 /// A color as 8-bit R, G, and B.
 pub const Rgb = [3]u8;
@@ -168,6 +202,12 @@ pub const Frame = struct {
     /// The palette of the last draw of the bitmap mode. A change draws
     /// every pixel.
     shown_palette: [256]u32,
+    /// The frame with the sprites over it, while any is shown.
+    composed: []u32,
+    /// Whether `composed` is what the window shows, and the sprites that
+    /// it was drawn with.
+    sprites_on: bool,
+    shown_sprites: *Sprites,
 
     pub fn init(gpa: std.mem.Allocator, invert: bool) !Frame {
         return .{
@@ -178,11 +218,68 @@ pub const Frame = struct {
             .glyphs = font.glyphs,
             .shown_pixels = @splat(std.math.maxInt(u32)),
             .shown_palette = @splat(0),
+            .composed = try gpa.alloc(u32, width * height),
+            .sprites_on = false,
+            .shown_sprites = try gpa.create(Sprites),
         };
     }
 
     pub fn deinit(self: *Frame, gpa: std.mem.Allocator) void {
         gpa.free(self.pixels);
+        gpa.free(self.composed);
+        gpa.destroy(self.shown_sprites);
+    }
+
+    /// The pixels that the window shows: the frame, or the frame with the
+    /// sprites over it.
+    pub fn shownPixels(self: *const Frame) []const u32 {
+        return if (self.sprites_on) self.composed else self.pixels;
+    }
+
+    /// Draw the sprites `sp` over the frame, or none when null, and return
+    /// whether the pixels shown changed. `changed` tells that the frame
+    /// under them did. Only the first `lines` of the frame are drawn, half
+    /// as many rows of the grid. Sprite 127 is drawn first, so that a
+    /// lower number is in front, and a pixel of color index 0 is
+    /// transparent (doc/DEVICES.md §13).
+    pub fn drawSprites(self: *Frame, changed: bool, sp: ?*const Sprites, lines: usize) bool {
+        const s = sp orelse {
+            const was = self.sprites_on;
+            self.sprites_on = false;
+            return changed or was;
+        };
+        if (!s.any()) return self.drawSprites(changed, null, lines);
+        if (!changed and self.sprites_on and std.mem.eql(u8, std.mem.asBytes(s), std.mem.asBytes(self.shown_sprites))) return false;
+        self.shown_sprites.* = s.*;
+        self.sprites_on = true;
+        @memcpy(self.composed, self.pixels);
+        const grid_rows: i32 = @intCast(lines / sprite_block);
+        var n: usize = cpu_.sprite_count;
+        while (n > 0) {
+            n -= 1;
+            const ctl = s.regs[2 * n + 1];
+            if (ctl & cpu_.sprite_show == 0) continue;
+            const pos = s.regs[2 * n];
+            const x0: i32 = @as(i16, @bitCast(@as(u16, @truncate(pos))));
+            const y0: i32 = @as(i16, @bitCast(@as(u16, @truncate(pos >> 16))));
+            const pal = s.palettes[16 * n ..][0..16];
+            const bmp = s.bitmaps[128 * (ctl & 0x7F) ..][0..128];
+            for (0..sprite_size) |r| {
+                const gy = y0 + @as(i32, @intCast(r));
+                if (gy < 0 or gy >= grid_rows) continue;
+                for (0..sprite_size) |c| {
+                    const idx: u4 = @truncate(bmp[4 * r + c / 8] >> @intCast(28 - 4 * (c % 8)));
+                    if (idx == 0) continue;
+                    const gx = x0 + @as(i32, @intCast(c));
+                    if (gx < 0 or gx >= sprite_cols) continue;
+                    const p = pixel(paletteColor(pal[idx]));
+                    const px: usize = @intCast(gx * sprite_block);
+                    const py: usize = @intCast(gy * sprite_block);
+                    for (0..sprite_block) |y| @memset(self.composed[(py + y) * width + px ..][0..sprite_block], p);
+                }
+            }
+        }
+        return true;
     }
 
     /// Draw the cells whose word, cursor, or glyph in `glyphs` has changed
@@ -550,4 +647,131 @@ test "bitmapColor reads the pixel's byte and its palette entry" {
     try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, bitmapColor(&row, 3, &pal));
     try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, bitmapColor(&row, 4, &pal));
     try testing.expectEqual(Rgb{ 0, 0, 0 }, bitmapColor(&row, 2, &pal));
+}
+
+fn shownAt(f: *const Frame, x: usize, y: usize) u32 {
+    return f.shownPixels()[y * width + x];
+}
+
+const blue: u32 = 0xFF00_00FF;
+const green: u32 = 0xFF00_FF00;
+
+test "the sprites are drawn over the frame, the lower number in front (DEVICES §13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    const px: [pixels]u32 = @splat(0);
+    try testing.expect(f.drawPixels(&px));
+    const sp = try testing.allocator.create(Sprites);
+    defer testing.allocator.destroy(sp);
+    sp.* = std.mem.zeroes(Sprites);
+    // Sprite 0 at (10, 5) of the grid, with bitmap 3: in row 0, pixel 0
+    // has color 1, red, and pixel 1 color 2, white, and the rest are 0,
+    // transparent. In row 31, pixel 31 has color 1. Bits 31..24 of a
+    // palette word are ignored.
+    sp.regs[0] = 5 << 16 | 10;
+    sp.regs[1] = cpu_.sprite_show | 3;
+    sp.palettes[1] = 0xAAFF_0000;
+    sp.palettes[2] = 0x00FF_FFFF;
+    sp.bitmaps[128 * 3] = 0x1200_0000;
+    sp.bitmaps[128 * 3 + 4 * 31 + 3] = 0x0000_0001;
+    // Sprite 1 at (11, 5), one to the right, with the same bitmap, color 1
+    // green and color 2 blue. Its pixel 0 lies under sprite 0's pixel 1,
+    // and its pixel 1 where sprite 0 is transparent.
+    sp.regs[2] = 5 << 16 | 11;
+    sp.regs[3] = cpu_.sprite_show | 3;
+    sp.palettes[16 + 1] = 0x0000_FF00;
+    sp.palettes[16 + 2] = 0x0000_00FF;
+    // Sprite 4, not shown, at (100, 100), with bitmap 4, all color 1.
+    sp.regs[8] = 100 << 16 | 100;
+    sp.regs[9] = 4;
+    sp.palettes[16 * 4 + 1] = 0x00FF_FFFF;
+    for (sp.bitmaps[128 * 4 ..][0..128]) |*w| w.* = 0x1111_1111;
+    try testing.expect(f.drawSprites(true, sp, height));
+    // Each pixel of a sprite is 2x2 of the frame: sprite 0's pixel 0 at
+    // x = 20..21, y = 10..11.
+    try testing.expectEqual(black, shownAt(&f, 19, 10));
+    try testing.expectEqual(red, shownAt(&f, 20, 10));
+    try testing.expectEqual(red, shownAt(&f, 21, 11));
+    try testing.expectEqual(black, shownAt(&f, 20, 12));
+    // Sprite 0's pixel 1 is in front of sprite 1's pixel 0.
+    try testing.expectEqual(white, shownAt(&f, 22, 10));
+    try testing.expectEqual(white, shownAt(&f, 23, 11));
+    // Sprite 1's pixel 1 shows where sprite 0 is transparent.
+    try testing.expectEqual(blue, shownAt(&f, 24, 10));
+    try testing.expectEqual(blue, shownAt(&f, 25, 11));
+    try testing.expectEqual(black, shownAt(&f, 26, 10));
+    // Sprite 0's pixel (31, 31), at x = 2 * 41, y = 2 * 36, and sprite
+    // 1's beside it.
+    try testing.expectEqual(red, shownAt(&f, 82, 72));
+    try testing.expectEqual(green, shownAt(&f, 84, 73));
+    // Sprite 4 is not shown, and the frame under the sprites is unchanged.
+    try testing.expectEqual(black, shownAt(&f, 200, 200));
+    try testing.expectEqual(black, at(&f, 20, 10));
+    // Nothing changed: nothing is drawn.
+    try testing.expect(!f.drawSprites(false, sp, height));
+    // A move draws again: sprite 1 to the left of sprite 0, where its
+    // pixel 1 lies under sprite 0's pixel 0.
+    sp.regs[2] = 5 << 16 | 9;
+    try testing.expect(f.drawSprites(false, sp, height));
+    try testing.expectEqual(red, shownAt(&f, 20, 10));
+    try testing.expectEqual(green, shownAt(&f, 18, 10));
+    try testing.expectEqual(black, shownAt(&f, 24, 10));
+    // A change of the frame under them draws again, with the sprites.
+    const px2: [pixels]u32 = @splat(0xF000_0000);
+    try testing.expect(f.drawPixels(&px2));
+    try testing.expect(f.drawSprites(true, sp, height));
+    try testing.expectEqual(red, shownAt(&f, 26, 10));
+    try testing.expectEqual(red, shownAt(&f, 20, 10));
+    // Without the sprites, the frame shows alone, drawn once.
+    try testing.expect(f.drawSprites(false, null, height));
+    try testing.expectEqual(f.pixels.ptr, f.shownPixels().ptr);
+    try testing.expect(!f.drawSprites(false, null, height));
+    // And so it does when none is shown.
+    try testing.expect(f.drawSprites(false, sp, height));
+    sp.regs[1] = 3;
+    sp.regs[3] = 3;
+    try testing.expect(f.drawSprites(false, sp, height));
+    try testing.expectEqual(f.pixels.ptr, f.shownPixels().ptr);
+}
+
+test "a sprite at the edges of the grid is cut there (DEVICES §13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    const px: [pixels]u32 = @splat(0);
+    _ = f.drawPixels(&px);
+    const sp = try testing.allocator.create(Sprites);
+    defer testing.allocator.destroy(sp);
+    sp.* = std.mem.zeroes(Sprites);
+    for (sp.bitmaps[0..128]) |*w| w.* = 0x1111_1111;
+    // Sprite 5 at (-1, -1): its pixels 1..31 of rows 1..31 show, at
+    // 0..61 of the frame in x and in y.
+    sp.regs[10] = 0xFFFF_FFFF;
+    sp.regs[11] = cpu_.sprite_show;
+    sp.palettes[16 * 5 + 1] = 0x00FF_FFFF;
+    // Sprite 127 at (630, 500): its first 10 columns and 12 rows show, to
+    // the last pixel of the frame.
+    sp.regs[254] = 500 << 16 | 630;
+    sp.regs[255] = cpu_.sprite_show;
+    sp.palettes[16 * 127 + 1] = 0x00FF_0000;
+    // Sprite 6 far off the right edge, at (32767, 0), and sprite 7 off the
+    // top, at (0, -32), show nothing: in green, they would show at (62, 0).
+    sp.palettes[16 * 6 + 1] = 0x0000_FF00;
+    sp.palettes[16 * 7 + 1] = 0x0000_FF00;
+    sp.regs[12] = 0x7FFF;
+    sp.regs[13] = cpu_.sprite_show;
+    sp.regs[14] = 0xFFE0_0000;
+    sp.regs[15] = cpu_.sprite_show;
+    try testing.expect(f.drawSprites(true, sp, height));
+    try testing.expectEqual(white, shownAt(&f, 0, 0));
+    try testing.expectEqual(white, shownAt(&f, 61, 61));
+    try testing.expectEqual(black, shownAt(&f, 62, 0));
+    try testing.expectEqual(black, shownAt(&f, 0, 62));
+    try testing.expectEqual(black, shownAt(&f, 1259, 1023));
+    try testing.expectEqual(red, shownAt(&f, 1260, 1000));
+    try testing.expectEqual(black, shownAt(&f, 1260, 999));
+    try testing.expectEqual(red, shownAt(&f, width - 1, height - 1));
+    // With -2004 the grid has 400 rows, and sprite 127 is below them.
+    try testing.expect(f.drawSprites(true, sp, size_2004.height()));
+    try testing.expectEqual(black, shownAt(&f, width - 1, height - 1));
+    try testing.expectEqual(white, shownAt(&f, 0, 0));
 }

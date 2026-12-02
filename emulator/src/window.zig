@@ -260,10 +260,15 @@ pub const Window = struct {
     }
 
     /// Draw the cells or the pixels that changed, as the mode word selects
-    /// (doc/DEVICES.md §1.10, §1.12), and show the frame.
+    /// (doc/DEVICES.md §1.10, §1.12), the sprites over them when its bit 8
+    /// is set (§13), and show the frame.
     fn redraw(self: *Window, cpu: *const Cpu, base: u32, blink_on: bool) void {
-        if (self.drawn(cpu, base, blink_on)) {
-            _ = c.SDL_UpdateTexture(self.texture, null, self.frame.pixels.ptr, frame.width * 4);
+        const changed = self.drawn(cpu, base, blink_on);
+        var sp: frame.Sprites = undefined;
+        const on = cpu_.spritesShown(cpu.peek(cpu_.screen_mode));
+        if (on) frame.Sprites.of(cpu, &sp);
+        if (self.frame.drawSprites(changed, if (on) &sp else null, self.size.height())) {
+            _ = c.SDL_UpdateTexture(self.texture, null, self.frame.shownPixels().ptr, frame.width * 4);
         }
         _ = c.SDL_RenderClear(self.renderer);
         _ = c.SDL_RenderTexture(self.renderer, self.texture, null, null);
@@ -273,7 +278,7 @@ pub const Window = struct {
     /// Draw the frame, and return whether it changed. The rows after those
     /// of the size are drawn black, below the texture.
     fn drawn(self: *Window, cpu: *const Cpu, base: u32, blink_on: bool) bool {
-        const mode = cpu.peek(cpu_.screen_mode);
+        const mode = cpu_.modeOf(cpu.peek(cpu_.screen_mode));
         if (mode == cpu_.mode_chunky) {
             var px: [frame.pixels]u32 = @splat(0);
             cpu.mem.peekWords(base, px[0 .. self.size.pixel_rows * frame.pixel_cols]);
@@ -572,6 +577,24 @@ test "the window is as high as its rows, and shows no word after them (DEVICES �
             try testing.expectEqual(height, shot.h);
             for ([_]c_int{ 0, width - 1 }) |x| {
                 for ([_]c_int{ 0, height - 1 }) |y| try testing.expectEqual(0xFFFFFF, try colorAt(shot, x, y));
+            }
+        }
+        // The sprites over each mode (DEVICES §13): sprite 0 at (0, 0), all
+        // of color 1, red, covers 64×64 of the frame at its top left, and
+        // the rest stays white. Without bit 8, the sprites go.
+        for (0..128) |i| try cpu.write(cpu_.sprite_bitmaps + @as(u32, @intCast(i)), 0x1111_1111);
+        try cpu.write(cpu_.sprite_palettes + 1, 0xFF_0000);
+        try cpu.write(cpu_.sprites + 1, cpu_.sprite_show);
+        for ([_]u32{ 0, cpu_.mode_chunky, cpu_.mode_bitmap }) |mode| {
+            for ([_]bool{ true, false }) |on| {
+                try cpu.write(cpu_.screen_mode, mode | if (on) cpu_.mode_sprites else 0);
+                w.redraw(&cpu, case.base, true);
+                try testing.expect(whiteAbove(&w.frame, @intCast(case.lines)));
+                const shot: *c.SDL_Surface = c.SDL_RenderReadPixels(w.renderer, null) orelse return sdlError("SDL_RenderReadPixels");
+                defer c.SDL_DestroySurface(shot);
+                try testing.expectEqual(@as(u32, if (on) 0xFF0000 else 0xFFFFFF), try colorAt(shot, 0, 0));
+                try testing.expectEqual(0xFFFFFF, try colorAt(shot, width - 1, height - 1));
+                try testing.expectEqual(0xFFFFFF, try colorAt(shot, @divTrunc(width, 2), 0));
             }
         }
     }

@@ -37,7 +37,8 @@ const usage =
     \\  -t, --trace          Print one line per instruction.
     \\  -s, --screen         Print the 80x32 character screen at 0xFFFF0000.
     \\      --color          Like --screen, with the colors as ANSI escapes,
-    \\                       and the pixels of the 160x128 and 320x256 modes.
+    \\                       and the pixels of the 160x128 and 320x256 modes,
+    \\                       without the sprites.
     \\      --invert-fg      With --color, invert the foreground, as the 2004 IDE does.
     \\  -2004                Put the screen at 0x400, as the 2004 emulator does,
     \\                       with 25 rows, and 100 rows of pixels.
@@ -78,9 +79,9 @@ const usage =
     \\      --no-font        Make the font RAM and the character ROM,
     \\                       0xFFFE0000-0xFFFE3FFF, ordinary memory, for
     \\                       comparing traces with an FPGA core.
-    \\      --no-screen-mode Make the screen's mode word, 0xFFFFFF87, and the
-    \\                       palette, 0xFFFD2000-0xFFFD20FF, ordinary memory,
-    \\                       for the same.
+    \\      --no-screen-mode Make the screen's mode word, 0xFFFFFF87, the
+    \\                       palette, and the sprites, 0xFFFD0000-0xFFFD7FFF,
+    \\                       ordinary memory, for the same.
     \\      --step-time      Count one microsecond per step in 0xFFFFFF44 and
     \\                       0xFFFFFF45, and in the clock at 0xFFFFFF46-
     \\                       0xFFFFFF49 from 0, rather than the host's time,
@@ -1294,9 +1295,10 @@ fn printMemory(out: *std.Io.Writer, cpu: *const Cpu, d: Dump) !void {
 /// blanks. Characters outside printable ASCII show as blanks. With `color`,
 /// each row has the colors of its words as 24-bit ANSI escapes, changing
 /// only where they change, and ends with a reset. With `invert`, the
-/// foreground is inverted.
+/// foreground is inverted. The sprites (doc/DEVICES.md §13) are not
+/// printed.
 fn printScreen(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool, invert: bool) !void {
-    switch (cpu.peek(screen_mode)) {
+    switch (@import("cpu.zig").modeOf(cpu.peek(screen_mode))) {
         mode_chunky => return printChunky(out, cpu, base, size, color),
         mode_bitmap => return printBitmap(out, cpu, base, size, color),
         else => {},

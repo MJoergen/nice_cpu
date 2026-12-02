@@ -203,7 +203,23 @@ BITMAP_2004 = """
  MOVE @0x400, 0x100
  HALT
 """
+# Bit 8 of the mode word shows the sprites (DEVICES.md §13) in each mode:
+# R1 = 0x101, and R2 = 0 for 0x103, which has no mode. The word is 0x102
+# at the end, the bitmap mode with the sprites, whose size --screen
+# prints. With --no-screen-mode the word is memory, and keeps 0x103 and
+# 0x102.
+SPRITE_MODE = """
+ MOVE @0xFFFFFF87, 0x101
+ MOVE R1, @0xFFFFFF87
+ MOVE @0xFFFFFF87, 0x103
+ MOVE R2, @0xFFFFFF87
+ MOVE @0xFFFFFF87, 0x102
+ HALT
+"""
 ASM_RUNS: List[Tuple[str, List[str], int, List[str]]] = [
+    (SPRITE_MODE, ["-s"], 0, ["R0  00000000 R1  00000101 R2  00000000 R3  00000000", "Screen: 320x256 pixels"]),
+    (SPRITE_MODE, ["--no-screen-mode", "-s"], 0,
+     ["R0  00000000 R1  00000101 R2  00000103 R3  00000000", "Screen: 320x256 pixels"]),
     (MODE_WORD, ["-s"], 0, ["R0  00000000 R1  00000000 R2  00000000 R3  00000000", "Screen:", "|A"]),
     # With --no-screen-mode the word is memory, and keeps both values. Only
     # 1 and 2 are modes of pixels, so the text shows.

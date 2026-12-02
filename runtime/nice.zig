@@ -34,6 +34,13 @@ extern "env" fn nice_palette_default() void;
 extern "env" fn nice_screen_clear() void;
 // Takes the frame's word address.
 extern "env" fn nice_bitmap_copy(frame: u32) void;
+extern "env" fn nice_sprites_on(mode: u32) i32;
+extern "env" fn nice_sprite_move(n: i32, x: i32, y: i32) void;
+extern "env" fn nice_sprite_show(n: i32, b: i32) void;
+extern "env" fn nice_sprite_hide(n: i32) void;
+// Take the words' word address.
+extern "env" fn nice_sprite_bitmap(b: i32, bitmap: u32) void;
+extern "env" fn nice_sprite_palette(n: i32, colors: u32) void;
 
 /// Writes c to the console.
 pub fn putc(c: u8) void {
@@ -130,6 +137,22 @@ pub const bitmap_rows = 256;
 pub const bitmap_words = 20480;
 pub const palette: u32 = 0xFFFD2000;
 pub const frames: u32 = 0xFFFFFF10;
+/// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
+/// each mode. Sprite n's position is at `sprites` + 2n, x in bits 15..0
+/// and y in bits 31..16, and its control word after it: `sprite_show` and
+/// the number of its bitmap. Color i of its palette is at
+/// `sprite_palettes` + 16n + i, and row r of bitmap b at
+/// `sprite_bitmaps` + 128b + 4r.
+pub const mode_sprites: u32 = 0x100;
+pub const sprites: u32 = 0xFFFD0000;
+pub const sprite_palettes: u32 = 0xFFFD1000;
+pub const sprite_bitmaps: u32 = 0xFFFD4000;
+pub const sprite_show: u32 = 0x80000000;
+pub const sprite_count = 128;
+pub const sprite_size = 32;
+pub const sprite_bitmap_words = 128;
+pub const sprite_cols = 640;
+pub const sprite_rows = 512;
 
 /// The colors of a screen word (doc/DEVICES.md §1.1): fg_* in bits 19..8, the
 /// foreground, and bg_* in bits 31..20, the background. A color is a
@@ -196,6 +219,41 @@ pub fn bitmapCopy(frame: *const [bitmap_words]u32) void {
 /// red of bits 7..5, the green of bits 4..2, and the blue of bits 1..0.
 pub fn paletteDefault() void {
     nice_palette_default();
+}
+
+/// Shows the screen in `mode` with the sprites, and returns true, if the
+/// system has them (doc/DEVICES.md §13); or else in `mode` alone, and
+/// returns false.
+pub fn spritesOn(mode: u32) bool {
+    return nice_sprites_on(mode) != 0;
+}
+
+/// Puts sprite n, 0 to 127, at x and y on the grid of 640x512, with one
+/// store.
+pub fn spriteMove(n: u32, x: i32, y: i32) void {
+    nice_sprite_move(@intCast(n), x, y);
+}
+
+/// Shows sprite n with bitmap b, 0 to 127.
+pub fn spriteShow(n: u32, b: u32) void {
+    nice_sprite_show(@intCast(n), @intCast(b));
+}
+
+/// Hides sprite n.
+pub fn spriteHide(n: u32) void {
+    nice_sprite_hide(@intCast(n));
+}
+
+/// Copies the 32 rows of 4 words of `bitmap` to bitmap b, 8 pixels of 4
+/// bits a word, the leftmost in bits 31..28.
+pub fn spriteBitmap(b: u32, bitmap: *const [sprite_bitmap_words]u32) void {
+    nice_sprite_bitmap(@intCast(b), base() + @intFromPtr(bitmap) / 4);
+}
+
+/// Copies 16 colors, 0x00RRGGBB, to the palette of sprite n. Color 0 is
+/// transparent.
+pub fn spritePalette(n: u32, colors: *const [16]u32) void {
+    nice_sprite_palette(@intCast(n), base() + @intFromPtr(colors) / 4);
 }
 
 fn drain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {

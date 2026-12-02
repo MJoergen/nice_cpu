@@ -71,6 +71,23 @@ unsigned nice_frame_wait(void);
 void nice_bitmap_copy(const void *frame);
 void nice_palette_default(void);
 
+// The sprites (DEVICES.md §13). nice_sprites_on shows the screen in mode
+// with the sprites, and returns 1, if the system has them; or else in
+// mode alone, and returns 0. nice_sprite_move puts sprite n, 0 to 127, at
+// x and y on the grid of 640x512, with one store; a position may be
+// negative. nice_sprite_show shows it with bitmap b, 0 to 127, and
+// nice_sprite_hide hides it. nice_sprite_bitmap copies the
+// NICE_SPRITE_BITMAP_WORDS words of bitmap to bitmap b, 4 words a row,
+// 8 pixels of 4 bits a word, the leftmost in bits 31..28.
+// nice_sprite_palette copies the 16 colors of colors, 0x00RRGGBB, to the
+// palette of sprite n; color 0 is transparent.
+int nice_sprites_on(unsigned mode);
+void nice_sprite_move(int n, int x, int y);
+void nice_sprite_show(int n, int b);
+void nice_sprite_hide(int n);
+void nice_sprite_bitmap(int b, const unsigned *bitmap);
+void nice_sprite_palette(int n, const unsigned *colors);
+
 #define NICE_SCREEN_COLS 80
 #define NICE_SCREEN_ROWS 32
 // The blank that nice_screen_clear writes: a space in white on black, the
@@ -149,6 +166,22 @@ void nice_palette_default(void);
 #define NICE_BITMAP_WORDS 20480
 #define NICE_PALETTE 0xFFFD2000u
 #define NICE_FRAMES 0xFFFFFF10u
+// Bit 8 of the mode word shows the sprites of DEVICES.md §13, in each
+// mode. Sprite n's position is at NICE_SPRITES + 2n, x in bits 15..0 and
+// y in bits 31..16, and its control word after it: NICE_SPRITE_SHOW and
+// the number of its bitmap. Color i of its palette is at
+// NICE_SPRITE_PALETTES + 16n + i, and row r of bitmap b at
+// NICE_SPRITE_BITMAPS + 128b + 4r.
+#define NICE_MODE_SPRITES 0x100u
+#define NICE_SPRITES 0xFFFD0000u
+#define NICE_SPRITE_PALETTES 0xFFFD1000u
+#define NICE_SPRITE_BITMAPS 0xFFFD4000u
+#define NICE_SPRITE_SHOW 0x80000000u
+#define NICE_SPRITE_COUNT 128
+#define NICE_SPRITE_SIZE 32
+#define NICE_SPRITE_BITMAP_WORDS 128
+#define NICE_SPRITE_COLS 640
+#define NICE_SPRITE_ROWS 512
 
 // Reads the NICE word at a word address.
 __attribute__((import_module("nice"), import_name("peek")))

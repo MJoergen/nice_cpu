@@ -10,6 +10,13 @@
 __attribute__((import_module("env"), import_name("nice_bitmap_copy")))
 void __nice_bitmap_copy_words(unsigned frame);
 
+// The routines _nice_sprite_bitmap and _nice_sprite_palette of lib.nasm,
+// which take the words' word address.
+__attribute__((import_module("env"), import_name("nice_sprite_bitmap")))
+void __nice_sprite_bitmap_words(int b, unsigned bitmap);
+__attribute__((import_module("env"), import_name("nice_sprite_palette")))
+void __nice_sprite_palette_words(int n, unsigned colors);
+
 // A console read returns the byte with NICE_CONSOLE_BYTE set, 0 while no
 // byte is there yet, or NICE_CONSOLE_END once the line's input has ended.
 int nice_pollc(void)
@@ -118,4 +125,38 @@ void nice_palette_default(void)
     for (unsigned v = 0; v < 256; v++)
         nice_poke(NICE_PALETTE + v,
                   (unsigned)level3[v >> 5] << 16 | (unsigned)level3[v >> 2 & 7] << 8 | level2[v & 3]);
+}
+
+int nice_sprites_on(unsigned mode)
+{
+    nice_poke(NICE_SCREEN_MODE, mode | NICE_MODE_SPRITES);
+    if (nice_peek(NICE_SCREEN_MODE) == (mode | NICE_MODE_SPRITES))
+        return 1;
+    nice_poke(NICE_SCREEN_MODE, mode);
+    return 0;
+}
+
+void nice_sprite_move(int n, int x, int y)
+{
+    nice_poke(NICE_SPRITES + 2 * n, (unsigned)y << 16 | ((unsigned)x & 0xFFFF));
+}
+
+void nice_sprite_show(int n, int b)
+{
+    nice_poke(NICE_SPRITES + 2 * n + 1, NICE_SPRITE_SHOW | ((unsigned)b & 0x7F));
+}
+
+void nice_sprite_hide(int n)
+{
+    nice_poke(NICE_SPRITES + 2 * n + 1, 0);
+}
+
+void nice_sprite_bitmap(int b, const unsigned *bitmap)
+{
+    __nice_sprite_bitmap_words(b, nice_base() + (uintptr_t)bitmap / 4);
+}
+
+void nice_sprite_palette(int n, const unsigned *colors)
+{
+    __nice_sprite_palette_words(n, nice_base() + (uintptr_t)colors / 4);
 }

@@ -200,6 +200,16 @@ memory (#230). The debug link stays version `0x10`.
   frame's word address from `nice.base` (#230), in 23065 steps a frame.
   `nice_base` in `nice.h`, and `base` in `nice.zig` and `nice.rs`, give
   that word address to a program.
+- The sprites (#226): `nice_sprites_on`, which shows a mode with the
+  sprites if the system has them, `nice_sprite_move`,
+  `nice_sprite_show`, `nice_sprite_hide`, `nice_sprite_bitmap`, and
+  `nice_sprite_palette`, in `lib.nasm` and the C library, and the same
+  in `nice.zig` and `nice.rs`, with the constants of the sprites in
+  `nice.h`, `nice.zig`, and `nice.rs`, which `colors.py` checks. The
+  test `sprites` calls each routine, and is not kept for the cores,
+  where the mode word is memory; `nice.c`, `nicezig`, and `nicers` set
+  the sprites' words too. `start_wasm_trap_mon` follows the 67 words
+  that `lib.nasm` grew by.
 
 **Translator (`nicewasm`)**
 

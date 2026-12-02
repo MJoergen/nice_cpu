@@ -53,6 +53,13 @@ extern "C" {
     fn nice_palette_default();
     // Takes the frame's word address.
     fn nice_bitmap_copy(frame: u32);
+    fn nice_sprites_on(mode: u32) -> i32;
+    fn nice_sprite_move(n: i32, x: i32, y: i32);
+    fn nice_sprite_show(n: i32, b: i32);
+    fn nice_sprite_hide(n: i32);
+    // Take the words' word address.
+    fn nice_sprite_bitmap(b: i32, bitmap: u32);
+    fn nice_sprite_palette(n: i32, colors: u32);
 }
 
 /// Reads the NICE word at a word address.
@@ -193,6 +200,22 @@ pub const BITMAP_ROWS: u32 = 256;
 pub const BITMAP_WORDS: u32 = 20480;
 pub const PALETTE: u32 = 0xFFFD_2000;
 pub const FRAMES: u32 = 0xFFFF_FF10;
+/// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
+/// each mode. Sprite n's position is at SPRITES + 2n, x in bits 15..0 and
+/// y in bits 31..16, and its control word after it: SPRITE_SHOW and the
+/// number of its bitmap. Color i of its palette is at
+/// SPRITE_PALETTES + 16n + i, and row r of bitmap b at
+/// SPRITE_BITMAPS + 128b + 4r.
+pub const MODE_SPRITES: u32 = 0x100;
+pub const SPRITES: u32 = 0xFFFD_0000;
+pub const SPRITE_PALETTES: u32 = 0xFFFD_1000;
+pub const SPRITE_BITMAPS: u32 = 0xFFFD_4000;
+pub const SPRITE_SHOW: u32 = 0x8000_0000;
+pub const SPRITE_COUNT: u32 = 128;
+pub const SPRITE_SIZE: u32 = 32;
+pub const SPRITE_BITMAP_WORDS: u32 = 128;
+pub const SPRITE_COLS: u32 = 640;
+pub const SPRITE_ROWS: u32 = 512;
 
 /// The colors of a screen word (doc/DEVICES.md §1.1): FG_* in bits 19..8, the
 /// foreground, and BG_* in bits 31..20, the background. A color is a
@@ -259,6 +282,41 @@ pub fn bitmap_copy(frame: &[u32; BITMAP_WORDS as usize]) {
 /// red of bits 7..5, the green of bits 4..2, and the blue of bits 1..0.
 pub fn palette_default() {
     unsafe { nice_palette_default() }
+}
+
+/// Shows the screen in `mode` with the sprites, and returns true, if the
+/// system has them (doc/DEVICES.md §13); or else in `mode` alone, and
+/// returns false.
+pub fn sprites_on(mode: u32) -> bool {
+    unsafe { nice_sprites_on(mode) != 0 }
+}
+
+/// Puts sprite n, 0 to 127, at x and y on the grid of 640x512, with one
+/// store.
+pub fn sprite_move(n: u32, x: i32, y: i32) {
+    unsafe { nice_sprite_move(n as i32, x, y) }
+}
+
+/// Shows sprite n with bitmap b, 0 to 127.
+pub fn sprite_show(n: u32, b: u32) {
+    unsafe { nice_sprite_show(n as i32, b as i32) }
+}
+
+/// Hides sprite n.
+pub fn sprite_hide(n: u32) {
+    unsafe { nice_sprite_hide(n as i32) }
+}
+
+/// Copies the 32 rows of 4 words of `bitmap` to bitmap b, 8 pixels of 4
+/// bits a word, the leftmost in bits 31..28.
+pub fn sprite_bitmap(b: u32, bitmap: &[u32; SPRITE_BITMAP_WORDS as usize]) {
+    unsafe { nice_sprite_bitmap(b as i32, nice_base() + bitmap.as_ptr() as u32 / 4) }
+}
+
+/// Copies 16 colors, 0x00RRGGBB, to the palette of sprite n. Color 0 is
+/// transparent.
+pub fn sprite_palette(n: u32, colors: &[u32; 16]) {
+    unsafe { nice_sprite_palette(n as i32, nice_base() + colors.as_ptr() as u32 / 4) }
 }
 
 // The heap: first fit, as the C library's malloc.c. It starts at

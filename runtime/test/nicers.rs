@@ -2,8 +2,8 @@
 // prints a line with core::fmt, echoes the console input in upper case
 // until it ends, checks that pollc then finds the end, checks the counters
 // as libc/test/nice.c does, and reads back what it wrote to the screen,
-// and the palette and a frame of the bitmap mode. main returns the number
-// of bytes it read, 4 with test/nicers.input.
+// the palette and a frame of the bitmap mode, and the sprites' words.
+// main returns the number of bytes it read, 4 with test/nicers.input.
 #![no_std]
 
 extern crate alloc;
@@ -60,6 +60,34 @@ pub extern "C" fn main() -> i32 {
         nice::peek(nice::PALETTE + 255),
         nice::peek(SCREEN),
         nice::peek(SCREEN + nice::BITMAP_WORDS - 1)
+    );
+
+    // The sprites, as runtime/test/sprites.nasm sets them, but for a mode
+    // word that has no mode, which the cores of hdl/ keep.
+    let on = nice::sprites_on(nice::MODE_TEXT);
+    let mut bitmap = [0u32; nice::SPRITE_BITMAP_WORDS as usize];
+    bitmap[0] = 0x1234_5678;
+    bitmap[nice::SPRITE_BITMAP_WORDS as usize - 1] = 0x9ABC_DEF0;
+    nice::sprite_bitmap(5, &bitmap);
+    let mut colors = [0u32; 16];
+    for (i, c) in colors.iter_mut().enumerate() {
+        *c = i as u32 * 0x11_0000;
+    }
+    nice::sprite_palette(127, &colors);
+    nice::sprite_move(127, -8, 511);
+    nice::sprite_show(127, 5);
+    nice::sprite_show(0, 1);
+    nice::sprite_hide(0);
+    println!(
+        "{} {:x} {:x} {:x} {:x} {:x} {:x} {:x}",
+        on,
+        nice::peek(nice::SCREEN_MODE),
+        nice::peek(nice::SPRITES + 254),
+        nice::peek(nice::SPRITES + 255),
+        nice::peek(nice::SPRITES + 1),
+        nice::peek(nice::SPRITE_PALETTES + 16 * 127 + 15),
+        nice::peek(nice::SPRITE_BITMAPS + 128 * 5),
+        nice::peek(nice::SPRITE_BITMAPS + 128 * 5 + 127)
     );
     n
 }

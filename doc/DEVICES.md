@@ -1144,3 +1144,5 @@ To show sprite 0 at (100, 50) with bitmap 5, in the text mode, after its palette
                     MOVE    R1, @0xFFFFFF87
                     CMP     R1, 0x100
             ?!Z     JMP     no_sprites
+
+The runtime's `nice_sprites_on` does this, and its `nice_sprite_move`, `nice_sprite_show`, `nice_sprite_hide`, `nice_sprite_bitmap`, and `nice_sprite_palette` write the sprites' words ([runtime README](../runtime/README.md#device-routines)).

@@ -9,9 +9,9 @@ the foreground's components 12 bits higher, and the blank of the screen
 must be a space in white on black, 0x000FFF20.
 
 nice.h, nice.zig, and nice.rs also name the screen's mode word, its
-three modes, the sizes of the screen in pixels, the palette, and the frame
-counter (DEVICES.md §1.10-§1.12). Each must have the eleven names, with
-the values of DEVICES.md.
+three modes, the sizes of the screen in pixels, the palette, the frame
+counter, and the sprites (DEVICES.md §1.10-§1.12, §13). Each must have
+the 21 names, with the values of DEVICES.md.
 """
 
 import os
@@ -40,13 +40,17 @@ BLANKS = {
 
 
 # The names of the screen's mode word, of its modes, of the sizes in
-# pixels and in words, of the palette, and of the frame counter, with
-# their values (DEVICES.md §1.10-§1.12), and the pattern of a name's line
-# in each file. Zig names them in lower case.
+# pixels and in words, of the palette, of the frame counter, and of the
+# sprites, with their values (DEVICES.md §1.10-§1.12, §13), and the
+# pattern of a name's line in each file. Zig names them in lower case.
 MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "PIXEL_COLS": 160, "PIXEL_ROWS": 128, "MODE_BITMAP": 2,
         "BITMAP_COLS": 320, "BITMAP_ROWS": 256, "BITMAP_WORDS": 20480,
-        "PALETTE": 0xFFFD2000, "FRAMES": 0xFFFFFF10}
+        "PALETTE": 0xFFFD2000, "FRAMES": 0xFFFFFF10, "MODE_SPRITES": 0x100,
+        "SPRITES": 0xFFFD0000, "SPRITE_PALETTES": 0xFFFD1000,
+        "SPRITE_BITMAPS": 0xFFFD4000, "SPRITE_SHOW": 0x80000000,
+        "SPRITE_COUNT": 128, "SPRITE_SIZE": 32, "SPRITE_BITMAP_WORDS": 128,
+        "SPRITE_COLS": 640, "SPRITE_ROWS": 512}
 MODE_FILES = {
     "libc/include/nice.h": r"^#define NICE_(\w+) (0x[0-9A-F]+|\d+)u?$",
     "nice.zig": r"^pub const (\w+)(?:: u32)? = (0x[0-9A-F_]+|\d+);$",

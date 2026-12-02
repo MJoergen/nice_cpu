@@ -65,6 +65,11 @@ __nice.screen   .EQU    0xFFFF0000      ; 80 columns, 32 rows
 __nice.blank    .EQU    0x000FFF20      ; a blank in white on black (DEVICES.md §1.4)
 __nice.frames   .EQU    0xFFFFFF10      ; the frame counter (DEVICES.md §1.11)
 __nice.palette  .EQU    0xFFFD2000      ; the bitmap mode's palette (DEVICES.md §1.12)
+__nice.mode     .EQU    0xFFFFFF87      ; the screen's mode word (DEVICES.md §1.10)
+__nice.sprites  .EQU    0xFFFD0000      ; the sprites' positions (DEVICES.md §13)
+__nice.controls .EQU    0xFFFD0001      ; and their control words
+__nice.colors   .EQU    0xFFFD1000      ; their palettes
+__nice.bitmaps  .EQU    0xFFFD4000      ; their bitmaps
 
 ; nice_putc: writes bits 7..0 of R1 through ___putc_vector, the word of the
 ; start-up code that holds the routine that writes one character. The
@@ -226,3 +231,81 @@ __nice.level3
                 .DAT    0, 36, 73, 109, 146, 182, 219, 255
 __nice.level2
                 .DAT    0, 85, 170, 255
+
+; nice_sprites_on: shows the screen in mode R1 with the sprites (DEVICES.md
+; §13), if the system has them, and returns 1 in R1; or else in mode R1
+; alone, and returns 0. It writes R1 with bit 8 set to the mode word and
+; reads it back, which a system without the sprites reads as 0. 6 steps
+; with the sprites, and 7 without. Uses R2 and the flags.
+_nice_sprites_on
+                OR      R2, R1, 0x100
+                MOVE    @__nice.mode, R2
+                SUB[M]  R0, R2, @__nice.mode
+        ?Z      JMPR    :+
+                MOVE    @__nice.mode, R1
+                MOVE    R1, 0
+                RET
+:               MOVE    R1, 1
+                RET
+
+; nice_sprite_move: moves sprite R1 to x = R2 and y = R3, on the grid of
+; 640x512 (DEVICES.md §13.2), with one store. Bits 15..0 of each count.
+; 6 steps. Uses R1-R3.
+_nice_sprite_move
+                SHL     R3, R3, 16
+                AND     R2, R2, 0xFFFF
+                OR      R3, R3, R2
+                ADD     R1, R1, R1
+                MOVE    @__nice.sprites[R1], R3
+                RET
+
+; nice_sprite_show: shows sprite R1 with bitmap R2, 0 to 127. 5 steps.
+; Uses R1 and R2.
+_nice_sprite_show
+                AND     R2, R2, 0x7F
+                OR      R2, R2, 0x80000000
+                ADD     R1, R1, R1
+                MOVE    @__nice.controls[R1], R2
+                RET
+
+; nice_sprite_hide: hides sprite R1. 3 steps. Uses R1.
+_nice_sprite_hide
+                ADD     R1, R1, R1
+                MOVE    @__nice.controls[R1], 0
+                RET
+
+; nice_sprite_bitmap: copies the 128 words from R2 to bitmap R1, 0 to
+; 127: its 32 rows of 4 words, the leftmost pixel of a word in bits
+; 31..28 (DEVICES.md §13.1). 3 + 16 * 10 + 1 = 164 steps. Uses R1-R3 and
+; the flags.
+_nice_sprite_bitmap
+                SHL     R1, R1, 7
+                ADD     R1, R1, __nice.bitmaps
+                MOVE    R3, 16
+:               MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                DEC[M]  R3, R3
+        ?!Z     JMPR    :-
+                RET
+
+; nice_sprite_palette: copies the 16 colors from R2, 0x00RRGGBB, to the
+; palette of sprite R1, 0 to 127. Color 0 is copied too, though index 0
+; is transparent (DEVICES.md §13.1). 3 + 4 * 6 + 1 = 28 steps. Uses
+; R1-R3 and the flags.
+_nice_sprite_palette
+                SHL     R1, R1, 4
+                ADD     R1, R1, __nice.colors
+                MOVE    R3, 4
+:               MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                MOVE    @R1++, @R2++
+                DEC[M]  R3, R3
+        ?!Z     JMPR    :-
+                RET

@@ -1,6 +1,6 @@
 // The device routines of nice.h, with "ab" as the console input. main
 // returns the number of checks of the counters, the screen, the bitmap
-// mode, and the square root that fail, 0. It does not wait for a frame,
+// mode, the sprites, and the square root that fail, 0. It does not wait for a frame,
 // as the cores of hdl/, which run it too, have no frame counter.
 #include <nice.h>
 #include <stdio.h>
@@ -61,6 +61,30 @@ int main(void)
     fails += nice_peek(NICE_SCREEN) != 0x04000001;
     fails += nice_peek(NICE_SCREEN + 1) != 0;
     fails += nice_peek(NICE_SCREEN + NICE_BITMAP_WORDS - 1) != 0xDD000000;
+
+    // The sprites, as runtime/test/sprites.nasm sets them, but for a mode
+    // word that has no mode, which the cores of hdl/ keep.
+    static unsigned bitmap[NICE_SPRITE_BITMAP_WORDS];
+    static unsigned colors[16];
+    bitmap[0] = 0x12345678;
+    bitmap[NICE_SPRITE_BITMAP_WORDS - 1] = 0x9ABCDEF0;
+    for (unsigned i = 0; i < 16; i++)
+        colors[i] = i * 0x110000;
+    fails += nice_sprites_on(NICE_MODE_TEXT) != 1;
+    fails += nice_peek(NICE_SCREEN_MODE) != NICE_MODE_SPRITES;
+    nice_sprite_bitmap(5, bitmap);
+    nice_sprite_palette(127, colors);
+    nice_sprite_move(127, -8, 511);
+    nice_sprite_show(127, 5);
+    nice_sprite_show(0, 1);
+    nice_sprite_hide(0);
+    fails += nice_peek(NICE_SPRITES + 254) != 0x01FFFFF8;
+    fails += nice_peek(NICE_SPRITES + 255) != 0x80000005;
+    fails += nice_peek(NICE_SPRITES + 1) != 0;
+    fails += nice_peek(NICE_SPRITE_PALETTES + 16 * 127 + 15) != 0xFF0000;
+    fails += nice_peek(NICE_SPRITE_BITMAPS + 128 * 5) != 0x12345678;
+    fails += nice_peek(NICE_SPRITE_BITMAPS + 128 * 5 + 127) != 0x9ABCDEF0;
+    fails += nice_peek(NICE_SPRITE_BITMAPS + 128 * 6) != 0;
 
     // The square root, with the math unit: 99 = 9^2 + 18, the largest
     // radicand, and 10^18 - 1, just below (10^9)^2.

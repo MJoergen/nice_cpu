@@ -2,8 +2,8 @@
 // prints a line with std.fmt, echoes the console input in upper case until
 // it ends, checks that pollc then finds the end, checks the counters as
 // libc/test/nice.c does, and reads back what it wrote to the screen, and
-// the palette and a frame of the bitmap mode. main returns the number of
-// bytes it read, 4 with test/nicezig.input.
+// the palette and a frame of the bitmap mode, and the sprites' words.
+// main returns the number of bytes it read, 4 with test/nicezig.input.
 const nice = @import("nice");
 
 export fn main() i32 {
@@ -32,5 +32,26 @@ export fn main() i32 {
     frame[nice.bitmap_words - 1] = 0xDD000000;
     nice.bitmapCopy(frame);
     nice.print("{x} {x} {x} {x}\n", .{ nice.peek(nice.palette + 0x6D), nice.peek(nice.palette + 255), nice.peek(screen), nice.peek(screen + nice.bitmap_words - 1) });
+
+    // The sprites, as runtime/test/sprites.nasm sets them, but for a mode
+    // word that has no mode, which the cores of hdl/ keep.
+    const on = nice.spritesOn(nice.mode_text);
+    var bitmap: [nice.sprite_bitmap_words]u32 = @splat(0);
+    bitmap[0] = 0x12345678;
+    bitmap[nice.sprite_bitmap_words - 1] = 0x9ABCDEF0;
+    nice.spriteBitmap(5, &bitmap);
+    var colors: [16]u32 = undefined;
+    for (&colors, 0..) |*c, i| c.* = @as(u32, @intCast(i)) * 0x110000;
+    nice.spritePalette(127, &colors);
+    nice.spriteMove(127, -8, 511);
+    nice.spriteShow(127, 5);
+    nice.spriteShow(0, 1);
+    nice.spriteHide(0);
+    nice.print("{} {x} {x} {x} {x} {x} {x} {x}\n", .{
+        on,                                       nice.peek(nice.screen_mode),
+        nice.peek(nice.sprites + 254),            nice.peek(nice.sprites + 255),
+        nice.peek(nice.sprites + 1),              nice.peek(nice.sprite_palettes + 16 * 127 + 15),
+        nice.peek(nice.sprite_bitmaps + 128 * 5), nice.peek(nice.sprite_bitmaps + 128 * 5 + 127),
+    });
     return n;
 }

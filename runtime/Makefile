@@ -15,7 +15,7 @@ EMU = ../emulator/zig-out/bin/niceemu
 # with R1 = 0, which leaves the output on the console.
 TESTS = start start_wasm start_mon start_wasm_mon start_wasm_trap_mon exit exit_mon console_mon \
   mul trap div div64 mul64 bits clz isqrt device edge trapvec trapreport trapreport_big \
-  trapreport_nofpu bitmap
+  trapreport_nofpu bitmap sprites
 SOFT_TESTS = mul div mul64 div64 edge bits clz isqrt
 START_start_wasm = start_wasm.nasm
 START_start_mon  = start_mon.nasm
@@ -56,9 +56,11 @@ OPTS_trapvec    = -d 0x6:1 -d 0x1a:3
 OPTS_device     = -s -d 0x4e:8 -d 0xffff0000:3 -d 0xffff0052:1 -d 0xffff09fe:2
 INPUT_device    = test/device.input
 OPTS_bitmap     = --step-time -d 0xfffd2000:8 -d 0xfffd206d:1 -d 0xfffd20f8:8 -d 0xffff0000:1 -d 0xffff4fff:2
+OPTS_sprites    = -d 0xffffff87:1 -d 0xfffd0000:2 -d 0xfffd00fe:2 -d 0xfffd17f0:16 -d 0xfffd4280:1 -d 0xfffd42ff:2
 # The tests that are not kept for the cores (below): bitmap waits for the
-# frame counter, which is memory there.
-NOKEEP = bitmap
+# frame counter, and sprites reads back a mode word that has no mode,
+# which are memory there.
+NOKEEP = bitmap sprites
 
 # With KEEP=DIR, an absolute path, each test also leaves its program in
 # DIR/X.bin, and its console input, if any, in DIR/X.input, for the tests

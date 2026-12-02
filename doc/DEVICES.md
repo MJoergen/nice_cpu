@@ -93,7 +93,7 @@ its ordinary memory, is in [emulator/README.md](../emulator/README.md).
 
 ### 1.1 Screen
 
-The emulator maps a character screen of 32 rows of 80 words at `0xFFFF0000`, row by row: row r, column c is the word at `0xFFFF0000` + 80·r + c, row 0 is the top, column 0 is the left edge, and the last word is at `0xFFFF09FF`. In the chunky mode of §1.10, the screen is 20480 words of pixels instead. The original emulator of 2004, `NICE.pm` ([REFERENCES.md](REFERENCES.md)), maps a screen of 25 rows at `0x400`. Here it is at `0xFFFF0000`, so that it does not overlap the code of programs longer than 1024 words, and the emulator's option `-2004` puts it back at `0x400` for the 2004 example programs. With `-2004` the screen keeps its 25 rows, which end at `0xBCF`, as 32 would reach into the words after it, `0xBD0`–`0xDFF`, which are the program's, and the chunky mode its 100 rows of pixels. A program written for fewer rows, such as the 28 of earlier releases, runs unchanged on 32, and leaves the rows after its last blank.
+The emulator maps a character screen of 32 rows of 80 words at `0xFFFF0000`, row by row: row r, column c is the word at `0xFFFF0000` + 80·r + c, row 0 is the top, column 0 is the left edge, and the last word is at `0xFFFF09FF`. In the chunky mode of §1.10, the screen is 20480 words of pixels instead. The original emulator of 2004, `NICE.pm` ([REFERENCES.md](REFERENCES.md)), maps a screen of 25 rows at `0x400`. Here it is at `0xFFFF0000`, so that it does not overlap the code of programs longer than 1024 words, and the emulator's option `-2004` puts it back at `0x400` for the 2004 example programs. With `-2004` the screen keeps its 25 rows, which end at `0xBCF`, as 32 would reach into the words after it, `0xBD0`–`0xDFF`, which are the program's, and the chunky mode its 100 rows of pixels. A program written for fewer rows runs unchanged on 32, and leaves the rows after its last blank.
 
 The screen word has the character in bits 7..0, the background color in bits 31..20, and the foreground color in bits 19..8. Each color is three 4-bit components, red, green, and blue, from the high bits to the low. A component `n` gives the byte `n × 0x11`, so `0x0` is no intensity and `0xF` is full. The palette of the bitmap mode (§1.12) has colors of 24 bits, a byte for each component, and a color of this section is the color of the palette with the bytes `n × 0x11`. The emulator's option `--color` prints the screen with these colors as ANSI escapes. Programs that write the 2004 layout should note one difference: the 2004 IDE (`nice_ide.pl`) inverts the three foreground components, so that `0x0` is full intensity and `0xF` is none, and here it is not inverted. The emulator's option `--invert-fg` inverts it, for the 2004 programs. A word with only a character, such as `0x41`, is black on black here, but white on black in the 2004 IDE. The background is the same in both. The runtime names 15 colors, such as `NICE_FG_YELLOW` and `NICE_BG_BLUE`, in `runtime/colors.nasm` for assembly and in `nice.h`, `nice.zig`, and `nice.rs` ([runtime README](../runtime/README.md#screen-colors)).
 
@@ -223,7 +223,7 @@ The word at `0xFFFFFF10` counts the frames of the display. It is read-only: it c
 
 A read of it is an idle read (§1.6), so the emulator sleeps while a program waits for the next frame. `--no-cycle-counter` makes the word ordinary memory, as it does the words of the cycle counter, the microsecond counter, and the clock (§3), for comparing traces with an FPGA core, whose simulation has no display.
 
-A system that has the bitmap mode (§1.12) has the counter, and so does the emulator. On a system without it the word may be memory, as it is RAM on NiceMonMEGA65 up to its `V3.0` and on its branch `dev-V3.1`, and a program that waits there for the count to change never ends.
+A system that has the bitmap mode (§1.12) has the counter, and so does the emulator. On a system without it the word may be memory (§8), and a program that waits there for the count to change never ends.
 
 ### 1.12 Bitmap mode
 
@@ -1134,7 +1134,7 @@ The frame counter of §1.11 counts at the start of each vertical blank, so a pro
 
 ### 13.3 Programs
 
-A program finds out whether the system has the sprites from the mode word: it writes its mode with bit 8 set and reads it back. Bit 8 set means that the system has them. A word of 0 means that it has not, and the program writes its mode alone again. A system without the sprites has no value with bit 8, so a write of one writes 0 there (§1.10), on the emulator of earlier releases and on the boards so far too.
+A program finds out whether the system has the sprites from the mode word: it writes its mode with bit 8 set and reads it back. Bit 8 set means that the system has them. A word of 0 means that it has not, and the program writes its mode alone again. A system without the sprites has no value with bit 8, so a write of one writes 0 there (§1.10, §8).
 
 To show sprite 0 at (100, 50) with bitmap 5, in the text mode, after its palette and bitmap are written:
 

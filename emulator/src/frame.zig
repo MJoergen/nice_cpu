@@ -210,15 +210,20 @@ pub const Frame = struct {
     shown_sprites: *Sprites,
 
     pub fn init(gpa: std.mem.Allocator, invert: bool) !Frame {
+        // An allocation that fails frees those before it.
+        const frame_px = try gpa.alloc(u32, width * height);
+        errdefer gpa.free(frame_px);
+        const composed_px = try gpa.alloc(u32, width * height);
+        errdefer gpa.free(composed_px);
         return .{
-            .pixels = try gpa.alloc(u32, width * height),
+            .pixels = frame_px,
             .invert = invert,
             .mode = .none,
             .shown = @splat(std.math.maxInt(u64)),
             .glyphs = font.glyphs,
             .shown_pixels = @splat(std.math.maxInt(u32)),
             .shown_palette = @splat(0),
-            .composed = try gpa.alloc(u32, width * height),
+            .composed = composed_px,
             .sprites_on = false,
             .shown_sprites = try gpa.create(Sprites),
         };
@@ -397,6 +402,17 @@ test "screen colors" {
     try testing.expectEqual(Rgb{ 0xFF, 0x88, 0x55 }, foreground(0x00007A41, true));
     try testing.expectEqual(Rgb{ 0, 0, 0 }, foreground(0x000FFF41, true));
     try testing.expectEqual(0xFF11_22EE, pixel(background(0x12E00000)));
+}
+
+fn initAndFree(gpa: std.mem.Allocator) !void {
+    var f = try Frame.init(gpa, false);
+    f.deinit(gpa);
+}
+
+test "init leaves nothing behind when an allocation fails" {
+    // Each of its allocations fails in turn, and what the ones before it
+    // took must be free again.
+    try testing.checkAllAllocationFailures(testing.allocator, initAndFree, .{});
 }
 
 test "a character is drawn in its colors" {

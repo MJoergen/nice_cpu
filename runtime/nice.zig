@@ -11,6 +11,10 @@ const std = @import("std");
 pub extern "nice" fn peek(addr: u32) u32;
 /// Writes val to the NICE word at a word address.
 pub extern "nice" fn poke(addr: u32, val: u32) void;
+/// The word address of byte 0 of the linear memory, MEMBASE (WASM.md).
+/// The word that holds the byte at p, a multiple of 4, is
+/// `base() + @intFromPtr(p) / 4`.
+pub extern "nice" fn base() u32;
 // The end of the linear memory in bytes, and memory.grow, also where only
 // its start is reserved, which has no page count (WASM.md). The heap uses
 // them.
@@ -28,6 +32,8 @@ extern "env" fn nice_screen_put(col: i32, row: i32, c: i32) void;
 extern "env" fn nice_frame_wait() u32;
 extern "env" fn nice_palette_default() void;
 extern "env" fn nice_screen_clear() void;
+// Takes the frame's word address.
+extern "env" fn nice_bitmap_copy(frame: u32) void;
 
 /// Writes c to the console.
 pub fn putc(c: u8) void {
@@ -183,7 +189,7 @@ pub fn frameWait() u32 {
 /// §1.12). A program that shows it without tearing calls frameWait first,
 /// and then this at once.
 pub fn bitmapCopy(frame: *const [bitmap_words]u32) void {
-    for (frame, 0..) |w, i| poke(0xFFFF0000 + @as(u32, @intCast(i)), w);
+    nice_bitmap_copy(base() + @intFromPtr(frame) / 4);
 }
 
 /// Loads the palette with the colors of RGB 3-3-2: pixel value v has the

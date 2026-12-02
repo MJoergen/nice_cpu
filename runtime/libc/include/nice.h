@@ -168,4 +168,11 @@ unsigned nice_heap_end(void);
 __attribute__((import_module("nice"), import_name("grow")))
 int nice_grow(int pages);
 
+// The word address of byte 0 of the linear memory, MEMBASE (WASM.md, The
+// module nice). The word that holds the byte at p, a multiple of 4, is
+// nice_base() + (uintptr_t)p / 4, for a routine in assembly or a device
+// that takes a word address.
+__attribute__((import_module("nice"), import_name("base")))
+unsigned nice_base(void);
+
 #endif

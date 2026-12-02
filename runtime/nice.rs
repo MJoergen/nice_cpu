@@ -34,6 +34,8 @@ extern "C" {
     fn nice_heap_end() -> u32;
     #[link_name = "grow"]
     fn nice_grow(pages: i32) -> i32;
+    #[link_name = "base"]
+    fn nice_base() -> u32;
 }
 
 // The device routines of ABI.md. nice_print is left out: it takes a
@@ -49,6 +51,8 @@ extern "C" {
     fn nice_screen_clear();
     fn nice_frame_wait() -> u32;
     fn nice_palette_default();
+    // Takes the frame's word address.
+    fn nice_bitmap_copy(frame: u32);
 }
 
 /// Reads the NICE word at a word address.
@@ -59,6 +63,13 @@ pub fn peek(addr: u32) -> u32 {
 /// Writes val to the NICE word at a word address.
 pub fn poke(addr: u32, val: u32) {
     unsafe { nice_poke(addr, val) }
+}
+
+/// The word address of byte 0 of the linear memory, MEMBASE (WASM.md).
+/// The word that holds the byte at p, a multiple of 4, is
+/// `base() + p as u32 / 4`.
+pub fn base() -> u32 {
+    unsafe { nice_base() }
 }
 
 /// Writes c to the console.
@@ -241,9 +252,7 @@ pub fn frame_wait() -> u32 {
 /// §1.12). A program that shows it without tearing calls frame_wait
 /// first, and then this at once.
 pub fn bitmap_copy(frame: &[u32; BITMAP_WORDS as usize]) {
-    for (i, w) in frame.iter().enumerate() {
-        poke(0xFFFF_0000 + i as u32, *w);
-    }
+    unsafe { nice_bitmap_copy(nice_base() + frame.as_ptr() as u32 / 4) }
 }
 
 /// Loads the palette with the colors of RGB 3-3-2: pixel value v has the

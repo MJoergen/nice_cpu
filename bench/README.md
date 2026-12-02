@@ -810,22 +810,22 @@ of its word, which halves the drawing. The averages of the 2 frames of
 
 | Build | Where | Draw | Copy | Frame | Frames a second at 100 MHz |
 |---|---|---|---|---|---|
-| `ray` | emulator, steps | 1553820 | 204821 | 1758641 | |
-| `ray` | pipelined core, cycles | 2063595 | 327731 | 2391326 | 41.8 |
-| `rayfast` | emulator, steps | 807351 | 163858 | 971209 | |
-| `rayfast` | pipelined core, cycles | 1042979 | 245809 | 1288788 | 77.5 |
+| `ray` | emulator, steps | 1553820 | 23065 | 1576885 | |
+| `ray` | pipelined core, cycles | 2063595 | 84542 | 2148137 | 46.5 |
+| `rayfast` | emulator, steps | 807351 | 23063 | 830414 | |
+| `rayfast` | pipelined core, cycles | 1042979 | 84540 | 1127519 | 88.6 |
 
 So `rayfast` draws a frame in each frame of a display at 60 Hz, 1666667
-cycles at 100 MHz, with 23 % to spare, and `ray`, which waits for every
+cycles at 100 MHz, with 32 % to spare, and `ray`, which waits for every
 second count, at 30. The pipelined core takes 1.29 to 1.33 cycles per
 step in the drawing. The figures move by 1 % with the places of the
 code: a build of the same drawing at other addresses took 2044242 and
 1057183 cycles. The runs take 6 and 4 minutes in nvc.
 
-The copy is the C library's `nice_bitmap_copy`, which writes a word at a
-time through `nice.poke`, at 8 to 10 steps a word, 12 to 16 cycles on the
-core. The assembly routine of `lib.nasm` copies at 4.1 cycles a word
-(DEVICES.md §1.12), but takes a word address, and a translated program
-has only byte addresses in its linear memory. Even so, the copy takes
-2.5 to 3.3 ms at 100 MHz, well ahead of the display's 16 ms, so a copy
-that starts at the change of the frame counter shows no tearing.
+The copy is the C library's `nice_bitmap_copy`, which calls the routine
+of `lib.nasm` with the frame's word address, `nice.base` plus its byte
+address over 4 (WASM.md, The module `nice`). The routine copies 16
+words to a pass of its loop, at 1.1 steps and 4.1 cycles a word, so the
+copy is the same in both builds: 0.85 ms at 100 MHz, well ahead of the
+display's 16 ms, so a copy that starts at the change of the frame
+counter shows no tearing.

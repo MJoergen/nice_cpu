@@ -3,6 +3,12 @@
 // routine _nice_putc of lib.nasm (nice.h), so that the output follows
 // ___putc_vector.
 #include <nice.h>
+#include <stdint.h>
+
+// The routine _nice_bitmap_copy of lib.nasm, which takes the frame's word
+// address, where nice_bitmap_copy takes its byte address.
+__attribute__((import_module("env"), import_name("nice_bitmap_copy")))
+void __nice_bitmap_copy_words(unsigned frame);
 
 // A console read returns the byte with NICE_CONSOLE_BYTE set, 0 while no
 // byte is there yet, or NICE_CONSOLE_END once the line's input has ended.
@@ -100,9 +106,7 @@ unsigned nice_frame_wait(void)
 
 void nice_bitmap_copy(const void *frame)
 {
-    const unsigned *w = frame;
-    for (unsigned i = 0; i < NICE_BITMAP_WORDS; i++)
-        nice_poke(NICE_SCREEN + i, w[i]);
+    __nice_bitmap_copy_words(nice_base() + (uintptr_t)frame / 4);
 }
 
 // The bytes of 3 bits and of 2: n * 255 / 7, rounded, and n * 85.

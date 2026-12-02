@@ -258,7 +258,8 @@ class FuncType:
 # The imports from the module nice and their types (WASM.md). A call to one
 # is replaced by the access it performs.
 NICE_TYPES = {"peek": FuncType([I32], [I32]), "poke": FuncType([I32, I32], []),
-              "heap_end": FuncType([], [I32]), "grow": FuncType([I32], [I32])}
+              "heap_end": FuncType([], [I32]), "grow": FuncType([I32], [I32]),
+              "base": FuncType([], [I32])}
 
 
 @dataclass
@@ -643,7 +644,7 @@ def parse_section(m: Module, sec_id: int, s: Reader, sec_start: int) -> None:
             if module == "nice":
                 if name not in NICE_TYPES:
                     raise WasmError(f"{what}: the module 'nice' has only peek, poke, heap_end,"
-                                    " and grow", at)
+                                    " grow, and base", at)
                 if m.types[type_idx] != NICE_TYPES[name]:
                     want = NICE_TYPES[name]
                     raise WasmError(f"{what} must have the type ({', '.join(map(type_name, want.params))})"
@@ -4870,14 +4871,17 @@ class FunctionTranslator:
             self.emit("?Z MOVE", d, str(self.t.m.memory_pages))
 
     def nice_memory(self, nice: str, at: int) -> None:
-        """nice.heap_end and nice.grow (WASM.md, Linear memory): the end of
-        the memory in bytes, and memory.grow, also where only the start of
-        the memory is reserved, which has no page count."""
+        """nice.heap_end, nice.grow, and nice.base (WASM.md, Linear memory):
+        the end of the memory in bytes, memory.grow, also where only the
+        start of the memory is reserved, which has no page count, and
+        MEMBASE, the word address of byte 0."""
         name = f"nice.{nice}"
         if self.t.m.memory_pages is None:
             raise WasmError(f"function {self.idx}: {name} needs a memory, and the module has"
                             " none", at)
-        if nice == "heap_end":
+        if nice == "base":
+            self.emit("MOVE", self.push(I32)[0], self.t.mem)
+        elif nice == "heap_end":
             d = self.push(I32)[0]
             if self.t.growable:
                 p = self.new_vreg()
@@ -5380,7 +5384,7 @@ class FunctionTranslator:
                     reachable = False
                 if imm < len(self.t.m.imports) and self.t.m.imports[imm].module == "nice":
                     nice = self.t.m.imports[imm].name
-                    if nice in ("heap_end", "grow"):
+                    if nice in ("heap_end", "grow", "base"):
                         self.nice_memory(nice, at)
                     elif nice == "peek":
                         # One access, even if the result is not used (WASM.md).

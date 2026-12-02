@@ -53,8 +53,10 @@ of 24 bits, and a frame counter at `0xFFFFFF10` counts the frames of
 the display, so that a program draws without tearing (#227). A store
 to a register that changes the memory map, such as one that hides a
 ROM, takes effect for the next instruction, on a system that names the
-register, and the pipelined core has the generics for that (#228). The
-debug link stays version `0x10`.
+register, and the pipelined core has the generics for that (#228). A
+translated program copies a frame of the bitmap mode with the routine of
+`lib.nasm`, through a new import, `nice.base`, the word address of its
+memory (#230). The debug link stays version `0x10`.
 
 **Upgrade notes.**
 
@@ -124,6 +126,7 @@ debug link stays version `0x10`.
   program's again, which leaves the card as the program had it
   (#231). A host that has written the card can then read it again.
   The emulator's unit tests walk the sequence.
+- WASM.md has the import `nice.base` (#230).
 - HISTORY.md has the 28 rows and the window of 1280×896.
 - `doc/window.png` is retaken at 1280×1024, and the introduction's
   slides have the 32 rows.
@@ -173,14 +176,30 @@ debug link stays version `0x10`.
   `nicezig`, and `nicers` load the palette and copy a frame from the
   heap, with `--memory-pages 3`. `start_wasm_trap_mon` follows the 69
   words that `lib.nasm` grew by.
+- `nice_bitmap_copy` of the C library, `bitmapCopy` of `nice.zig`, and
+  `bitmap_copy` of `nice.rs` call the routine of `lib.nasm`, with the
+  frame's word address from `nice.base` (#230), in 23065 steps a frame.
+  `nice_base` in `nice.h`, and `base` in `nice.zig` and `nice.rs`, give
+  that word address to a program.
+
+**Translator (`nicewasm`)**
+
+- The import `nice.base`, `() -> i32` (#230, WASM.md, The module
+  `nice`), becomes `MOVE` of `___wasm_memory`, or of `WL.name.memory`
+  in a library module: the word address of byte 0 of the memory, for a
+  routine in assembly that takes a word address. The cases `nicebase`,
+  `nicebase_rom`, and `nicebase_lib` of `test/run.py` use it in a
+  program, in code in a ROM, and in a library module, and `errors.py`
+  checks its type and that it needs a memory.
 
 **Benchmarks**
 
 - `ray.c`, a raycaster on the bitmap mode (#227), checked by
   `rayexpected.py`: `make ray` on the emulator, `make core-ray` on a
   core, and `make ray-window` in the window. On the pipelined core it
-  draws 41.8 frames a second at 100 MHz as translated, and 77.5 with
-  `--trust-alignment --byte-windows`.
+  draws 46.5 frames a second at 100 MHz as translated, and 88.6 with
+  `--trust-alignment --byte-windows`, of which the copy of a frame
+  takes 84542 cycles (#230).
 
 **Demo (`demo/`)**
 

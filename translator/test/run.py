@@ -3775,6 +3775,47 @@ CASES += [
                             exported=(("check", 0, 2),)),
      LIB_ASM.format("MOVE R0, R0", "_check", "MOVE R0, R0"), 0xF),
 ]
+# nice.base (WASM.md, The module nice) is MEMBASE, the word address of
+# byte 0. main stores 77 at byte 8 and reads it with peek(base() + 2);
+# pokes 55 at base() + 3 and loads it from byte 12; calls _sum2, in
+# assembly, with base() + 2, which adds the words there and at base() +
+# 3, 77 + 55 = 132; and stores 0xAB at byte 17, bits 15..8 of the word at
+# base() + 4: four ones. nicebase_rom is code in a ROM, whose memory is
+# in RAM, and nicebase_lib a library module, whose memory is at
+# WL.lib.memory, and whose check the program's main calls.
+SUM2_ASM = "_sum2 MOVE R2, @R1++\n ADD R1, R2, @R1\n MOVE R15, @R13++\n"
+
+
+def base_plus(k: int) -> bytes:
+    """base() + k: the word address of byte 4 * k."""
+    return call(0) + i32_const(k) + ADD
+
+
+def nicebase(globals_section: bytes = b"",
+             exported: Tuple[Tuple[str, int, int], ...] = (("main", 0, 4),)) -> bytes:
+    return module(
+        types(MAIN_TYPE, ([I32], [I32]), ([I32, I32], [])),
+        imports(("nice", "base", 0), ("nice", "peek", 1), ("nice", "poke", 2), ("env", "sum2", 1)),
+        funcs(0),
+        memory(1),
+        globals_section,
+        exports(*exported),
+        code((1, bits(0,
+                      st(I32_STORE, 8, 77) + base_plus(2) + call(1) + i32_const(77) + EQ,
+                      base_plus(3) + i32_const(55) + call(2) + ld(I32_LOAD, 12, 55),
+                      base_plus(2) + call(3) + i32_const(132) + EQ,
+                      st(I32_STORE8, 17, 0xAB) + base_plus(4) + call(1) + c32(0xAB00) + EQ))))
+
+
+CASES += [
+    ("nicebase", nicebase(), SUM2_ASM, 0xF),
+    ("nicebase_rom", nicebase(), SUM2_ASM, 0xF),
+    ("nicebase_lib", nicebase(globals_(64), (("check", 0, 4),)),
+     LIB_ASM.format("MOVE R0, R0", "_check", "MOVE R0, R0") + SUM2_ASM, 0xF),
+]
+OPTIONS["nicebase_rom"] = ["--ram", ROM_RAM, "--memory-bytes", "64"]
+OPTIONS["nicebase_lib"] = ["--library", "lib"]
+RAM_END["nicebase_rom"] = 0xFFFFF000 + 64 // 4
 # ___wasm_start sets the words in RAM to their initial values, so a
 # second call starts the module fresh. Global 0 is an i64, 0x1_00000002,
 # global 1 the immutable seven = 7, in the image, and global 2 count = 5,

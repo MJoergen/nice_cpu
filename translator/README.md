@@ -400,8 +400,12 @@ the steps that got the code here.
   `memory.grow`, or -1 where only the start of the memory is reserved
   (`--memory-bytes`, a library module, and `--ram`). The allocators of the
   runtime use these two, so they work in each of those. A call of either
-  in a module without a memory is an error. None of the four has an
-  address, so they cannot be in a table.
+  in a module without a memory is an error. `nice.base`, of type
+  `() -> i32`, is `MEMBASE`, the word address of byte 0 of the memory,
+  which a routine in assembly that takes a word address needs: `MOVE`
+  of `___wasm_memory`, or of `WL.name.memory` in a library module. A
+  call of it in a module without a memory is an error too. None of the
+  five has an address, so they cannot be in a table.
 - **Exports:** functions and globals get the label `_name`, as WASM.md says.
   A name that is not a C identifier gets no label, in a library module
   too, and in a program a name that starts with `_` gets none either. Exports of the memory and of the table are ignored: the memory is at

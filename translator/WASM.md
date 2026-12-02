@@ -59,7 +59,7 @@ Memory accesses must give the results wasm defines:
 
 The start-up code of [ABI.md](../runtime/ABI.md) holds the vectors that the runtime library jumps through, so a system that runs code from a ROM has start-up code of its own, which puts them in its RAM.
 
-**The module `nice`.** Linear memory cannot reach I/O devices or the rest of NICE memory, and a module with only the start of its memory reserved has no page count to ask for. A module does both through these imports from the module `nice`. The translator replaces each call with the code shown:
+**The module `nice`.** Linear memory cannot reach I/O devices or the rest of NICE memory, a module with only the start of its memory reserved has no page count to ask for, and a module has only byte addresses into its memory, where a routine in assembly takes word addresses. A module does all three through these imports from the module `nice`. The translator replaces each call with the code shown:
 
 | Import | Wasm type | Code |
 |---|---|---|
@@ -67,12 +67,17 @@ The start-up code of [ABI.md](../runtime/ABI.md) holds the vectors that the runt
 | `nice.poke` | `(i32, i32) -> ()` | `MOVE @R1, R2`: write the second argument to the NICE word at the first. |
 | `nice.heap_end` | `() -> i32` | The end of the memory in bytes: its size in pages times 65536, or the size of the reserved part where only the start is reserved. |
 | `nice.grow` | `(i32) -> i32` | `memory.grow` by the given pages, or −1 where only the start of the memory is reserved, also for 0 pages. |
+| `nice.base` | `() -> i32` | `MOVE R1, ___wasm_memory`: `MEMBASE`, the word address of byte 0 of the memory. |
 
 `peek` and `poke` exist to reach devices, so the ISA §8.2 rule for data accesses applies to them as to any instruction. Each call is performed exactly once and in program order, even when the result of a `peek` is not used.
 
 In Rust, they are declared in an `extern "C"` block with `#[link(wasm_import_module = "nice")]`. In Zig, they are `extern "nice" fn peek(addr: u32) u32` and `extern "nice" fn poke(addr: u32, val: u32) void`. Zig must use `u32`, because the I/O addresses `0xFFFFFF00`–`0xFFFFFFFF` do not fit in an `i32`. Both types become `i32` in wasm.
 
-`heap_end` and `grow` exist for allocators, which then work wherever the memory lies: in a whole memory, in a reserved part, and in RAM for code in a ROM. The translator rejects a call of either in a module that has no memory.
+`heap_end` and `grow` exist for allocators, which then work wherever the memory lies: in a whole memory, in a reserved part, and in RAM for code in a ROM.
+
+`base` exists for routines in assembly that take a word address, such as `_nice_bitmap_copy` of the runtime library ([ABI.md](../runtime/ABI.md)), imported from `env`. The word that holds byte *b* of the memory, at a multiple of 4, is `base() + b / 4`. `MEMBASE` is a constant, also for code in a ROM, whose memory is in RAM, and in a library module, whose memory is its own, at `WL.name.memory`.
+
+The translator rejects a call of `heap_end`, `grow`, or `base` in a module that has no memory.
 
 **Functions and calls.** A wasm function is a [ABI.md](../runtime/ABI.md) function whose parameter and result types are the C types in the table above:
 
@@ -123,7 +128,7 @@ Running out of NICE stack is not detected, unlike in wasm. What happens then is 
 - An exported function or global whose name is a C identifier gets the label `_name`, as in [ABI.md](../runtime/ABI.md). So C code calls an exported wasm function `sum` as `sum`. Names that start with `_` are reserved for the runtime library ([ABI.md](../runtime/ABI.md)), so they get no label, and neither do names that are not C identifiers.
 - A function imported from the module `env` is the [ABI.md](../runtime/ABI.md) function `name`, at the label `_name`. So the C library's `exit` is the start-up code's `_exit`, which ends the program as a return from `main` does, and its `nice_putc` is the runtime's `_nice_putc`. Rust, Zig, and clang put their `extern` functions in `env` unless told otherwise.
 - The translator rejects an import from `env` whose name starts with `_`. Such names are reserved for the runtime library ([ABI.md](../runtime/ABI.md)), and the translator calls the routines it needs itself. Clang imports them for routines that the runtime library does not have, such as `__multi3` for `__int128` and `__addtf3` for `long double`.
-- The translator accepts only function imports from `env`, and only `peek`, `poke`, `heap_end`, and `grow` from `nice`. It rejects every other import. This includes imported globals, memories, and tables, such as those that `--import-memory` or position-independent code produce.
+- The translator accepts only function imports from `env`, and only `peek`, `poke`, `heap_end`, `grow`, and `base` from `nice`. It rejects every other import. This includes imported globals, memories, and tables, such as those that `--import-memory` or position-independent code produce.
 - Labels that the translator makes for itself start with `W.`, for example `W.f12` for function 12. They cannot clash with C names, or with the C compiler's labels, which start with `L.`.
 
 **Pointers at the boundary with C.** A wasm pointer is a byte address in linear memory. A C pointer is a word address. Wasm has no pointer type, so the translator cannot tell a pointer from a number, and it converts nothing. A pointer from wasm reaches C as an integer that holds a byte address, and the C code converts it:

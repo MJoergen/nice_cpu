@@ -6,7 +6,7 @@
 ;
 ;   0x200  SIN 0.5, X_LO and X_HI                   0x744B05F0 0x3FDEAEE8
 ;   0x202  COS 0.5                                  0x065B7D50 0x3FEC1528
-;   0x204  CLEAR 1, so that the frame of TAN, 14
+;   0x204  CLEAR 1, so that the frame of TAN, 13
 ;          values above its operand, fits; TAN
 ;          pi/4, the double below 1, of pi
 ;          divided by 4, which is exact             0xFFFFFFFF 0x3FEFFFFF
@@ -16,12 +16,13 @@
 ;          depth 1, X a NaN (bit 19)                0x00080101
 ;   0x208  CLEAR 1, 15 down to 1 pushed, then 0:
 ;          16 values. SIN 0 is 0, but its frame
-;          takes two values above the full
-;          stack, |X| and its bound, so the two
-;          deepest, 15 and 14, go, with the stack
-;          fault (bit 11): depth 14, X zero
-;          (bit 17), whole, and fits                0x0032080E
-;   0x209  PICK 13, the deepest: X_W                0x0000000D
+;          takes three values above the full
+;          stack, |X|, a copy of it, and its
+;          bound, so the three deepest, 15, 14,
+;          and 13, go, with the stack fault
+;          (bit 11): depth 13, X zero (bit 17),
+;          whole, and fits                          0x0032080D
+;   0x209  PICK 12, the deepest: X_W                0x0000000C
 ;   0x20A  CLEAR 1, ATAN2 of Y = 1 and X = -1, the
 ;          one function of two operands: 3 pi/4    0x7F3321D2 0x4002D97C
 ;   0x20C  STATUS: depth 1, no flag, X fits         0x00200001
@@ -74,7 +75,7 @@ FPU_STATUS      .EQU    0xFFFFFF8D
                 MOVE    @FPU_X_W, 0
                 MOVE    @FPU_CMD, 0x40  ; SIN
                 MOVE    @R6++, @FPU_STATUS
-                MOVE    @FPU_CMD, 0x0D06  ; PICK 13
+                MOVE    @FPU_CMD, 0x0C06  ; PICK 12
                 MOVE    @R6++, @FPU_X_W
                 MOVE    @FPU_CMD, 0x0101  ; CLEAR 1
                 MOVE    @FPU_X_W, 1

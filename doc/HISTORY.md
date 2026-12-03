@@ -1107,7 +1107,7 @@ least, with medians of 1.015 and 0.878 ns. X and Y then became registers
 that follow each change of the stack (#211), with 0.816 and 0.854 ns at
 the least and medians of 1.018 and 0.913 ns. The reduction of a huge
 argument of `SIN`, `COS`, and `TAN` (#185) left the medians at 1.026 and
-0.879 ns, the figures of hdl/README.md.
+0.879 ns.
 
 ## Stores into the I/O range
 
@@ -1203,3 +1203,53 @@ had 0.070, 0.271, and 0.419 ns, 1.859, 2.154, and 2.539 ns, and 1.945,
 2.453, and 3.021 ns, and 5 of 7 met it. The core took 7179 LUTs and
 3208 registers at the median of the `default` flow, and 7178 and 3212
 with the register.
+
+## The steps of the FPU's functions
+
+Until 2026-12-03, the programs of `emulator/test/fpu_seq.py` tested in
+the order of their C code, and its compiler wrote the steps of each
+statement as it stood (#164). `HYPOT` took the larger and the smaller
+operand with `MAX` and `MIN`, and tested for an infinity, for a zero,
+and for exponents more than 64 apart, with two `GETEXP`, before it
+looked at the range of the operands; it then multiplied its result by
+its scale also where that was 1. `SIN`, `COS`, and `TAN` took |X| again
+for each of their tests, and their reduction by π/2 tested its ranges
+one after the other. Of two operands, the compiler pushed the one that
+needs more of the stack first, and exchanged them with `SWAP` for `SUB`,
+`DIV`, and a comparison; it compared with 0 by a constant and `CMP`; a
+function that ended in a call copied the result down twice, once for the
+callee and once for itself; and the results of `XMUL` were copied to
+their variables.
+
+The ROM held 7530 steps, where 7214 now, and 252 constants, where 250,
+and the frame of `TAN` took 14 values above its operand, where 13. A
+call took these cycles on the FPU of the cores, from its request to the
+ACK of the read of `FPU_STATUS` after it, the mean of 24 calls: of an X
+from −10 to 10 for `SIN`, `COS`, `TAN`, `EXP`, and `POW2`, from −1 to 1
+for `ASIN` and `ACOS`, and of operands from 2^−10 to 2^10 for the
+others, a few binades apart for `HYPOT`.
+
+| Function | Before | After | |
+|---|---|---|---|
+| `SIN` | 869 | 765 | −12% |
+| `COS` | 878 | 768 | −12% |
+| `TAN` | 1152 | 1045 | −9% |
+| `ASIN` | 748 | 742 | −1% |
+| `ACOS` | 702 | 697 | −1% |
+| `ATAN` | 688 | 680 | −1% |
+| `ATAN2` | 1010 | 989 | −2% |
+| `LN` | 736 | 717 | −3% |
+| `LOG2` | 951 | 941 | −1% |
+| `LOG10` | 1012 | 1003 | −1% |
+| `EXP` | 676 | 658 | −3% |
+| `POW2` | 910 | 884 | −3% |
+| `POW` | 2525 | 2456 | −3% |
+| `HYPOT` | 425 | 301 | −29% |
+
+The most cycles of each in `tb_fpu` were 5721 for `SIN`, 5798 for `COS`,
+6108 for `TAN`, 992 for `ASIN`, 856 for `ACOS`, 840 for `ATAN`, 1194 for
+`ATAN2`, 818 for `LN`, 1009 for `LOG2`, 1069 for `LOG10`, 739 for `EXP`,
+939 for `POW2`, 2674 for `POW`, and 498 for `HYPOT`. With the steps as
+they were, the medians of `make timing-spread UNIT=fpu` were 1.026 ns in
+the `default` flow and 0.879 ns in the `timing` flow, as the section on
+the FPU's timing says.

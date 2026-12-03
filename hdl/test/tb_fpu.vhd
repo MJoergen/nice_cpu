@@ -65,9 +65,9 @@ architecture simulation of tb_fpu is
    -- gives no time, some twice what they take. DIGITS, which §11.5 gives up
    -- to some 3200, takes at most 3182 on the slowest values that a scan
    -- found (test/fpu_slow_vectors.py), and its bound is 20% above that,
-   -- as are those of SIN and COS, at most 5798, TAN, at most 6108, ASIN,
-   -- 992, ACOS, 856, ATAN, 840, ATAN2, 1194, LN, 818, LOG2, 1009, LOG10,
-   -- 1069, EXP, 739, POW2, 939, POW, 2674, and HYPOT, 498.
+   -- as are those of SIN and COS, at most 5621, TAN, at most 5936, ASIN,
+   -- 980, ACOS, 847, ATAN, 830, ATAN2, 1167, LN, 799, LOG2, 1000, LOG10,
+   -- 1062, EXP, 719, POW2, 913, POW, 2605, and HYPOT, 468.
    -- A command of the stack, and a number that is not a command, takes a
    -- few cycles.
    function bound (num : natural) return natural is
@@ -82,19 +82,19 @@ architecture simulation of tb_fpu is
          when 16#17# to 16#19# | 16#1B# | 16#1C# | 16#20# to 16#24# | 16#28# to 16#2B# | 16#38# |
               16#3B# to 16#3D# | 16#60# to 16#65# => return 120;
          when 16#66# | 16#67# => return 200;
-         when 16#40# | 16#41# => return 7000;
-         when 16#42# => return 7350;
-         when 16#43# => return 1200;
-         when 16#44# => return 1050;
-         when 16#45# => return 1050;
-         when 16#46# => return 1450;
-         when 16#48# => return 1000;
-         when 16#49# => return 1220;
-         when 16#4A# => return 1290;
-         when 16#4C# => return 900;
-         when 16#4D# => return 1130;
-         when 16#4E# => return 3250;
-         when 16#4F# => return 600;
+         when 16#40# | 16#41# => return 6750;
+         when 16#42# => return 7150;
+         when 16#43# => return 1180;
+         when 16#44# => return 1020;
+         when 16#45# => return 1000;
+         when 16#46# => return 1410;
+         when 16#48# => return 960;
+         when 16#49# => return 1200;
+         when 16#4A# => return 1280;
+         when 16#4C# => return 870;
+         when 16#4D# => return 1100;
+         when 16#4E# => return 3130;
+         when 16#4F# => return 570;
          when others => return 30;
       end case;
    end function bound;

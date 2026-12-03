@@ -41,15 +41,21 @@ operands:
   LOG2 1144, LOG10 1214, and EXP 822.
 - POW2, POW, and HYPOT, of random values and pairs over the whole range
   (scan_pow). In the scan of 2026-11-15 the slowest POW2 took 1053
-  cycles, POW 3018, of a negative Y to a whole X, and HYPOT 542.
+  cycles, POW 3018, of a negative Y to a whole X, and HYPOT 542. HYPOT
+  takes longest of a small value and a subnormal some 64 binades below
+  it, and the scan has 400 such pairs.
 
-The scans ran before the faster steps of #164, but that of the huge
-arguments. On 2026-11-26 the same vectors take at most 1175 cycles for
-SCALE10, 3182 for DIGITS, 5721 for SIN, 5798 for COS, 6108 for TAN,
-below 2^20 pi/2 1355 for SIN, 1368 for COS, and 1802 for TAN, 992 for
-ASIN, 856 for ACOS, 840 for
-ATAN, 1194 for ATAN2, 818 for LN, 1009 for LOG2, 1069 for LOG10, 739
-for EXP, 939 for POW2, 2674 for POW, and 498 for HYPOT.
+Those scans ran on steps that took longer. The scan of 2026-12-03 ran on
+the steps as fpu_seq.py compiles them now: the slowest SIN took 5547
+cycles, COS 5592, TAN 5936, below 2^20 pi/2 SIN 1280, COS 1286, and TAN
+1718, ASIN 980, ACOS 847, ATAN 810, ATAN2 1137, LN 799, LOG2 998, LOG10
+1062, EXP 719, POW2 911, POW 2593, and HYPOT 465. The values of the
+earlier scans stay in the lists, and some of them take longer than
+those of the last: with the vectors of fpu_vectors.py, tb_fpu's most
+cycles are 1175 for SCALE10, 3182 for DIGITS, 5547 for SIN, 5621 for
+COS, 5936 for TAN, 980 for ASIN, 847 for ACOS, 830 for ATAN, 1167 for
+ATAN2, 799 for LN, 1000 for LOG2, 1062 for LOG10, 719 for EXP, 913 for
+POW2, 2605 for POW, and 468 for HYPOT.
 
 A change to DIGITS or SCALE10 in src/fpu.vhd may make other values the
 slowest, so such a change runs the scan again."""
@@ -103,10 +109,15 @@ SLOW_FUNCTIONS = [
     (0xD7F6239701762741, "SIN"),
     (0xE57BAEB4E65A8149, "COS"),
     (0xDDF2E47D959F3A51, "TAN"),
+    (0xDF7205524B2220A4, "SIN"),
+    (0xDF7205524B2220A4, "TAN"),
+    (0x4012D97C7F3321D2, "SIN"),
+    (0x4012D97C7F3321D1, "TAN"),
     (0x4116FF6B1357E177, "SIN"),
     (0xC137C1DC0A55002A, "SIN"),
     (0xC00921FB54442D18, "COS"),
     (0x400921FB54442D18, "COS"),
+    (0x4125C0D7548CBD47, "COS"),
     (0x4107B5820700A668, "TAN"),
     (0xC133287FA423FC65, "TAN"),
     (0xBFEF3332FFFFFFFF, "ASIN"),
@@ -115,17 +126,21 @@ SLOW_FUNCTIONS = [
     (0x3FDF86339515FA52, "ATAN"),
     (0xBFE00375C03F6FEC, "ATAN"),
     (0x0B46A6213E555974, "LN"),
+    (0x00016A6213E55597, "LN"),
     (0x0000000000001F31, "LOG2"),
     (0x6546A161E061BBCA, "LN"),
     (0x07BF9A6A3B2A6245, "LOG2"),
     (0x15FF9D36E26866A7, "LOG10"),
+    (0x219F9C1F012E4C07, "LOG10"),
     (0xC087491000000000, "EXP"),
     (0xC087491000000001, "EXP"),
     (0xC045770A3D70A3D7, "POW2"),
     (0xC04207CED916872B, "POW2"),
 ]
 
-# The slowest functions of two operands of the scan: Y, X, and the function.
+# The slowest functions of two operands of the scan: Y, X, and the
+# function. The last pair is the slowest of 9000 more of the scan's
+# small values and subnormals for HYPOT.
 SLOW_PAIRS = [
     (0x3FDF86339515FA52, 0xBFF0000000000000, "ATAN2"),
     (0x3FE00375C03F6FEC, 0xBFF0000000000000, "ATAN2"),
@@ -133,6 +148,9 @@ SLOW_PAIRS = [
     (0xC5E92B7562233FCD, 0xC026000000000000, "POW"),
     (0x8000044EFFA30F84, 0x800002329496D03F, "HYPOT"),
     (0x80000085AE49137B, 0x8000007D44CBCA66, "HYPOT"),
+    (0x0327836B33D85C73, 0x8000002A47E980EC, "HYPOT"),
+    (0x032F6BB89A6587E4, 0x000000337FA32944, "HYPOT"),
+    (0x0000002CF9E4F476, 0x0345DB0F551A8770, "HYPOT"),
 ]
 
 
@@ -174,8 +192,8 @@ def scan_pow(g: Generator, rnd: random.Random) -> None:
     from 2^-40 to 2^10, and of 400 random values from -1075 to 1024;
     POW of random bases, near 1 too, of each sign, to random powers,
     whole ones too, and huge ones; HYPOT of pairs in every third binade,
-    whose exponents are near or far apart. Each goes twice, as tb_fpu
-    does not time every third line."""
+    whose exponents are near or far apart, each twice, and of 400 pairs
+    of a small value and a subnormal."""
     values = [F64.round(Fraction(2) ** e * (1 + Fraction(rnd.random())))[0] for e in range(-40, 11) for _ in range(4)]
     values += [F64.round(Fraction(rnd.randint(-1075000, 1024000), 1000))[0] for _ in range(400)]
     for v in values:
@@ -197,6 +215,14 @@ def scan_pow(g: Generator, rnd: random.Random) -> None:
             ops = [y | rnd.getrandbits(1) << 63, x | rnd.getrandbits(1) << 63]
             g.cmd(ops, "HYPOT")
             g.cmd(ops, "HYPOT")
+    # HYPOT takes longest of a value below 2^-450 and a subnormal some
+    # 64 binades below it: its test of the distance by a product passes,
+    # its test of the exponents fails, and it scales both.
+    for _ in range(400):
+        e = rnd.randint(-1010, -959)
+        y = F64.round(Fraction(2) ** e * (1 + Fraction(rnd.random())))[0]
+        x = F64.round(Fraction(2) ** (e - rnd.randint(62, 64)) * (1 + Fraction(rnd.random())))[0]
+        g.cmd([y | rnd.getrandbits(1) << 63, x | rnd.getrandbits(1) << 63], "HYPOT")
 
 
 def scan_log(g: Generator, rnd: random.Random) -> None:

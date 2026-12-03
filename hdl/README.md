@@ -345,15 +345,15 @@ in `timing_budget.py` holds the ranges of this table and of the FPU's
 below, and its self-test in `make test` compares them with the tables.
 `make timing` says when a miss is by less than one of them.
 
-The FPU with `UNIT=fpu`, on 2026-11-26, with the start of a function in
-a register (#194), the faster steps of #164, X and Y in registers
-(#211), and the reduction of a huge argument of `SIN`, `COS`, and `TAN`
-(#185):
+The FPU with `UNIT=fpu`, on 2026-12-03, with the start of a function in
+a register (#194), X and Y in registers (#211), the reduction of a huge
+argument of `SIN`, `COS`, and `TAN` (#185), and the steps of the
+functions as `emulator/test/fpu_seq.py` compiles them (#164):
 
 | MEGA65, 10 ns | FPU | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.460, 1.026, 1.252 ns | 8.300, 8.476, 8.731 ns | 7.958 ns in all | 4 of 7 |
-| `timing` flow | 0.297, 0.879, 1.103 ns | 6.458, 6.957, 7.520 ns | 7.958 ns in all | 1 of 7 |
+| `default` flow | 0.521, 1.033, 1.101 ns | 8.438, 8.524, 8.857 ns | 7.958 ns in all | 4 of 7 |
+| `timing` flow | 0.772, 1.030, 1.159 ns | 6.768, 7.083, 8.258 ns | 7.958, 7.958, 8.012 ns | 4 of 7 |
 
 So the budget of 1.0 ns on the FPU's own paths lies inside the range of
 both flows. The start of a function comes from a register, so the order
@@ -745,7 +745,7 @@ two, a `KX` three, as it pops the entry's number first, and a command that the a
 in the cycle the unit ends (#164).
 
 So the FPU holds a request for as long as a command runs, up to some
-6100 cycles for `TAN` of a huge argument, the longest. A pause and a
+5900 cycles for `TAN` of a huge argument, the longest. A pause and a
 step of the debug link wait that long, and so must a watchdog of the
 system:
 `tb_core`'s waits 10000 cycles for a step. Its reset is that of a start
@@ -753,7 +753,7 @@ of the processor, as `tb_core` gives it, so that a start over the debug
 link empties the stack, clears the flags, and ends a command (DEBUG.md
 §6).
 
-The most cycles of each command in `tb_fpu` on 2026-11-26, the most of
+The most cycles of each command in `tb_fpu` on 2026-12-03, the most of
 its shares, from its request to the ACK of the read of `FPU_STATUS`
 after it, which adds some 6 (What the tests check):
 
@@ -763,32 +763,31 @@ after it, which adds some 6 (What the tests check):
 | `ITOF`, `UTOF`, `FTOI`, `FTOU`, `GETEXP`, and `GETMANT` | 21 to 26 |
 | `ADD`, `SUB`, and `MUL` | 32 |
 | `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`, `FROMBCD`, and `SCALE2` | 32 to 45 |
-| `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 56 to 60 |
+| `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 58 to 60 |
 | `XMUL` | 68 |
-| `DIV` and `SQRT` | 82 and 79 |
+| `DIV` and `SQRT` | 83 and 79 |
 | `IDIV` and `MOD` | 93 and 92 |
-| `ISQRT` | 99 |
+| `ISQRT` | 97 |
 | `SCALE10` | 1175 |
 | `FMOD` | 2115 |
 | `DIGITS` | 3182 |
-| `SIN` and `COS` | 5721 and 5798 |
-| `TAN` | 6108 |
-| `ASIN` and `ACOS` | 992 and 856 |
-| `ATAN` and `ATAN2` | 840 and 1194 |
-| `LN`, `LOG2`, and `LOG10` | 818, 1009, and 1069 |
-| `EXP` and `POW2` | 739 and 939 |
-| `POW` | 2674 |
-| `HYPOT` | 498 |
+| `SIN` and `COS` | 5547 and 5621 |
+| `TAN` | 5936 |
+| `ASIN` and `ACOS` | 980 and 847 |
+| `ATAN` and `ATAN2` | 830 and 1167 |
+| `LN`, `LOG2`, and `LOG10` | 799, 1000, and 1062 |
+| `EXP` and `POW2` | 719 and 913 |
+| `POW` | 2605 |
+| `HYPOT` | 468 |
 
 `make timing UNIT=fpu` places the FPU alone, out of context
 ([Timing](#timing)). On the MEGA65, with all the functions of
-DEVICES.md §11.3 (#182), it leaves +0.460 ns on its own paths with the
-default flow, less than the budget of 1.0 ns, on a path from the
-command's number to X, and +8.300 ns at its inputs and +7.958 ns at its
-outputs; with the timing flow, it leaves +0.811 ns. One run is no
-measure of the FPU: the medians of `make timing-spread UNIT=fpu` are
-1.026 and 0.879 ns ([Timing](#timing)). It takes 10090 LUTs, 2919
-registers, 5 DSPs, and
+DEVICES.md §11.3 (#182), it leaves +1.101 ns on its own paths with the
+default flow, where the budget is 1.0 ns, and +8.438 ns at its inputs
+and +7.958 ns at its outputs; with the timing flow, it leaves +1.159 ns.
+One run is no measure of the FPU: the medians of
+`make timing-spread UNIT=fpu` are 1.033 and 1.030 ns
+([Timing](#timing)). It takes 10132 LUTs, 2920 registers, 5 DSPs, and
 5.5 block RAMs, the ROMs of the functions and their constants: more
 LUTs than the pipelined core.
 

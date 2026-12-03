@@ -39,7 +39,8 @@ a JZ is two, one for each way it goes. These count the directed vectors
 only, so that a step runs whatever the seed is: the emulator's table and
 the ROM of the cores are checked step by step only where an operand
 takes the path. The steps of DEAD_STEPS, which no operand reaches, need
-not run, and it fails if one of them does.
+not run, nor need a JZ go a way of DEAD_WAYS, which no operand takes, and
+it fails if one of them does.
 
     fpu_vectors.py [-o FILE] [--seed S] [--count N]
 
@@ -244,6 +245,12 @@ STEP_OPERANDS: Dict[str, List[List[int]]] = {
             [0x0000000000000001, 0xC3E0000000000000], [0x432C6BF526341B24, 0xC3C455D55F50A97F],
             [0x400B4776BDAAE23C, 0x408214F65B5259F0], [0x400B93072EF726EA, 0x4081ECB40477AE3C],
             [0xC000000000000000, 0xC090CC0000000000], [0x3FE58505B2C7265E, 0x409D57F96C2D8F35]],
+    # HYPOT's test of the exponents, after its product says that they
+    # may be more than 64 apart, where they are 64 apart: 1.5 and 2^-64,
+    # which it does not scale, 1.5 * 2^600 and 2^536, which it scales
+    # down, and 1.5 * 2^-600 and 2^-664, which it scales up.
+    "HYPOT": [[0x3BF0000000000000, 0x3FF8000000000000], [0x6578000000000000, 0x6170000000000000],
+              [0x1670000000000000, 0x1A78000000000000]],
 }
 
 # The steps that no operand reaches, each with its reason: the function,
@@ -252,10 +259,16 @@ STEP_OPERANDS: Dict[str, List[List[int]]] = {
 # leads to one of them. fpu_seq.py compiles a function as its source
 # stands, so these steps are in the tables too.
 DEAD_STEPS: List[Tuple[str, int, int, str]] = [
-    ("ATAN2", 181, 184, "atan_k's result for an x of -2^66 or below, and ATAN2 calls it with |Y / X|"),
-    ("ATAN2", 357, 361, "atan_k's -z for a negative x, and ATAN2 calls it with |Y / X|"),
-    ("POW2", 55, 55, "pow_exp2 at z = 1024, where POW2 has p_l = 0, so p_l + ovt > z - p_h holds"),
-    ("POW2", 78, 78, "pow_exp2 at z = -1075, where POW2 has p_l = 0, so p_l <= z - p_h holds"),
+    ("ATAN2", 179, 182, "atan_k's result for an x of -2^66 or below, and ATAN2 calls it with |Y / X|"),
+    ("ATAN2", 354, 358, "atan_k's -z for a negative x, and ATAN2 calls it with |Y / X|"),
+]
+
+# The ways that no operand takes a JZ whose both ways lead to steps
+# that run: the function, the step, the way, "jumps" or "passes", and
+# why.
+DEAD_WAYS: List[Tuple[str, int, str, str]] = [
+    ("POW2", 50, "jumps", "pow_exp2 at z = 1024, where POW2 has p_l = 0, so p_l + ovt > z - p_h holds"),
+    ("POW2", 72, "jumps", "pow_exp2 at z = -1075, where POW2 has p_l = 0, so p_l <= z - p_h holds"),
 ]
 
 
@@ -399,7 +412,7 @@ class Coverage:
                     self.errors.append(f"{key} rounds as {rest[1]}, which ROUNDING says cannot occur")
         for b in dead_bins():
             if b in self.bins:
-                self.errors.append(" ".join(b) + " runs, which DEAD_STEPS says cannot occur")
+                self.errors.append(" ".join(b) + " runs, which DEAD_STEPS or DEAD_WAYS says cannot occur")
         return missing
 
 
@@ -417,10 +430,14 @@ def step_bins() -> List[Tuple[str, ...]]:
 
 
 def dead_bins() -> Set[Tuple[str, ...]]:
-    """The bins of DEAD_STEPS, and of each JZ the way that leads to one of
-    them."""
+    """The bins of DEAD_STEPS, of each JZ the way that leads to one of
+    them, and of DEAD_WAYS."""
     dead = {(name, at) for name, first, last, _why in DEAD_STEPS for at in range(first, last + 1)}
     bins: Set[Tuple[str, ...]] = set()
+    for name, at, way, _why in DEAD_WAYS:
+        if not fpu_seq.PROGRAMS[name].code[at].startswith("JZ ") or way not in ("jumps", "passes"):
+            raise ValueError(f"DEAD_WAYS: step {at} of {name} is no JZ, or {way} is no way")
+        bins.add(("step", name, str(at), way))
     for name, prog in fpu_seq.PROGRAMS.items():
         for at, step in enumerate(prog.code):
             if step.startswith("JZ "):

@@ -2,9 +2,12 @@
 
 Each function is a program in a small part of Python, which follows the
 C code it is taken from operation by operation, in the order C gives
-them. compile_program() turns it into the steps that the FPU runs, and
-fpu_model.py runs those steps. The steps are the reference: the
-emulator's table and the VHDL's ROM are checked against listing().
+them. Where a program orders C's tests otherwise, to make the common
+path short, its comment says so: the tests and the arithmetic are C's,
+and so are the bits of the result. compile_program() turns it into the
+steps that the FPU runs, and fpu_model.py runs those steps. The steps
+are the reference: the emulator's table and the VHDL's ROM are checked
+against listing().
 
 A step is the text of a command of §11.3, such as "MUL" or "PICK 2", or
 one of the steps that only the sequences have:
@@ -30,7 +33,22 @@ value by a statement of its function's own body, not in an if, gets its
 slot there: the slot of a variable that no later statement mentions,
 or a new one on top. Such slots on top are dropped after the statement. A parameter given a constant is
 that constant where the callee tests it, so that `if iy == 0` costs no
-step.
+step. A return of a call of a function of the program is a tail call:
+the caller's variables are dead, so the callee's frame is the caller's,
+its variables take the caller's slots, and its returns leave the
+caller as well.
+
+The steps are kept few where that is cheap. The two results of xmul
+stay where XMUL pushes them, if both variables are new. `v = abs(v)`
+of the variable on top is ABS alone, and so for the other commands of
+one operand and for `v = -v`. `a, b = b, a` of the two variables on top
+is SWAP. A test `v == 0.0` or `v != 0.0` is JZ on v itself, with no
+CMP. The operands of SUB, DIV, and the other commands whose operands
+have an order are pushed in that order, where the other order would
+need a SWAP, if the frame has room for the value more that this may
+take: a first pass finds the most values that the frame holds, and
+the second pass takes no more. A jump to a JMP goes where that goes,
+and the steps that nothing reaches are left out.
 
 The program may use: assignments, also of a tuple from a call; if, elif,
 and else; return; + - * / and unary -; comparisons, also as values,
@@ -44,7 +62,8 @@ A name that is not a variable is a constant, and H(0x...) is the value
 whose high word that is and whose low word is 0, so that a test of
 fdlibm's high word ix, such as ix < 0x3e500000, is the test of the value
 |x| < H(0x3e500000). Arithmetic on constants alone is folded, as C does,
-which gives the same bits as the operation.
+which gives the same bits as the operation, and so is band of two
+constants.
 """
 
 # The sources. The programs of SOURCE follow C code of others, operation
@@ -366,7 +385,7 @@ def tan_k(x, y, odd):
     return s + y*(1.0 + s*z + s*v)
 
 
-def trig_large(x, f):
+def trig_large(x, f, z):
     # SIN, COS, and TAN for f = 0, 1, and 2 of a finite |x| from 2^20 pi/2
     # on: musl's __rem_pio2.c and __rem_pio2_large.c, with jk = 7 and so
     # without its recomputation, for the whole number n and y0 + y1 =
@@ -378,7 +397,7 @@ def trig_large(x, f):
     # fraction they make is added up exactly as a pair, s + e, which
     # XMUL then multiplies by pi/2
     e0 = getexp(x) - 23.0
-    z = scale2(abs(x), -e0)
+    z = scale2(z, -e0)
     t0 = trunc(z)
     z = (z - t0)*16777216.0
     t1 = trunc(z)
@@ -476,41 +495,46 @@ def trig_large(x, f):
     return r
 
 
-def rem_pio2(x):
-    # musl's __rem_pio2.c for |x| < 2^20 pi/2, without its goto: the
-    # whole number n, and y0 + y1 = x - n pi/2
-    if abs(x) < H(0x400f6a7b) and not (abs(x) >= H(0x3ff921fb) and abs(x) < H(0x3ff921fc) or abs(x) >= H(0x400921fb) and abs(x) < H(0x400921fc)):
-        if abs(x) < H(0x4002d97d):
+def rem_sub(x, n, m, c, ct):
+    # A case of musl's __rem_pio2.c for an x above 0, up to 9 pi/4: x
+    # less n pi/2 in its two parts, c and ct. n and m are constants, and
+    # so is the n AND m that it returns.
+    r = x - c
+    y0 = r - ct
+    return band(n, m), y0, (r - y0) - ct
+
+
+def rem_add(x, n, m, c, ct):
+    # The same for an x below 0, and its n below 0, where C adds.
+    r = x + c
+    y0 = r + ct
+    return band(n, m), y0, (r - y0) + ct
+
+
+def rem_pio2(x, ax, m):
+    # musl's __rem_pio2.c for |x| < 2^20 pi/2, with ax for |x|: the
+    # whole number n AND m, for the m that the caller takes of it, and
+    # y0 + y1 = x - n pi/2. Its tests are nested as C nests them, and
+    # its goto to the medium case is the end of an if.
+    if ax < H(0x400f6a7b):
+        if not (ax >= H(0x3ff921fb) and ax < H(0x3ff921fc) or ax >= H(0x400921fb) and ax < H(0x400921fc)):
+            if ax < H(0x4002d97d):
+                if x > 0.0:
+                    return rem_sub(x, 1.0, m, pio2_1, pio2_1t)
+                return rem_add(x, -1.0, m, pio2_1, pio2_1t)
             if x > 0.0:
-                r = x - pio2_1
-                y0 = r - pio2_1t
-                return 1.0, y0, (r - y0) - pio2_1t
-            r = x + pio2_1
-            y0 = r + pio2_1t
-            return -1.0, y0, (r - y0) + pio2_1t
-        if x > 0.0:
-            r = x - 2*pio2_1
-            y0 = r - 2*pio2_1t
-            return 2.0, y0, (r - y0) - 2*pio2_1t
-        r = x + 2*pio2_1
-        y0 = r + 2*pio2_1t
-        return -2.0, y0, (r - y0) + 2*pio2_1t
-    if abs(x) >= H(0x400f6a7b) and abs(x) < H(0x4015fdbd) and not (abs(x) >= H(0x4012d97c) and abs(x) < H(0x4012d97d)):
-        if x > 0.0:
-            r = x - 3*pio2_1
-            y0 = r - 3*pio2_1t
-            return 3.0, y0, (r - y0) - 3*pio2_1t
-        r = x + 3*pio2_1
-        y0 = r + 3*pio2_1t
-        return -3.0, y0, (r - y0) + 3*pio2_1t
-    if abs(x) >= H(0x4015fdbd) and abs(x) < H(0x401c463c) and not (abs(x) >= H(0x401921fb) and abs(x) < H(0x401921fc)):
-        if x > 0.0:
-            r = x - 4*pio2_1
-            y0 = r - 4*pio2_1t
-            return 4.0, y0, (r - y0) - 4*pio2_1t
-        r = x + 4*pio2_1
-        y0 = r + 4*pio2_1t
-        return -4.0, y0, (r - y0) + 4*pio2_1t
+                return rem_sub(x, 2.0, m, 2*pio2_1, 2*pio2_1t)
+            return rem_add(x, -2.0, m, 2*pio2_1, 2*pio2_1t)
+    elif ax < H(0x401c463c):
+        if ax < H(0x4015fdbd):
+            if not (ax >= H(0x4012d97c) and ax < H(0x4012d97d)):
+                if x > 0.0:
+                    return rem_sub(x, 3.0, m, 3*pio2_1, 3*pio2_1t)
+                return rem_add(x, -3.0, m, 3*pio2_1, 3*pio2_1t)
+        elif not (ax >= H(0x401921fb) and ax < H(0x401921fc)):
+            if x > 0.0:
+                return rem_sub(x, 4.0, m, 4*pio2_1, 4*pio2_1t)
+            return rem_add(x, -4.0, m, 4*pio2_1, 4*pio2_1t)
     # The medium case. fn is rint(x / (pi/2)), which C computes by adding
     # and subtracting 1.5 * 2^52, the same as NEAREST. The exponents of x
     # and y0 differ by ex - ey, from their fields in C, which GETEXP gives
@@ -539,21 +563,23 @@ def rem_pio2(x):
             r = t - w
             w = fn*pio2_3t - ((t - r) - w)
             y0 = r - w
-    return fn, y0, (r - y0) - w
+    return band(fn, m), y0, (r - y0) - w
 
 
 def SIN(x):
-    # musl's sin.c
-    if abs(x) < H(0x3fe921fc):
-        if abs(x) < H(0x3e500000):
+    # musl's sin.c. C tests for an infinite x before it reduces. Here
+    # that test follows the one for a huge x, which alone it can hold
+    # for, and so in COS and TAN.
+    ax = abs(x)
+    if ax < H(0x3fe921fc):
+        if ax < H(0x3e500000):
             return x
         return sin_k(x, 0.0, 0)
-    if abs(x) >= H(0x7ff00000):
-        return nan()
-    if abs(x) >= H(0x413921fb):
-        return trig_large(x, 0.0)
-    n, y0, y1 = rem_pio2(x)
-    n = band(n, 3.0)
+    if ax >= H(0x413921fb):
+        if ax >= H(0x7ff00000):
+            return nan()
+        return trig_large(x, 0.0, ax)
+    n, y0, y1 = rem_pio2(x, ax, 3.0)
     if n == 0.0:
         return sin_k(y0, y1, 1)
     if n == 1.0:
@@ -565,16 +591,16 @@ def SIN(x):
 
 def COS(x):
     # musl's cos.c
-    if abs(x) < H(0x3fe921fc):
-        if abs(x) < H(0x3e46a09e):
+    ax = abs(x)
+    if ax < H(0x3fe921fc):
+        if ax < H(0x3e46a09e):
             return 1.0
         return cos_k(x, 0.0)
-    if abs(x) >= H(0x7ff00000):
-        return nan()
-    if abs(x) >= H(0x413921fb):
-        return trig_large(x, 1.0)
-    n, y0, y1 = rem_pio2(x)
-    n = band(n, 3.0)
+    if ax >= H(0x413921fb):
+        if ax >= H(0x7ff00000):
+            return nan()
+        return trig_large(x, 1.0, ax)
+    n, y0, y1 = rem_pio2(x, ax, 3.0)
     if n == 0.0:
         return cos_k(y0, y1)
     if n == 1.0:
@@ -586,16 +612,16 @@ def COS(x):
 
 def TAN(x):
     # musl's tan.c
-    if abs(x) < H(0x3fe921fc):
-        if abs(x) < H(0x3e400000):
+    ax = abs(x)
+    if ax < H(0x3fe921fc):
+        if ax < H(0x3e400000):
             return x
         return tan_k(x, 0.0, 0)
-    if abs(x) >= H(0x7ff00000):
-        return nan()
-    if abs(x) >= H(0x413921fb):
-        return trig_large(x, 2.0)
-    n, y0, y1 = rem_pio2(x)
-    n = band(n, 1.0)
+    if ax >= H(0x413921fb):
+        if ax >= H(0x7ff00000):
+            return nan()
+        return trig_large(x, 2.0, ax)
+    n, y0, y1 = rem_pio2(x, ax, 1.0)
     return tan_k(y0, y1, n)
 
 def atan_k(x):
@@ -1075,32 +1101,54 @@ def POW(x, y):
     return pow_exp2(chop(y)*t1, (y - chop(y))*t1 + y*t2)*pow_sign(x, y)
 
 
-def HYPOT(x, y):
-    # musl's hypot.c. Its |x| >= |y| by their bits is MAX and MIN of
-    # the absolute values, and its test ex - ey > 64 of the exponent
-    # fields is one of GETEXP, with -1023 for a subnormal's field of 0.
-    # Its sq is XMUL: musl's Dekker product is exact here, and so is
-    # the error of XMUL.
-    a = fmax(abs(x), abs(y))
-    b = fmin(abs(x), abs(y))
-    if b == H(0x7ff00000):
-        return b
-    if a == H(0x7ff00000) or b == 0.0:
-        return a
-    if getexp(a) - fmax(getexp(b), -1023.0) > 64.0:
-        return a + b
-    z = 1.0
-    if a >= H(0x5fe00000):
-        z = H(0x6bb00000)
-        a = a*H(0x14300000)
-        b = b*H(0x14300000)
-    elif b < H(0x23d00000):
-        z = H(0x14300000)
-        a = a*H(0x6bb00000)
-        b = b*H(0x6bb00000)
+def hypot_k(a, b):
+    # The end of musl's hypot.c. Its sq is XMUL: musl's Dekker product
+    # is exact here, and so is the error of XMUL.
     hx, lx = xmul(a, a)
     hy, ly = xmul(b, b)
-    return z*sqrt(ly + lx + hy + hx)
+    return sqrt(ly + lx + hy + hx)
+
+
+def HYPOT(x, y):
+    # musl's hypot.c. C arranges |x| >= |y| by exchanging them, and so
+    # do the steps. C tests the operands in this order: y is infinite,
+    # x is infinite or y is zero, the exponents are more than 64 apart,
+    # and then the range of x and of y, for the scale z. The tests here
+    # are the same, in the order that is shortest for the operands in
+    # the middle: the range first, where an x below 2^511 is finite and
+    # a y from 2^-450 is not zero, and where z is 1, so that no step
+    # multiplies by it. An infinite y makes x infinite. C's test
+    # ex - ey > 64 of the exponent fields is one of GETEXP, with -1023
+    # for a subnormal's field of 0. It takes two commands of the unit,
+    # so a product comes first: if y 2^64 >= x, which is exact or
+    # infinite, then x < 2^(ey + 65), and the test fails.
+    x = abs(x)
+    y = abs(y)
+    if x < y:
+        x, y = y, x
+    if x >= H(0x5fe00000):
+        if x == H(0x7ff00000):
+            return x
+        if y == 0.0:
+            return x
+        if y*18446744073709551616.0 < x and getexp(x) - fmax(getexp(y), -1023.0) > 64.0:
+            return x + y
+        x = x*H(0x14300000)
+        y = y*H(0x14300000)
+        x = hypot_k(x, y)
+        return H(0x6bb00000)*x
+    if y < H(0x23d00000):
+        if y == 0.0:
+            return x
+        if y*18446744073709551616.0 < x and getexp(x) - fmax(getexp(y), -1023.0) > 64.0:
+            return x + y
+        x = x*H(0x6bb00000)
+        y = y*H(0x6bb00000)
+        x = hypot_k(x, y)
+        return H(0x14300000)*x
+    if y*18446744073709551616.0 < x and getexp(x) - fmax(getexp(y), -1023.0) > 64.0:
+        return x + y
+    return hypot_k(x, y)
 '''
 
 
@@ -1163,7 +1211,8 @@ class Frame:
     the depth to which its return drops the stack."""
 
     def __init__(
-        self, places: Dict[str, Place], results: List[int], end: str, base: int, later: List[str], stmts: Sequence[ast.stmt]
+        self, places: Dict[str, Place], results: List[int], end: str, base: int, later: List[str], stmts: Sequence[ast.stmt],
+        exit_base: Optional[int] = None, exit_end: Optional[str] = None,
     ) -> None:
         self.places = places
         self.results = results
@@ -1171,6 +1220,9 @@ class Frame:
         self.base = base
         self.later = later
         self.stmts = stmts
+        # Where a return leaves to: in a tail call, the caller's.
+        self.exit_base = base if exit_base is None else exit_base
+        self.exit_end = end if exit_end is None else exit_end
 
     def dead(self, node: ast.stmt, keep: List[str]) -> Optional[Tuple[int, str]]:
         """A slot of the frame's own, and its variable, which no
@@ -1236,6 +1288,9 @@ class Compiler:
         self.reachable = True
         self.count = 0
         self.constants: Dict[str, int] = dict(CONSTANTS)
+        # The most values the frame may hold, for the choices that take
+        # a value more to save a step; None takes none of them.
+        self.limit: Optional[int] = None
 
     # The steps, and the depth of the stack above the base of the frame.
 
@@ -1337,11 +1392,18 @@ class Compiler:
             return max((v + i for i, v in enumerate(n)), default=1)
         return 99
 
-    def pair(self, left: ast.expr, right: ast.expr, frame: Frame) -> bool:
+    def pair(self, left: ast.expr, right: ast.expr, frame: Frame, ordered: bool = False) -> bool:
         """Pushes the values of two operands, the one that needs more
         first, and says whether they are in the other order: right as Y
-        and left as X."""
-        if self.need(right, frame) > self.need(left, frame):
+        and left as X. For an operation that is ordered, the other
+        order costs a SWAP, so they go in order where the frame has the
+        room for the value more."""
+        a, b = self.need(left, frame), self.need(right, frame)
+        if b > a and ordered and self.limit is not None and self.depth + 1 + b <= self.limit:
+            self.expr(left, frame)
+            self.expr(right, frame)
+            return False
+        if b > a:
             self.expr(right, frame)
             self.expr(left, frame)
             return True
@@ -1366,7 +1428,7 @@ class Compiler:
             return
         if isinstance(node, ast.BinOp) and type(node.op) in BINOPS:
             op = BINOPS[type(node.op)]
-            if self.pair(node.left, node.right, frame) and op in ("SUB", "DIV"):
+            if self.pair(node.left, node.right, frame, op in ("SUB", "DIV")) and op in ("SUB", "DIV"):
                 self.emit("SWAP", 0)
             self.emit(op, -1)
             return
@@ -1387,12 +1449,22 @@ class Compiler:
             if name == "nan":
                 self.emit("K nan", 1)
                 return
+            if name == "band" and len(node.args) == 2:
+                a, b = self.static_value(node.args[0], frame), self.static_value(node.args[1], frame)
+                if a is not None and b is not None:
+                    # Two constants, each a whole number that fits a
+                    # signed word, of which AND gives this.
+                    if a != int(a) or b != int(b) or not -2**31 <= a < 2**31 or not -2**31 <= b < 2**31:
+                        raise CompileError("band of constants that are not words")
+                    v = float(int(a) & int(b))
+                    self.push_constant(v, repr(v))
+                    return
             if name in COMMAND_CALLS:
                 cmd, n = COMMAND_CALLS[name]
                 if len(node.args) != n:
                     raise CompileError(f"{name} takes {n}")
                 if n == 2:
-                    if self.pair(node.args[0], node.args[1], frame) and cmd not in SYMMETRIC:
+                    if self.pair(node.args[0], node.args[1], frame, cmd not in SYMMETRIC) and cmd not in SYMMETRIC:
                         self.emit("SWAP", 0)
                 else:
                     self.expr(node.args[0], frame)
@@ -1430,6 +1502,21 @@ class Compiler:
                 return p
         return self.constant(node)
 
+    def zero_test(self, node: ast.expr, frame: Frame) -> Optional[Tuple[ast.expr, bool]]:
+        """For a test v == 0.0 or v != 0.0, v and whether it is ==. JZ
+        tests v itself: a zero of either sign, and no NaN, as CMP 2."""
+        if not isinstance(node, ast.Compare) or len(node.ops) != 1:
+            return None
+        if not isinstance(node.ops[0], (ast.Eq, ast.NotEq)):
+            return None
+        left, right = node.left, node.comparators[0]
+        a, b = self.static_value(left, frame), self.static_value(right, frame)
+        if a is None and b is not None and b == 0.0:
+            return left, isinstance(node.ops[0], ast.Eq)
+        if b is None and a is not None and a == 0.0:
+            return right, isinstance(node.ops[0], ast.Eq)
+        return None
+
     def test(self, node: ast.expr, frame: Frame, false: str) -> None:
         """Goes on if node holds, and jumps to false if not."""
         if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.And):
@@ -1451,6 +1538,17 @@ class Compiler:
             self.test(node.operand, frame, true)
             self.jump(false)
             self.place(true)
+            return
+        zero = self.zero_test(node, frame)
+        if zero is not None:
+            self.expr(zero[0], frame)
+            if zero[1]:
+                true = self.label()
+                self.emit("JZ " + true, -1)
+                self.jump(false)
+                self.place(true)
+            else:
+                self.emit("JZ " + false, -1)
             return
         self.expr(node, frame)
         self.emit("JZ " + false, -1)
@@ -1492,10 +1590,10 @@ class Compiler:
 
     def leave(self, frame: Frame) -> None:
         """Drops the frame of the function, and jumps past it."""
-        extra = self.depth - frame.base
+        extra = self.depth - frame.exit_base
         if extra > 0:
             self.emit(f"DROP {extra}", -extra)
-        self.jump(frame.end)
+        self.jump(frame.exit_end)
 
     def statement(self, node: ast.stmt, frame: Frame) -> None:
         if not self.reachable:
@@ -1511,8 +1609,26 @@ class Compiler:
             target = node.targets[0]
             value_node = node.value
             names = [target] if isinstance(target, ast.Name) else target.elts if isinstance(target, ast.Tuple) else []
+            if isinstance(target, ast.Tuple) and isinstance(value_node, ast.Tuple):
+                # a, b = b, a of the two variables on top: SWAP.
+                to = [e.id for e in names if isinstance(e, ast.Name)]
+                of = [e.id for e in value_node.elts if isinstance(e, ast.Name)]
+                if len(names) != 2 or len(value_node.elts) != 2 or len(to) != 2 or to != of[::-1]:
+                    raise CompileError("a tuple that is not an exchange of two variables")
+                if sorted(self.slot(frame, n) for n in to) != [self.depth - 2, self.depth - 1]:
+                    raise CompileError("an exchange of two variables that are not on top")
+                self.emit("SWAP", 0)
+                return
             new = [e.id for e in names if isinstance(e, ast.Name) and e.id in frame.later and e.id not in frame.places]
             reused: Dict[str, str] = {}
+            if self.is_xmul(value_node) and len(names) == 2 and len(new) == 2:
+                # Both results are new: they stay where XMUL pushes them.
+                assert isinstance(value_node, ast.Call)
+                self.pair(value_node.args[0], value_node.args[1], frame)
+                self.emit("XMUL", 0)
+                frame.places[new[0]] = self.depth - 2
+                frame.places[new[1]] = self.depth - 1
+                return
             for name in new:
                 # The slot of a variable that is dead after this
                 # statement, which the statement may still read.
@@ -1531,14 +1647,23 @@ class Compiler:
                 return
             other = self.label()
             end = self.label()
-            self.test(node.test, frame, other)
+            zero = self.zero_test(node.test, frame)
+            first, second = node.body, node.orelse
+            if zero is not None and zero[1]:
+                # v == 0.0: JZ jumps to the body, and the else part
+                # comes first.
+                self.expr(zero[0], frame)
+                self.emit("JZ " + other, -1)
+                first, second = node.orelse, node.body
+            else:
+                self.test(node.test, frame, other)
             depth = self.depth
-            self.body(node.body, frame)
+            self.body(first, frame)
             after, reach = self.depth, self.reachable
             self.jump(end)
             self.place(other)
             self.depth = depth
-            self.body(node.orelse, frame)
+            self.body(second, frame)
             if reach and self.reachable and after != self.depth:
                 raise CompileError("the branches end at different depths")
             if reach and not self.reachable:
@@ -1552,7 +1677,8 @@ class Compiler:
             if isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id in self.defs:
                 # A tail call: its results go to this function's.
                 self.call(v, frame, frame.results, tail=True)
-                self.leave(frame)
+                if self.reachable:
+                    self.leave(frame)
                 return
             values = v.elts if isinstance(v, ast.Tuple) else [v]
             if len(values) != len(frame.results):
@@ -1597,10 +1723,33 @@ class Compiler:
             self.call(value_node, frame, slots)
             return
         if len(slots) == 1:
+            if slots[0] == self.depth - 1 and isinstance(target, ast.Name):
+                # v = op(v) of the value on top: the command alone.
+                v = value_node
+                if (
+                    isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id in COMMAND_CALLS
+                    and COMMAND_CALLS[v.func.id][1] == 1 and len(v.args) == 1
+                    and isinstance(v.args[0], ast.Name) and v.args[0].id == target.id
+                ):
+                    self.emit(COMMAND_CALLS[v.func.id][0], 0)
+                    return
+                if (
+                    isinstance(v, ast.UnaryOp) and isinstance(v.op, ast.USub)
+                    and isinstance(v.operand, ast.Name) and v.operand.id == target.id
+                ):
+                    self.emit("NEG", 0)
+                    return
             self.expr(value_node, frame)
             self.put(slots[0])
             return
         raise CompileError(f"cannot compile {ast.dump(node)}")
+
+    @staticmethod
+    def is_xmul(node: ast.expr) -> bool:
+        return (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "xmul"
+            and len(node.args) == 2
+        )
 
     def is_call(self, node: ast.expr) -> bool:
         """Whether node is a call of a function of the program."""
@@ -1637,11 +1786,32 @@ class Compiler:
                 self.expr(arg, frame)
                 places[name] = self.depth - 1
         later = late(fn.body)
+        free: List[int] = []
+        if tail:
+            # The caller's variables are dead, so its slots that no
+            # parameter took are free: the callee's variables take them.
+            taken = [v for v in places.values() if isinstance(v, int)]
+            free = [slot for slot in range(frame.base, base) if slot not in taken]
         for name in written:
             if name not in places and name not in later:
-                self.emit("DUP", 1)
-                places[name] = self.depth - 1
+                if free:
+                    places[name] = free.pop(0)
+                else:
+                    self.emit("DUP", 1)
+                    places[name] = self.depth - 1
+        # The rest stay in the frame as the slots of no variable, which
+        # a later variable of the callee may take.
+        for slot in free:
+            places[f"(free {slot})"] = slot
         end = self.label()
+        if tail:
+            # Its returns leave the caller too, and its frame is the
+            # caller's.
+            self.body(fn.body, Frame(places, targets, end, frame.base, later, fn.body, frame.exit_base, frame.exit_end))
+            if self.reachable:
+                raise CompileError(f"{fn.name} can end without a return")
+            self.depth = base
+            return
         self.body(fn.body, Frame(places, targets, end, base, later, fn.body))
         if self.reachable:
             raise CompileError(f"{fn.name} can end without a return")
@@ -1649,11 +1819,93 @@ class Compiler:
         self.depth = base
 
 
+def tidy(steps: List[str], depths: List[int]) -> Tuple[List[str], List[int]]:
+    """The steps with their jumps tidied, and the depth before each: a
+    jump to a JMP goes where that goes, the steps that nothing reaches
+    are left out, and so are a JMP to the step after it and the labels
+    that nothing jumps to. It repeats until nothing changes."""
+    steps, depths = list(steps), list(depths)
+
+    def target(label: str) -> int:
+        """The index of the step at label, past the labels there."""
+        i = steps.index(label + ":")
+        while i < len(steps) and steps[i].endswith(":"):
+            i += 1
+        return i
+
+    while True:
+        before = list(steps)
+        # A jump to a JMP, but for a loop of them.
+        for i, s in enumerate(steps):
+            parts = s.split()
+            if parts[0] not in ("JMP", "JZ"):
+                continue
+            label = parts[1]
+            seen = {label}
+            while True:
+                t = target(label)
+                if t == len(steps) or not steps[t].startswith("JMP ") or steps[t].split()[1] in seen:
+                    break
+                label = steps[t].split()[1]
+                seen.add(label)
+            steps[i] = f"{parts[0]} {label}"
+        # The steps after a JMP, up to a label that a jump names.
+        used = {s.split()[1] for s in steps if s.split()[0] in ("JMP", "JZ")}
+        keep: List[int] = []
+        live = True
+        for i, s in enumerate(steps):
+            if s.endswith(":"):
+                if s[:-1] in used:
+                    live = True
+                    keep.append(i)
+            elif live:
+                keep.append(i)
+                live = not s.startswith("JMP ")
+        steps = [steps[i] for i in keep]
+        depths = [depths[i] for i in keep]
+        # A JMP to the step after it.
+        keep = []
+        for i, s in enumerate(steps):
+            j = i + 1
+            while j < len(steps) and steps[j].endswith(":"):
+                j += 1
+            if not s.startswith("JMP ") or s.split()[1] + ":" not in steps[i + 1:j]:
+                keep.append(i)
+        steps = [steps[i] for i in keep]
+        depths = [depths[i] for i in keep]
+        if steps == before:
+            return steps, depths
+
+
 def compile_program(name: str, compiler: Optional[Compiler] = None) -> List[str]:
-    """The steps of the function name of §11.3, with its operands in the
-    first slots of the frame: Y and X, or X. The steps end with the
-    result in the place of the deepest operand, and nothing above it."""
+    """The steps of the function name of §11.3. A first pass, with no
+    limit, finds the most values that the frame holds. The pass that
+    counts may push operands in their order, a value more, where that
+    saves a SWAP, up to a limit: the largest with which the frame holds
+    no more than in the first pass, so that k of §11.3 is the least
+    that the program needs."""
     c = compiler or Compiler(SOURCE)
+    first = Compiler(SOURCE)
+    compile_pass(name, first)
+    limit = first.most
+    while True:
+        trial = Compiler(SOURCE)
+        trial.limit = limit
+        compile_pass(name, trial)
+        if trial.most <= first.most:
+            break
+        limit -= 1
+    c.limit = limit
+    compile_pass(name, c)
+    c.steps, c.depths = tidy(c.steps, c.depths)
+    return c.steps
+
+
+def compile_pass(name: str, c: Compiler) -> None:
+    """One pass of the compiler: the steps of the function name of
+    §11.3, with its operands in the first slots of the frame: Y and X,
+    or X. The steps end with the result in the place of the deepest
+    operand, and nothing above it."""
     fn = c.defs[name]
     params = [a.arg for a in fn.args.args]
     c.depth = len(params)
@@ -1671,7 +1923,6 @@ def compile_program(name: str, compiler: Optional[Compiler] = None) -> List[str]
     if c.reachable:
         raise CompileError(f"{name} can end without a return")
     c.place(end)
-    return c.steps
 
 
 def constants_used(steps: List[str], compiler: Compiler) -> Dict[str, int]:

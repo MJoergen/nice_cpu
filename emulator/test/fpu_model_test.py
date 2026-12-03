@@ -20,7 +20,8 @@ The model is the oracle of the FPU's tests, so this checks it four ways:
    proven bound beyond, DIGITS against Python's '%.*e' digit for digit,
    constants of 15 digits through FROMBCD, SCALE10, and DIGITS 15, which
    must come back, and the functions within their bounds, against series
-   in decimal.
+   in decimal. Each function runs with k values free above its operands,
+   the k of §11.3's table, which must be what its frame takes.
 
 The random cases have fixed seeds. It exits 1 on the first failure."""
 
@@ -44,6 +45,7 @@ from fpu_model import (  # noqa: E402
     CMD,
     COMMANDS,
     CONSTANTS,
+    DEPTH,
     DIVZERO,
     F32,
     F64,
@@ -346,11 +348,12 @@ CASES: List[Case] = [
     ("SIN of a quiet NaN", [QN], 0, "SIN", [N], 0, None),
     ("SIN of a signaling NaN", [SN], 0, "SIN", [N], INVALID, None),
     ("SIN of nothing: X is a NaN", [], 0, "SIN", [N], STACK, None),
-    # The frame of SIN 0 takes two values above a full stack, |X| and its
-    # bound for the first test, as SIN returns before the steps that give
-    # its variables their slots. So the two deepest go.
+    # The frame of SIN 0 takes three values above a full stack: |X|,
+    # which it keeps, and for its first test a copy of |X| and its
+    # bound, as SIN returns before the steps that give its other
+    # variables their slots. So the three deepest go.
     ("SIN at the depth 16", [d(float(i)) for i in range(1, 16)] + [0], 0, "SIN",
-     [d(float(i)) for i in range(3, 16)] + [0], STACK, None),
+     [d(float(i)) for i in range(4, 16)] + [0], STACK, None),
     ("COS 0.5", [d(0.5)], 0, "COS", [0x3FEC1528065B7D50], 0, None),
     ("COS pi", [d(math.pi)], 0, "COS", [d(-1.0)], 0, None),
     ("COS 0", [0], 0, "COS", [d(1.0)], 0, None),
@@ -504,6 +507,21 @@ CASES: List[Case] = [
     ("HYPOT 1.028 ulp off, above 2^-300", [0x2D3000001617B6BC, 0x2D3000000023FEDA], 0, "HYPOT", [0x2D36A09E7637E144], 0, None),
     ("HYPOT 1.027 ulp off, above 2^-600", [0x1A700000AC11E529, 0x1A7000000021B5D9], 0, "HYPOT", [0x1A76A09EE0430E13], 0, None),
     ("HYPOT 1.020 ulp off, above 1", [0x3FF0000109CBF173, 0x3FF000000008C4D0], 0, "HYPOT", [0x3FF6A09F2277C793], 0, None),
+    # The order of HYPOT's tests is not musl's, so these pin its ways to
+    # musl's bits, each pair in both orders: a pair that it does not
+    # scale, one that it scales down, one that it scales up, and one of
+    # which it scales down for the larger alone. Each rounds otherwise
+    # if the squares are added in the other order, so HYPOT must take
+    # the larger for musl's x. These are the bits of musl's hypot,
+    # compiled for the host, and within 0.5 ulp by exact arithmetic.
+    ("HYPOT 1.146, 0.685", [0x3FF254B0010C4759, 0x3FE5E87688DAF401], 0, "HYPOT", [0x3FF55AB8638E2B85], 0, None),
+    ("HYPOT 0.685, 1.146", [0x3FE5E87688DAF401, 0x3FF254B0010C4759], 0, "HYPOT", [0x3FF55AB8638E2B85], 0, None),
+    ("HYPOT 6.07e156, 2.98e156", [0x607C4AAE37DC76FB, 0x606BD056211C70CF], 0, "HYPOT", [0x607F86643A2BEFA8], 0, None),
+    ("HYPOT 2.98e156, 6.07e156", [0x606BD056211C70CF, 0x607C4AAE37DC76FB], 0, "HYPOT", [0x607F86643A2BEFA8], 0, None),
+    ("HYPOT 2.88e-141, 6.97e-142", [0x22C18F135F557203, 0x22A1012FB64CE422], 0, "HYPOT", [0x22C210F1536CD957], 0, None),
+    ("HYPOT 6.97e-142, 2.88e-141", [0x22A1012FB64CE422, 0x22C18F135F557203], 0, "HYPOT", [0x22C210F1536CD957], 0, None),
+    ("HYPOT 1.36e153, 2.10e154", [0x5FB9E77600000000, 0x5FF907A700000000], 0, "HYPOT", [0x5FF9150AF62A3EFE], 0, None),
+    ("HYPOT 2.10e154, 1.36e153", [0x5FF907A700000000, 0x5FB9E77600000000], 0, "HYPOT", [0x5FF9150AF62A3EFE], 0, None),
     # XMUL: p as Y, the error as X.
     ("XMUL 3, 3 is exact: the error is +0", [d(3.0), d(3.0)], 0, "XMUL", [d(9.0), 0], 0, None),
     # (1 + 2^-52)^2 = 1 + 2^-51 + 2^-104.
@@ -1250,13 +1268,32 @@ WORST = {
 COUNT = 400
 
 
+def frame_sizes() -> Dict[str, int]:
+    """k of each function, from the table of DEVICES.md §11.3, which
+    must be the most values that its frame holds above its operands, as
+    fpu_seq.py compiles it."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "..", "doc", "DEVICES.md"), encoding="utf-8") as f:
+        text = f.read()
+    ks = {name: int(k) for name, k in re.findall(r"^\| `0x[0-9A-F]{2}` \| `(\w+)` \|.*\| (\d+) \|$", text, re.M)
+          if name in fpu_seq.FUNCTIONS}
+    for name, (_number, pops) in fpu_seq.FUNCTIONS.items():
+        takes = fpu_seq.PROGRAMS[name].most - pops
+        if ks.get(name) != takes:
+            fail(f"{name}: k of DEVICES.md §11.3 is {ks.get(name)}, and its frame takes {takes} values")
+            ks[name] = takes
+    return ks
+
+
 def function_bounds(rnd: random.Random) -> None:
     """The functions of §11.3 are within their bounds, BOUNDS ulps of the
     exact value: each on its WORST operands and on COUNT random ones,
     against its value in 90 digits. SIN, COS, and TAN reduce by pi/2 to
     420 digits, which leaves some 100 for the largest binary64 value,
-    some 1.8 * 10^308."""
+    some 1.8 * 10^308. Each runs above as many values as leave k free
+    above its operands, which must stay, with no stack fault."""
     worst: Dict[str, float] = {}
+    ks = frame_sizes()
     with decimal.localcontext() as ctx:
         ctx.prec = 420
         pi_trig = machin_pi()
@@ -1267,8 +1304,11 @@ def function_bounds(rnd: random.Random) -> None:
             known = WORST.get(name, [])
             for i in range(len(known) + COUNT):
                 ops = known[i] if i < len(known) else function_operands(name, rnd, pi_q)
-                fpu = FPU(list(ops))
+                kept = [d(float(j)) for j in range(DEPTH - len(ops) - ks[name])]
+                fpu = FPU(kept + list(ops))
                 fpu.command(NUMBERS[name])
+                if fpu.flags & STACK or fpu.stack[:-1] != kept:
+                    fail(f"{name} of {' '.join(f'{a:016X}' for a in ops)}: its frame takes more than {ks[name]} values")
                 got = fpu.stack[-1]
                 if not F64.is_finite(got):
                     fail(f"{name} of {' '.join(f'{a:016X}' for a in ops)}: {got:016X}")

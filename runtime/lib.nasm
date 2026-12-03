@@ -16,12 +16,14 @@ ___wasm_trap
 ; __clz64, __ctz64, __popcnt64: R1:R2 = the same counts for the 64-bit
 ; number in R1:R2. The result is at most 64, so R2 = 0.
 ; __clz64 steps: 6 + __clz(R2) if R2 is not 0, else 6 + __clz(R1).
+                .ALIGN  2
 __clz64         TST     R2
         ?Z      JMP     __clz64.lo
                 MOVE    R1, R2
                 CALL    __clz
                 MOVE    R2, 0
                 RET
+                .ALIGN  2
 __clz64.lo
                 CALL    __clz
                 ADD     R1, R1, 32
@@ -29,11 +31,13 @@ __clz64.lo
                 RET
 
 ; __ctz64 steps: 5 + __ctz(R1) if R1 is not 0, else 7 + __ctz(R2).
+                .ALIGN  2
 __ctz64         TST     R1
         ?Z      JMP     __ctz64.hi
                 CALL    __ctz
                 MOVE    R2, 0
                 RET
+                .ALIGN  2
 __ctz64.hi
                 MOVE    R1, R2
                 CALL    __ctz
@@ -42,6 +46,7 @@ __ctz64.hi
                 RET
 
 ; __popcnt64 steps: 8 + __popcnt(R1) + __popcnt(R2). Uses R3 and R4.
+                .ALIGN  2
 __popcnt64
                 MOVE    R4, R2
                 CALL    __popcnt
@@ -78,10 +83,12 @@ __nice.keysig   .EQU    0xFFFC0008      ; and their signature
 ; routine follows the C ABI: it writes bits 7..0 of R1, and may change
 ; R1-R6 and the flags (ABI.md, Device routines). 1 step and the
 ; routine's: 3 with ___console_putc, which changes nothing.
+                .ALIGN  2
 _nice_putc
                 JMP     @___putc_vector
 
 ; ___console_putc: writes bits 7..0 of R1 to the console. 2 steps.
+                .ALIGN  2
 ___console_putc
                 MOVE    @__nice.console, R1
                 RET
@@ -92,6 +99,7 @@ ___console_putc
 ; 0 if none is waiting, or 0x200 at the end. Steps: 4 for a byte, 8 at the
 ; end, and 6 more for each read that finds no byte. Skipped instructions
 ; count as steps.
+                .ALIGN  2
 _nice_getc
                 MOVE    R1, @__nice.console
                 AND[M]  R0, R1, 0x100
@@ -104,6 +112,7 @@ _nice_getc
 
 ; nice_pollc: as nice_getc, but with one read: R1 = -2 if no byte is
 ; waiting. Steps: 4 for a byte, 8 otherwise.
+                .ALIGN  2
 _nice_pollc
                 MOVE    R1, @__nice.console
                 AND[M]  R0, R1, 0x100
@@ -119,11 +128,13 @@ _nice_pollc
 ; pointer is kept in R7, which the routine behind the vector preserves,
 ; and which is saved and restored here. Steps: 6 + 6n for n characters
 ; with ___console_putc. Uses R1, and R7 across the calls.
+                .ALIGN  2
 _nice_print
                 PUSH    R7
                 MOVE    R7, R1
                 MOVE[M] R1, @R7++
         ?Z      JMP     _nice_print.end
+                .ALIGN  2
 :               CALL    @___putc_vector
                 MOVE[M] R1, @R7++
         ?!Z     JMPR    :-
@@ -134,11 +145,13 @@ _nice_print.end
 ; nice_cycles, nice_instructions: R1:R2 = the counter, low word first.
 ; The read of the low word takes the snapshot that the read of the high
 ; word returns (DEVICES §3). 3 steps.
+                .ALIGN  2
 _nice_cycles
                 MOVE    R1, @__nice.cycle_lo
                 MOVE    R2, @__nice.cycle_hi
                 RET
 
+                .ALIGN  2
 _nice_instructions
                 MOVE    R1, @__nice.instr_lo
                 MOVE    R2, @__nice.instr_hi
@@ -146,6 +159,7 @@ _nice_instructions
 
 ; nice_screen_put: writes R3 to the screen at column R1 and row R2, the
 ; word 80 * R2 + R1. 80 * R2 = 64 * R2 + 16 * R2. 6 steps. Uses R2 and R4.
+                .ALIGN  2
 _nice_screen_put
                 SHL     R4, R2, 6
                 SHL     R2, R2, 4
@@ -159,8 +173,10 @@ _nice_screen_put
 ; are a board's monitor's, so that a cursor, which swaps the colors of its
 ; cell, shows on the blank; on one of color 0 it is black on black too
 ; (DEVICES.md §1.4). 7682 steps. Uses R1.
+                .ALIGN  2
 _nice_screen_clear
                 MOVE    R1, 2560
+                .ALIGN  2
 :               DEC[M]  R1, R1
                 MOVE    @__nice.screen[R1], __nice.blank
         ?!Z     JMPR    :-
@@ -169,8 +185,10 @@ _nice_screen_clear
 ; nice_frame_wait: waits for the frame counter (DEVICES.md §1.11) to
 ; change, and returns its new count in R1. 2 + 3 * N steps, for N reads
 ; in the loop. Uses R2 and the flags.
+                .ALIGN  2
 _nice_frame_wait
                 MOVE    R2, @__nice.frames
+                .ALIGN  2
 :               MOVE    R1, @__nice.frames
                 SUB[M]  R0, R1, R2
         ?Z      JMPR    :-
@@ -181,9 +199,11 @@ _nice_frame_wait
 ; frame without tearing calls nice_frame_wait first, and then this at
 ; once, so that the copy stays ahead of the display. 3 + 1280 * 18 =
 ; 23043 steps. Uses R1-R3 and the flags.
+                .ALIGN  2
 _nice_bitmap_copy
                 MOVE    R2, __nice.screen
                 MOVE    R3, 1280
+                .ALIGN  2
 _nice_bitmap_copy.loop
                 MOVE    @R2++, @R1++
                 MOVE    @R2++, @R1++
@@ -211,8 +231,10 @@ _nice_bitmap_copy.loop
 ; __nice.level3 and __nice.level2, n * 255 / 7 rounded and n * 85. From
 ; the last entry down to the first. 2 + 256 * 14 = 3586 steps. Uses R1-R4
 ; and the flags.
+                .ALIGN  2
 _nice_palette_default
                 MOVE    R1, 256
+                .ALIGN  2
 _nice_palette_default.loop
                 DEC     R1, R1
                 SHR     R2, R1, 5
@@ -239,6 +261,7 @@ __nice.level2
 ; alone, and returns 0. It writes R1 with bit 8 set to the mode word and
 ; reads it back, which a system without the sprites reads as 0. 6 steps
 ; with the sprites, and 7 without. Uses R2 and the flags.
+                .ALIGN  2
 _nice_sprites_on
                 OR      R2, R1, 0x100
                 MOVE    @__nice.mode, R2
@@ -247,12 +270,14 @@ _nice_sprites_on
                 MOVE    @__nice.mode, R1
                 MOVE    R1, 0
                 RET
+                .ALIGN  2
 :               MOVE    R1, 1
                 RET
 
 ; nice_sprite_move: moves sprite R1 to x = R2 and y = R3, on the grid of
 ; 640x512 (DEVICES.md §13.2), with one store. Bits 15..0 of each count.
 ; 6 steps. Uses R1-R3.
+                .ALIGN  2
 _nice_sprite_move
                 SHL     R3, R3, 16
                 AND     R2, R2, 0xFFFF
@@ -263,6 +288,7 @@ _nice_sprite_move
 
 ; nice_sprite_show: shows sprite R1 with bitmap R2, 0 to 127. 5 steps.
 ; Uses R1 and R2.
+                .ALIGN  2
 _nice_sprite_show
                 AND     R2, R2, 0x7F
                 OR      R2, R2, 0x80000000
@@ -271,6 +297,7 @@ _nice_sprite_show
                 RET
 
 ; nice_sprite_hide: hides sprite R1. 3 steps. Uses R1.
+                .ALIGN  2
 _nice_sprite_hide
                 ADD     R1, R1, R1
                 MOVE    @__nice.controls[R1], 0
@@ -280,10 +307,12 @@ _nice_sprite_hide
 ; 127: its 32 rows of 4 words, the leftmost pixel of a word in bits
 ; 31..28 (DEVICES.md §13.1). 3 + 16 * 10 + 1 = 164 steps. Uses R1-R3 and
 ; the flags.
+                .ALIGN  2
 _nice_sprite_bitmap
                 SHL     R1, R1, 7
                 ADD     R1, R1, __nice.bitmaps
                 MOVE    R3, 16
+                .ALIGN  2
 :               MOVE    @R1++, @R2++
                 MOVE    @R1++, @R2++
                 MOVE    @R1++, @R2++
@@ -300,10 +329,12 @@ _nice_sprite_bitmap
 ; palette of sprite R1, 0 to 127. Color 0 is copied too, though index 0
 ; is transparent (DEVICES.md §13.1). 3 + 4 * 6 + 1 = 28 steps. Uses
 ; R1-R3 and the flags.
+                .ALIGN  2
 _nice_sprite_palette
                 SHL     R1, R1, 4
                 ADD     R1, R1, __nice.colors
                 MOVE    R3, 4
+                .ALIGN  2
 :               MOVE    @R1++, @R2++
                 MOVE    @R1++, @R2++
                 MOVE    @R1++, @R2++
@@ -316,6 +347,7 @@ _nice_sprite_palette
 ; (DEVICES.md §14.3), or else 0. It writes 0 to their signature and reads
 ; it back, which a system without them reads as 0. 5 steps. Uses the
 ; flags.
+                .ALIGN  2
 _nice_keys_present
                 MOVE    @__nice.keysig, R0
                 SUB[M]  R0, @__nice.keysig, 0x4B455953
@@ -326,6 +358,7 @@ _nice_keys_present
 ; nice_key_down: returns 1 in R1 while the key with the USB HID usage ID
 ; R1, 0 to 255, is held (DEVICES.md §14.1), or else 0: bit R1 mod 32 of
 ; word R1 / 32. 5 steps. Uses R2.
+                .ALIGN  2
 _nice_key_down
                 SHR     R2, R1, 5
                 AND     R1, R1, 31

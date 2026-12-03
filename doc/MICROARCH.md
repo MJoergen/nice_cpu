@@ -125,7 +125,18 @@ The parts do this:
   delivers one word per cycle would hold the core to one instruction in
   1.5 to 1.7 cycles, whatever the rest of the pipeline did. FETCH keeps the
   words in a buffer, and presents up to four of them to DECODE: the
-  instruction word and up to three constant words.
+  instruction word and up to three constant words. After a redirect to
+  an odd address, the first pair gives one word. With W(i) the words of
+  the first i + 1 instructions at the target, FETCH delays the code
+  there by the largest ⌊W(i)/2⌋ − i cycles, over i, at an odd target,
+  and by the largest ⌈W(i)/2⌉ − 1 − i at an even one. So an even target
+  is never worse than an odd one, and an odd one costs at most a cycle a
+  redirect: when the code there starts with an instruction of two words,
+  for one. The runtime and the translator put the entries of routines
+  and the heads of loops at even addresses with `.ALIGN 2` (ISA §10.3,
+  [runtime/ABI.md](../runtime/ABI.md)). The multi-cycle core reads one
+  pair for each word it needs, and takes the same cycles at either
+  parity.
 - **DECODE** takes the instruction only when all its words are present.
   The length follows from the instruction word (ISA §2.3). It knows PC,
   which is the instruction's address plus its length, and it reads no

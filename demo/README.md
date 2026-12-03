@@ -66,8 +66,8 @@ not at all. Past the last row, the rows scroll up by one.
 
 Both the typewriter and the key codes use the screen down to row 31, so
 a board that shows fewer rows hides the last ones, and with them the
-cursor once it is past the board's last row: NiceMonMEGA65 shows 28 rows
-until MJoergen/NiceMonMEGA65#183, and 25 before its `V2.5`
+cursor once it is past the board's last row: NiceMonMEGA65 shows all 32
+from its `V3.2`, 28 from its `V2.5`, and 25 before
 ([DEVICES.md §8](../doc/DEVICES.md#8-systems-built-on-the-fpga-core)).
 
 The characters and the colors check the font and the video output at a

@@ -102,6 +102,9 @@ most, where 2115. The debug link stays version `0x10`.
 - HISTORY.md has the steps of the functions, the cycles of a step,
   and `DIV`, `SQRT`, and `FMOD` with one step in a cycle, as they were
   in `V3.2`, function by function, with the FPU's timing.
+- DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
+  rows of the screen and all 160×128 pixels of the chunky mode from its
+  `V3.2` (#235).
 
 **Emulator (`niceemu`)**
 

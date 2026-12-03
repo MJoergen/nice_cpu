@@ -47,20 +47,22 @@ The others pin the tagged commit.
 ## V3.3 (2026-12-03)
 
 The functions of the FPU take fewer cycles on the cores (#164): `HYPOT`
-43% fewer, `SIN`, `COS`, and `TAN` some 30%, and the others 21 to 24%,
-with the results and flags of `V3.2`. Their steps are fewer, and the FPU
-runs a step of arithmetic in 13 cycles, where 18. Of the commands that a
-program writes, `ADD`, `SUB`, `MUL`, `DIV`, and `SQRT` take 3 cycles
-less, and `XMUL` 11. The debug link stays version `0x10`.
+49% fewer, `SIN`, `COS`, and `TAN` some 30%, and the others 24 to 27%,
+with the results and flags of `V3.2`. Their steps are fewer, the FPU
+runs a step of arithmetic in 13 cycles, where 18, and it takes two
+steps of `DIV` and `SQRT` in a cycle. Of the commands that a program
+writes, `ADD`, `SUB`, and `MUL` take 3 cycles less, `XMUL` 11, and
+`DIV` and `SQRT` 30, some 41 and 40, where 71 and 70. The debug link
+stays version `0x10`.
 
 **Upgrade notes.**
 
 - **The FPU is faster** (#164), and its ports are unchanged, so a
   system builds it as before. A call with typical operands takes these
   cycles in the mean, from its command to the ACK of the read of
-  `FPU_STATUS` after it: `HYPOT` 244, where 425, `SIN` 607, where 869,
-  `TAN` 822, where 1152, `LN` 570, where 736, `EXP` 528, where 676,
-  and `POW` 1925, where 2525. doc/HISTORY.md has each function.
+  `FPU_STATUS` after it: `HYPOT` 217, where 425, `SIN` 607, where 869,
+  `TAN` 810, where 1152, `LN` 543, where 736, `EXP` 501, where 676,
+  and `POW` 1871, where 2525. doc/HISTORY.md has each function.
 - **The results and flags of a function are those of `V3.2`**, in the
   emulator and on the cores. A program runs the same on a system with
   the FPU of an earlier release, such as NiceMonMEGA65 until it
@@ -72,17 +74,19 @@ less, and `XMUL` 11. The debug link stays version `0x10`.
   three, where two. A program that leaves k values free sees no
   change.
 - **A watchdog may wait less.** The FPU's longest command, `TAN` of a
-  huge argument, takes 4625 cycles, where 6108, and `DIGITS` 2603,
+  huge argument, takes 4571 cycles, where 6108, and `DIGITS` 2603,
   where 3182. A pause and a step of the debug link wait that long.
 - **Timing**, out of context on the MEGA65, on 2026-12-03. The FPU
-  leaves 1.071 ns on its own paths in the default flow, where its
-  budget is 1.0 ns, and 0.832 ns in the timing flow, where it left
+  leaves 0.498 ns on its own paths in the default flow, where its
+  budget is 1.0 ns, and 0.767 ns in the timing flow, where it left
   0.460 and 0.811 ns. Over the seven orders of its functions of `make
-  timing-spread UNIT=fpu`, the medians are 0.971 and 0.853 ns, where
-  1.026 and 0.879, each inside the range of its runs, and the budget
-  lies inside the range of both flows. It still meets 100 MHz. The FPU
-  takes 10760 LUTs and 2923 registers, where 10090 and 2919, and its
-  5.5 block RAMs. The cores are unchanged.
+  timing-spread UNIT=fpu`, the medians are 0.852 and 0.920 ns, where
+  1.026 and 0.879, each moved by less than the range of its runs. The
+  budget lies inside the range of the default flow, and 0.021 ns above
+  that of the timing flow: 2 and 0 of the 7 runs meet it, where 4 and
+  1. It still meets 100 MHz. The FPU takes 11088 LUTs and 2976
+  registers, where 10090 and 2919, and its 5.5 block RAMs. The cores
+  are unchanged.
 
 **Specification and documents**
 
@@ -92,10 +96,11 @@ less, and `XMUL` 11. The debug link stays version `0x10`.
   arithmetic stays in the order of C, so a result has C's bits. It has
   the order of the tests of `HYPOT`. §11.5 has the times of the
   commands and the functions.
-- MICROARCH.md, hdl/README.md, bench/README.md, and runtime/README.md
-  follow with the cycles.
-- HISTORY.md has the steps of the functions and the cycles of a step
-  as they were in `V3.2`, function by function, with the FPU's timing.
+- MICROARCH.md, hdl/README.md, bench/README.md, runtime/README.md,
+  and translator/README.md follow with the cycles.
+- HISTORY.md has the steps of the functions, the cycles of a step,
+  and `DIV` and `SQRT` with one step in a cycle, as they were in
+  `V3.2`, function by function, with the FPU's timing.
 
 **Emulator (`niceemu`)**
 
@@ -121,11 +126,11 @@ less, and `XMUL` 11. The debug link stays version `0x10`.
 
 **Benchmarks**
 
-- `float.c` takes 532231 cycles on the pipelined core, where 555477,
-  and 289452 with `--inline-fpu`, where 315206, which now saves 46%.
+- `float.c` takes 522079 cycles on the pipelined core, where 555477,
+  and 279300 with `--inline-fpu`, where 315206, which now saves 47%.
 - The cycle model's averages for the FPU are `--fpu-op 13` and
-  `--fpu-long 69`, where 16 and 72. `make cycles` gives 533407 and
-  276427: `float.c` within 1% of the core, and within 5% with
+  `--fpu-long 42`, where 16 and 72. `make cycles` gives 523039 and
+  266059: `float.c` within 1% of the core, and within 5% with
   `--inline-fpu`, where 4%.
 
 **FPGA cores (`hdl/`)**
@@ -142,15 +147,24 @@ less, and `XMUL` 11. The debug link stays version `0x10`.
   subnormal, and skips the state that shifts a subnormal result where
   there is nothing to shift. `XMUL` multiplies once: with the unit's
   new input `keep_i`, `MULERR` takes the product that `MUL` left.
+- The unit takes two steps of `DIV` and `SQRT` in a cycle, two bits
+  of the quotient or of the root (#164). It forms the results of the
+  second step for both values of the first bit beside the first step,
+  all from registers, so that no step waits for the one before it,
+  and takes a step more first where the number of steps is odd, as
+  that of `DIV` is in binary64. `FMOD` still takes a bit in a cycle.
 - A step of `ADD`, `SUB`, or `MUL` takes 13 cycles, where 18, of
-  `XMUL` 26, where 39, and of `SQRT` 62, where 67. The most cycles of
+  `XMUL` 26, where 39, and of `SQRT` 35, where 67. The most cycles of
   `tb_fpu` are 31 for `ADD`, `SUB`, and `MUL`, where 32, 61 for
-  `XMUL`, where 68, 81 and 76 for `DIV` and `SQRT`, where 83 and 79,
-  4625 for `TAN`, where 6108, 2053 for `POW`, where 2674, and 382 for
-  `HYPOT`, where 498. hdl/README.md has each command, and `tb_fpu`
-  bounds each function 20% above its most.
+  `XMUL`, where 68, 54 and 49 for `DIV` and `SQRT`, where 83 and 79,
+  64 for `ISQRT`, where 97, 4571 for `TAN`, where 6108, 1999 for
+  `POW`, where 2674, and 355 for `HYPOT`, where 498. hdl/README.md has
+  each command, and `tb_fpu` bounds each function 20% above its most.
 - `tb_fpu_unit` runs `MULERR` once more after `MUL` of the same
-  operands, with `keep_i`: 752750 results, where 654062.
+  operands, with `keep_i`: 752750 results, where 654062. A third run
+  checks `DIV` and `SQRT` on every operand or pair of a format whose
+  precision is odd, as that of binary64 is, which decides where each
+  takes its step more: 131840 results.
 
 ## V3.2 (2026-12-03)
 

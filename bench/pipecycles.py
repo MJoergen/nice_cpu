@@ -117,7 +117,7 @@ may enter a stage in the cycle its predecessor leaves it (valid/ready).
   for the stack commands, --fpu-long for DIV, SQRT, ISQRT, FMOD, SCALE10,
   and DIGITS, and --fpu-op for the others. These are averages, which
   give the cycles of float.c on the pipelined core within 1%, and
-  within 4% when it is translated with --inline-fpu. The FPU's real
+  within 5% when it is translated with --inline-fpu. The FPU's real
   times depend on the operands. A push through X_W, a read of X_W, and
   an access of X_S for a value that does not convert by moving its bits
   go through the FPU's unit and take cycles too, which the model leaves
@@ -444,8 +444,8 @@ class Model:
                  agen: int = 1, sidefx_fast: bool = False, mul: int = 3,
                  div_skip: int = 8, shift_late: int = 1, shift_reg: int = 1,
                  sum_wait: int = 1, dest_adjust: int = 1, read_late: int = 1,
-                 read_bus: int = 1, slave_gap: int = 1, fpu_op: int = 16,
-                 fpu_long: int = 72) -> None:
+                 read_bus: int = 1, slave_gap: int = 1, fpu_op: int = 13,
+                 fpu_long: int = 69) -> None:
         self.mem = mem
         self.bp = max(2, ibuf // 2)
         self.flush, self.early, self.agen = flush, early, agen
@@ -1526,18 +1526,18 @@ def fpu_default(what: str, cmd: int, c: int) -> Tuple[str, str, int, int, Dict[s
 
 
 DEFAULT_TESTS = [
-    # --fpu-op, 16 cycles, for the commands but the stack and the long ones.
-    fpu_default("ADD", 0x10, 16),
-    fpu_default("MUL", 0x12, 16),
-    fpu_default("FLOOR", 0x20, 16),
-    fpu_default("SCALE2", 0x38, 16),
-    # --fpu-long, 72, for DIV, SQRT, ISQRT, FMOD, SCALE10, and DIGITS.
-    fpu_default("DIV", 0x13, 72),
-    fpu_default("SQRT", 0x14, 72),
-    fpu_default("ISQRT", 0x1A, 72),
-    fpu_default("FMOD", 0x1D, 72),
-    fpu_default("SCALE10", 0x39, 72),
-    fpu_default("DIGITS 15", 0x0F3A, 72),
+    # --fpu-op, 13 cycles, for the commands but the stack and the long ones.
+    fpu_default("ADD", 0x10, 13),
+    fpu_default("MUL", 0x12, 13),
+    fpu_default("FLOOR", 0x20, 13),
+    fpu_default("SCALE2", 0x38, 13),
+    # --fpu-long, 69, for DIV, SQRT, ISQRT, FMOD, SCALE10, and DIGITS.
+    fpu_default("DIV", 0x13, 69),
+    fpu_default("SQRT", 0x14, 69),
+    fpu_default("ISQRT", 0x1A, 69),
+    fpu_default("FMOD", 0x1D, 69),
+    fpu_default("SCALE10", 0x39, 69),
+    fpu_default("DIGITS 15", 0x0F3A, 69),
     # The stack commands, a cycle.
     fpu_default("DUP", 0x02, 1),
     fpu_default("DROP 2", 0x0203, 1),
@@ -1629,12 +1629,12 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--slave-gap", type=int, default=1, metavar="N",
                     help="cycles more for an access to another slave of the data bus than "
                          "the one before (1)")
-    ap.add_argument("--fpu-op", type=int, default=16, metavar="N",
+    ap.add_argument("--fpu-op", type=int, default=13, metavar="N",
                     help="cycles the FPU is busy with a command other than a stack command or "
-                         "one of --fpu-long (16)")
-    ap.add_argument("--fpu-long", type=int, default=72, metavar="N",
+                         "one of --fpu-long (13)")
+    ap.add_argument("--fpu-long", type=int, default=69, metavar="N",
                     help="cycles the FPU is busy with DIV, SQRT, ISQRT, FMOD, SCALE10, or "
-                         "DIGITS (72)")
+                         "DIGITS (69)")
     ap.add_argument("--phases", type=int, metavar="N",
                     help="fail unless each program reads INSTR_LO around N phases")
     ap.add_argument("--against", metavar="FILE",

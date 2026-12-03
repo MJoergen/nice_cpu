@@ -176,8 +176,8 @@ end entity tb_core;
 architecture simulation of tb_core is
 
    -- A step takes fewer cycles than this, even one that waits for the
-   -- FPU, whose longest command, TAN of a huge X, takes at most 5936,
-   -- and at most 7150 by its bound in test/tb_fpu.vhd.
+   -- FPU, whose longest command, TAN of a huge X, takes at most 4625,
+   -- and at most 5550 by its bound in test/tb_fpu.vhd.
    constant C_STEP_TIMEOUT : natural := 10000;
 
    -- The core's mask for the map register of wb_mem (above): all ones

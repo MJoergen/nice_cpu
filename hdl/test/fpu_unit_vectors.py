@@ -28,6 +28,10 @@ in decimal. With SHORT, ADD, SUB, MUL, DIV, and SQRT round their exact
 result once, to the short format: the S bit of DEVICES.md §11.3. Those
 results are the model's too, of its class Short, at both widths.
 
+MULERR comes twice for a pair: once after another operation, and once
+after MUL of the same pair, where tb_fpu_unit starts it with KEEP, as
+XMUL of the FPU does, so that the unit takes the product it has.
+
     fpu_unit_vectors.py [--wide COUNT [--seed S]] FILE"""
 
 from __future__ import annotations
@@ -164,6 +168,9 @@ def vectors(wide: int, seed: int) -> Iterator[Line]:
         if F.is_finite(a) and F.is_finite(b):
             p = F.mul(a, b)[0]
             if F.is_finite(p):
+                yield ("MULERR", "EVEN", 0, a, b, 0, *F.fma(a, b, F.neg(p)))
+                # Again after MUL, which tb_fpu_unit starts with KEEP.
+                yield ("MUL", "EVEN", 0, a, b, 0, *F.mul(a, b))
                 yield ("MULERR", "EVEN", 0, a, b, 0, *F.fma(a, b, F.neg(p)))
     for a in values:
         yield ("SQRT", "EVEN", 0, a, 0, 0, *F.sqrt(a))

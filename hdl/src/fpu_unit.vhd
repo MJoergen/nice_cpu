@@ -6,8 +6,8 @@
 --
 -- THEORY OF OPERATION
 -- The unit unpacks its operands into a sign, an exponent, and a
--- significand of P = G_FBITS + 1 bits whose top bit is 1, which takes two
--- cycles, and a few more for a subnormal operand, whose fraction is
+-- significand of P = G_FBITS + 1 bits whose top bit is 1, which takes a
+-- cycle, and a few more for a subnormal operand, whose fraction is
 -- shifted left until its top bit is 1. The special operands, NaNs,
 -- infinities, and zeros, give their results at once, as the model's
 -- cases do.
@@ -20,7 +20,8 @@
 -- bit to the left happens only to an exact value. Then ACC is normalized,
 -- shifted left until its top bit is 1, and rounded. Each shift moves 16,
 -- 4, or 1 bit in a cycle, so that a shifter is a row of 4:1 multiplexers,
--- and a shift of k bits takes at most 3 + 3 + 3 cycles for k < 64.
+-- and a shift of k bits takes at most 3 + 3 + 3 cycles for k < 64. DONE
+-- is high in the cycle after the one that forms the result.
 --
 -- The rounding takes a grid: the main format, the short format, binary32
 -- in the FPU, or the whole numbers. A result below the smallest normal
@@ -45,7 +46,8 @@
 --   rounded up, exact in P bits, which are then rounded. Below the normal
 --   range the error is less than half the smallest subnormal, so it rounds
 --   to a zero, whose sign is that of the error: the rounding of the product
---   tells it.
+--   tells it. With KEEP, it takes the product that MUL left, and does not
+--   multiply again.
 -- * DIV is a restoring division, a bit of the quotient in each cycle, P + 2
 --   bits, with a remainder that is not 0 in the sticky bit.
 -- * SQRT takes the root of the significand, shifted left by 1 if the
@@ -61,10 +63,13 @@
 --
 -- INTERFACE CONTRACTS -- these are requirements on the environment:
 -- a) START is high for one cycle, while BUSY is low. The operands, the
---    operation, the rounding mode, SHORT, and K are taken in that cycle.
---    SHORT is high only for ADD, SUB, MUL, DIV, and SQRT, with RND_EVEN.
+--    operation, the rounding mode, SHORT, K, and KEEP are taken in that
+--    cycle. SHORT is high only for ADD, SUB, MUL, DIV, and SQRT, with
+--    RND_EVEN.
 -- b) G_EBITS >= 3, G_FBITS >= 2, and the short format is no wider than the
 --    main one in either field.
+-- c) KEEP is high only for MULERR, and only if the operation before it
+--    was MUL of the same A and B, with no reset since.
 --
 -- RESET
 -- Reset ends an operation. DONE stays low, and BUSY goes low.
@@ -95,6 +100,7 @@ entity fpu_unit is
       a_i      : in  std_logic_vector(G_EBITS + G_FBITS downto 0);
       b_i      : in  std_logic_vector(G_EBITS + G_FBITS downto 0);
       k_i      : in  std_logic_vector(15 downto 0);
+      keep_i   : in  std_logic := '0';
 
       busy_o   : out std_logic;
       done_o   : out std_logic;
@@ -392,8 +398,8 @@ architecture synthesis of fpu_unit is
    -- sticky bits, whether to add one, whether that carries out of the
    -- precision, whether the result is 0, whether its top bit is set, and
    -- whether its exponent is above the grid's largest. ROUND_ST follows
-   -- DENORM_ST in a cycle that changes none of them, so that only the
-   -- addition and the packing are left to it.
+   -- NORM_ST or DENORM_ST in a cycle that changes none of them, so that
+   -- only the addition and the packing are left to it.
    signal rk_r    : unsigned(C_P downto 0);
    signal rg_r    : std_logic;
    signal rs_r    : std_logic;
@@ -406,8 +412,9 @@ architecture synthesis of fpu_unit is
    -- The comparisons that DISPATCH_ST chooses by, formed in every cycle:
    -- whether A is at least B in magnitude, and whether its exponent is
    -- below B's, at least F, 0, below 0, and at least W. DISPATCH_ST comes
-   -- after NORMA_ST or NORMB_ST only, in a cycle that changes neither
-   -- operand.
+   -- after NORMA_ST or NORMB_ST in a cycle that changes neither operand,
+   -- or after LOAD_ST, which forms them from the operands as it unpacks
+   -- them.
    signal dge_r    : boolean;
    signal dlt_r    : boolean;
    signal dwhole_r : boolean;
@@ -417,7 +424,7 @@ architecture synthesis of fpu_unit is
 
    -- The sum of the exponents of a product, and whether it, and it plus
    -- 1, are at least EMIN, formed in every cycle for MUL_FIN_ST, which
-   -- comes after MUL_ST, which changes neither exponent.
+   -- comes after MUL_ST or DISPATCH_ST, which change neither exponent.
    signal esum_r  : integer range -2 ** (C_EW - 1) to 2 ** (C_EW - 1) - 1 := 0;
    signal emin0_r : boolean;
    signal emin1_r : boolean;
@@ -435,12 +442,12 @@ architecture synthesis of fpu_unit is
 
    signal res_r   : std_logic_vector(C_W - 1 downto 0) := (others => '0');
    signal flags_r : std_logic_vector(2 downto 0)       := (others => '0');
-   signal done_r  : std_logic                          := '0';
+   signal keep_r  : std_logic                          := '0';
 
 begin
 
    busy_o   <= '0' when state_r = IDLE_ST else '1';
-   done_o   <= done_r;
+   done_o   <= '1' when state_r = DONE_ST else '0';
    result_o <= res_r;
    flags_o  <= flags_r;
 
@@ -478,8 +485,6 @@ begin
       variable int_v   : signed(C_N downto 0);
    begin
       if rising_edge(clk_i) then
-         done_r <= '0';
-
          dge_r    <= ea_r > eb_r or (ea_r = eb_r and ma_r >= mb_r);
          dlt_r    <= ea_r < eb_r;
          dwhole_r <= ea_r >= C_F;
@@ -548,6 +553,7 @@ begin
                   a_r     <= a_i;
                   b_r     <= b_i;
                   k_r     <= signed(k_i);
+                  keep_r  <= keep_i;
                   flags_r <= (others => '0');
                   zerr_r  <= '0';
                   grid_r  <= GRID_MAIN;
@@ -577,6 +583,17 @@ begin
                eb_r    <= ub_v.e;
                mb_r    <= ub_v.m;
                state_r <= NORMA_ST;
+               if ua_v.m(C_P - 1) = '1' and (ub_v.m(C_P - 1) = '1' or not has_b(op_r)) then
+                  -- No operand is subnormal, so none is shifted: the
+                  -- comparisons of DISPATCH_ST from the operands here.
+                  state_r  <= DISPATCH_ST;
+                  dge_r    <= ua_v.e > ub_v.e or (ua_v.e = ub_v.e and ua_v.m >= ub_v.m);
+                  dlt_r    <= ua_v.e < ub_v.e;
+                  dwhole_r <= ua_v.e >= C_F;
+                  dzero_r  <= ua_v.e = 0;
+                  dneg_r   <= ua_v.e < 0;
+                  dbig_r   <= ua_v.e >= C_W;
+               end if;
 
                case op_r is
 
@@ -837,11 +854,16 @@ begin
                      state_r <= ALIGN_ST;
 
                   when OP_MUL | OP_MULERR =>
-                     cnt_r   <= 0;
-                     mbs_r   <= mb_r;
-                     hi_r    <= (others => '0');
-                     lo_r    <= (others => '0');
-                     state_r <= MUL_ST;
+                     if op_r = OP_MULERR and keep_r = '1' then
+                        -- HI and LO hold the product of these operands.
+                        state_r <= MUL_FIN_ST;
+                     else
+                        cnt_r   <= 0;
+                        mbs_r   <= mb_r;
+                        hi_r    <= (others => '0');
+                        lo_r    <= (others => '0');
+                        state_r <= MUL_ST;
+                     end if;
 
                   when OP_DIV =>
                      rem_r   <= resize(ma_r, C_P + 4);
@@ -1156,8 +1178,17 @@ begin
                   state_r <= DONE_ST;
                end if;
 
+            -- ACC is shifted left until its top bit is 1. DENORM_ST is
+            -- skipped where it has nothing to shift.
             when NORM_ST =>
-               if acc_r(C_N - 1) = '1' or acc_r = 0 then
+               case grid_r is
+                  when GRID_MAIN  => emin_v := C_EMIN;
+                  when GRID_SHORT => emin_v := C_SEMIN;
+                  when GRID_WHOLE => emin_v := C_F;
+               end case;
+               if acc_r = 0 or (acc_r(C_N - 1) = '1' and e_r >= emin_v) then
+                  state_r <= ROUND_ST;
+               elsif acc_r(C_N - 1) = '1' then
                   state_r <= DENORM_ST;
                else
                   acc_v := acc_r;
@@ -1174,7 +1205,7 @@ begin
                   when GRID_SHORT => emin_v := C_SEMIN;
                   when GRID_WHOLE => emin_v := C_F;
                end case;
-               if acc_r /= 0 and e_r < emin_v then
+               if e_r < emin_v then
                   acc_v := acc_r;
                   shr_step(acc_v, emin_v - to_integer(e_r), '1', step_v);
                   acc_r <= acc_v;
@@ -1260,15 +1291,14 @@ begin
 
                end case;
 
+            -- DONE is high in this cycle.
             when DONE_ST =>
-               done_r  <= '1';
                state_r <= IDLE_ST;
 
          end case;
 
          if rst_i = '1' then
             state_r <= IDLE_ST;
-            done_r  <= '0';
          end if;
       end if;
    end process p_fsm;

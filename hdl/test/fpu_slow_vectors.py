@@ -45,17 +45,19 @@ operands:
   takes longest of a small value and a subnormal some 64 binades below
   it, and the scan has 400 such pairs.
 
-Those scans ran on steps that took longer. The scan of 2026-12-03 ran on
-the steps as fpu_seq.py compiles them now: the slowest SIN took 5547
-cycles, COS 5592, TAN 5936, below 2^20 pi/2 SIN 1280, COS 1286, and TAN
-1718, ASIN 980, ACOS 847, ATAN 810, ATAN2 1137, LN 799, LOG2 998, LOG10
-1062, EXP 719, POW2 911, POW 2593, and HYPOT 465. The values of the
-earlier scans stay in the lists, and some of them take longer than
-those of the last: with the vectors of fpu_vectors.py, tb_fpu's most
-cycles are 1175 for SCALE10, 3182 for DIGITS, 5547 for SIN, 5621 for
-COS, 5936 for TAN, 980 for ASIN, 847 for ACOS, 830 for ATAN, 1167 for
-ATAN2, 799 for LN, 1000 for LOG2, 1062 for LOG10, 719 for EXP, 913 for
-POW2, 2605 for POW, and 468 for HYPOT.
+Those scans ran on steps that took longer, and on an FPU that took more
+cycles for a step. The scan of 2026-12-03 ran on the steps as fpu_seq.py
+compiles them now and on src/fpu.vhd as it runs them now: the slowest
+SIN took 4321 cycles, COS 4356, TAN 4625, below 2^20 pi/2 SIN 1003, COS
+1009, and TAN 1348, ASIN 791, ACOS 687, ATAN 646, ATAN2 919, LN 635,
+LOG2 785, LOG10 834, EXP 584, POW2 728, POW 2038, HYPOT 379, SCALE10
+984, and DIGITS 2603. The values of the earlier scans stay in the
+lists, and some of them take longer than those of the last: with the
+vectors of fpu_vectors.py, tb_fpu's most cycles are 984 for SCALE10,
+2603 for DIGITS, 4321 for SIN, 4382 for COS, 4625 for TAN, 791 for
+ASIN, 687 for ACOS, 666 for ATAN, 949 for ATAN2, 635 for LN, 787 for
+LOG2, 834 for LOG10, 584 for EXP, 730 for POW2, 2053 for POW, and 382
+for HYPOT.
 
 A change to DIGITS or SCALE10 in src/fpu.vhd may make other values the
 slowest, so such a change runs the scan again."""

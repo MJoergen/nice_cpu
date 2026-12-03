@@ -18,15 +18,19 @@
 -- distributed RAM.
 --
 -- A command pops its operands into registers, as §11.4 says, computes its
--- results, and pushes them, one in a cycle. The arithmetic is that of
--- src/fpu_unit.vhd, one operation at a time: a state starts an operation,
--- and UWAIT_ST waits for it and goes on to the state named in RET, or
--- for RESULT_ST pushes the unit's result itself, in the cycle it ends. The
--- sequences of DEVICES.md §11.3 are chains of such states:
+-- results, and pushes them, one in a cycle. NEG and ABS push their result
+-- in the cycle that forms it, and so do MIN, MAX, and CMP unless an
+-- operand is a NaN. The arithmetic is that of src/fpu_unit.vhd, one
+-- operation at a time: a state starts an operation, and UWAIT_ST waits
+-- for it and goes on to the state named in RET, or for RESULT_ST pushes
+-- the unit's result itself, in the cycle it ends. The sequences of
+-- DEVICES.md §11.3 are chains of such states:
 -- * ROUND32 rounds through the short format and back. The S bit is the
 --   unit's input SHORT, which rounds the exact result once.
 -- * ISQRT is SQRT toward zero, then INTEGRAL toward zero.
--- * XMUL is MUL, then MULERR of the same operands for the error.
+-- * XMUL is MUL, then MULERR of the same operands for the error, with
+--   KEEP, so that the unit takes the product it has and does not
+--   multiply again.
 -- * SCALE2 and SCALE10 convert X with FTOI and clamp it. SCALE10 then
 --   multiplies or divides by an exact power of ten, or multiplies pairs
 --   of values by Dekker's steps, with MULERR for the error of a product.
@@ -55,17 +59,22 @@
 -- pushes them again and runs its steps from STEP_ST, which reads the
 -- step that the ROM gave for pc_r. A step that is a command runs the
 -- states of a command, which go back to STEP_ST at the end in place of
--- IDLE_ST. K pushes its constant from the second ROM a cycle later,
--- KX pops X and pushes the entry of a table in that ROM that the low 6
--- bits of X give, two cycles later, PUT pops X and writes it n below
--- the new top, JZ pops X and jumps if it is zero, JMP jumps, and POLE
--- notes that an infinite result is a pole. The ROM reads ahead: in
--- STEP_ST, pc_r is the address after the step's, so that the next step
--- comes in the next cycle. PUT, POLE, and a JZ that does not jump take
--- one cycle. A jump waits a cycle in FETCH_ST for the ROM, and a
--- command, K, or KX holds pc_r until it ends, and then steps it. END
--- sets the flags of the function, those from before it and a stack
--- fault of its steps, as the emulator's src/fpu.zig does.
+-- IDLE_ST. A step with bit 13 set is a command that the unit computes
+-- from its operands as they are, two of them if bit 12 is set: ADD, SUB,
+-- MUL, DIV, XMUL, SQRT, TRUNC, NEAREST, ITOF, GETEXP, and GETMANT.
+-- STEP_ST pops them and starts the unit itself, without CMD_ST and
+-- ARITH_ST. emulator/test/fpu_seq.py sets the two bits, so that the pop
+-- does not wait for a decode of the command. K pushes its constant from
+-- the second ROM a cycle later, KX pops X and pushes the entry of a
+-- table in that ROM that the low 6 bits of X give, two cycles later, PUT
+-- pops X and writes it n below the new top, JZ pops X and jumps if it is
+-- zero, JMP jumps, and POLE notes that an infinite result is a pole. The
+-- ROM reads ahead: in STEP_ST, pc_r is the address after the step's, so
+-- that the next step comes in the next cycle. PUT, POLE, and a JZ that
+-- does not jump take one cycle. A jump waits a cycle in FETCH_ST for the
+-- ROM, and a command, K, or KX holds pc_r until it ends, and then steps
+-- it. END sets the flags of the function, those from before it and a
+-- stack fault of its steps, as the emulator's src/fpu.zig does.
 --
 -- The class of X, REL, and the views X_LO and X_HI are logic on the
 -- registers of X and Y, read at once. X_S and X_W are operations of the unit: a read of them
@@ -367,6 +376,7 @@ architecture synthesis of fpu is
    signal u_a      : t_word64;
    signal u_b      : t_word64;
    signal u_k      : std_logic_vector(15 downto 0);
+   signal u_keep   : std_logic := '0';
    signal u_busy   : std_logic;
    signal u_done   : std_logic;
    signal u_result : t_word64;
@@ -693,6 +703,7 @@ begin
             a_i      => u_a,
             b_i      => u_b,
             k_i      => u_k,
+            keep_i   => u_keep,
             busy_o   => u_busy,
             done_o   => u_done,
             result_o => u_result,
@@ -1049,6 +1060,7 @@ begin
       variable ok_v    : boolean;
       variable end_v   : boolean;
       variable tr_v    : unsigned(32 downto 0);
+      variable a_v     : t_word64;
 
       -- Starts an operation of the unit, and goes to ret when it ends.
       procedure ucall(op  : t_fpu_op;
@@ -1123,6 +1135,14 @@ begin
          cflags_r <= fl;
          state_r  <= PUSH_ST;
       end procedure finish;
+
+      -- Ends a command that sets no flag: its one result pushed at once.
+      procedure finish1(r1 : t_word64) is
+      begin
+         push(r1);
+         state_r <= cmd_end;
+         next_step;
+      end procedure finish1;
 
       -- Serves a request: at once, or by starting the unit.
       procedure serve(we   : std_logic;
@@ -1228,6 +1248,7 @@ begin
          depth_v  := depth_r;
          move_v   := MV_KEEP;
          u_start  <= '0';
+         u_keep   <= '0';
          wb_ack_o <= '0';
          -- Positive values compare as their bits do. DNEAR_ST reads it a
          -- cycle after UWAIT_ST, where the result is the same.
@@ -1420,8 +1441,8 @@ begin
                      end case;
                      -- The S bit: the unit rounds once, to binary32.
                      u_short <= sbit_r;
-                  when X"15" => finish(not x_r(63) & x_r(62 downto 0), x_r, 1, "000");
-                  when X"16" => finish('0' & x_r(62 downto 0), x_r, 1, "000");
+                  when X"15" => finish1(not x_r(63) & x_r(62 downto 0));
+                  when X"16" => finish1('0' & x_r(62 downto 0));
                   when X"19" =>
                      ucall(OP_TOSHORT, x_r, x_r, LONG_ST);
                   when X"1A" =>
@@ -1467,14 +1488,14 @@ begin
                      elsif c_v = 0 then
                         -- Equal values differ only as zeros: -0 < +0.
                         if (num_r = X"18") = (y_r(63) = '0') then
-                           finish(y_r, x_r, 1, "000");
+                           finish1(y_r);
                         else
-                           finish(x_r, x_r, 1, "000");
+                           finish1(x_r);
                         end if;
                      elsif (c_v > 0) = (num_r = X"18") then
-                        finish(y_r, x_r, 1, "000");
+                        finish1(y_r);
                      else
-                        finish(x_r, x_r, 1, "000");
+                        finish1(x_r);
                      end if;
                   -- CHOP: the low word cleared, the canonical NaN for a NaN.
                   when X"1F" =>
@@ -1498,9 +1519,9 @@ begin
                      if c_v = 2 then
                         finish((others => '0'), x_r, 1, "001");
                      elsif to_unsigned(n_r, 8)(c_v + 1) = '1' then
-                        finish(C_MONE, x_r, 1, "000");
+                        finish1(C_MONE);
                      else
-                        finish((others => '0'), x_r, 1, "000");
+                        finish1((others => '0'));
                      end if;
                   when X"38" | X"39" =>
                      -- X must be whole, or infinite, which counts as the
@@ -1565,7 +1586,10 @@ begin
                elsif uinf_r then
                   finish(u_result, X"0000000000000000", 2, u_flags);
                else
+                  -- The unit holds the product of these operands: KEEP,
+                  -- which is high with this start only.
                   ucall(OP_MULERR, y_r, x_r, XMUL2_ST);
+                  u_keep <= '1';
                end if;
             when XMUL2_ST =>
                if uzero_r then
@@ -1955,9 +1979,38 @@ begin
                case step_r(19 downto 17) is
                   when C_SEQ_CMD =>
                      num_r   <= step_r(7 downto 0);
-                     n_r     <= to_integer(unsigned(step_r(15 downto 8)));
+                     n_r     <= to_integer(unsigned(step_r(11 downto 8)));
                      sbit_r  <= step_r(16);
                      state_r <= CMD_ST;
+                     if step_r(13) = '1' then
+                        -- A command that the unit computes from its
+                        -- operands as they are: they are popped here, two
+                        -- of them if bit 12 is set, and the unit starts.
+                        x_r <= xs_r;
+                        y_r <= ys_r;
+                        if step_r(12) = '1' then
+                           pop(2);
+                           a_v := ys_r;
+                        else
+                           pop(1);
+                           a_v := xs_r;
+                        end if;
+                        case step_r(7 downto 0) is
+                           when X"10"  => ucall(OP_ADD, a_v, xs_r, RESULT_ST);
+                           when X"11"  => ucall(OP_SUB, a_v, xs_r, RESULT_ST);
+                           when X"12"  => ucall(OP_MUL, a_v, xs_r, RESULT_ST);
+                           when X"13"  => ucall(OP_DIV, a_v, xs_r, RESULT_ST);
+                           when X"1E"  => ucall(OP_MUL, a_v, xs_r, XMUL_ST);
+                           when X"14"  => ucall(OP_SQRT, a_v, xs_r, RESULT_ST);
+                           when X"22"  =>
+                              ucall(OP_INTEGRAL, a_v, xs_r, RESULT_ST);
+                              u_rnd <= RND_TRUNC;
+                           when X"23"  => ucall(OP_INTEGRAL, a_v, xs_r, RESULT_ST);
+                           when X"28"  => ucall(OP_ITOF, a_v, xs_r, RESULT_ST);
+                           when X"3C"  => ucall(OP_GETEXP, a_v, xs_r, RESULT_ST);
+                           when others => ucall(OP_GETMANT, a_v, xs_r, RESULT_ST);
+                        end case;
+                     end if;
                   when C_SEQ_K =>
                      state_r <= K_ST;
                   when C_SEQ_KX =>

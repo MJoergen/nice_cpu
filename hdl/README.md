@@ -347,13 +347,14 @@ below, and its self-test in `make test` compares them with the tables.
 
 The FPU with `UNIT=fpu`, on 2026-12-03, with the start of a function in
 a register (#194), X and Y in registers (#211), the reduction of a huge
-argument of `SIN`, `COS`, and `TAN` (#185), and the steps of the
-functions as `emulator/test/fpu_seq.py` compiles them (#164):
+argument of `SIN`, `COS`, and `TAN` (#185), the steps of the functions
+as `emulator/test/fpu_seq.py` compiles them, and a step that starts the
+arithmetic unit itself (#164):
 
 | MEGA65, 10 ns | FPU | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.521, 1.033, 1.101 ns | 8.438, 8.524, 8.857 ns | 7.958 ns in all | 4 of 7 |
-| `timing` flow | 0.772, 1.030, 1.159 ns | 6.768, 7.083, 8.258 ns | 7.958, 7.958, 8.012 ns | 4 of 7 |
+| `default` flow | 0.766, 0.971, 1.130 ns | 8.205, 8.444, 8.613 ns | 7.958 ns in all | 2 of 7 |
+| `timing` flow | 0.631, 0.853, 1.108 ns | 5.882, 6.780, 7.208 ns | 7.958 ns in all | 1 of 7 |
 
 So the budget of 1.0 ns on the FPU's own paths lies inside the range of
 both flows. The start of a function comes from a register, so the order
@@ -742,10 +743,22 @@ command, so that a function gives the bits of the model by construction
 of its steps. The ROM reads a step ahead, so `PUT`, `POLE`, and a `JZ`
 that does not jump take a cycle, a jump, a `K`, or a command of the stack
 two, a `KX` three, as it pops the entry's number first, and a command that the arithmetic unit computes pushes its result
-in the cycle the unit ends (#164).
+in the cycle the unit ends (#164). Two bits of a step mark a command that
+the unit computes from its operands as they are, `ADD`, `SUB`, `MUL`,
+`DIV`, `XMUL`, `SQRT`, `TRUNC`, `NEAREST`, `ITOF`, `GETEXP`, or
+`GETMANT`, and how many operands it has: the engine pops them and starts
+the unit in the cycle that reads the step, where a command written to
+`FPU_CMD` takes two cycles more to check its word and to pop. `NEG` and
+`ABS` push their result in the cycle that forms it, and so do `MIN`,
+`MAX`, and `CMP` of operands that are not NaNs. The unit ends an
+operation in the cycle after the one that forms its result, goes from
+unpacking straight to the operation if no operand is subnormal, and
+skips the state that shifts a subnormal result where there is nothing
+to shift. For `XMUL` it multiplies once: the error comes from the
+product it still has.
 
 So the FPU holds a request for as long as a command runs, up to some
-5900 cycles for `TAN` of a huge argument, the longest. A pause and a
+4600 cycles for `TAN` of a huge argument, the longest. A pause and a
 step of the debug link wait that long, and so must a watchdog of the
 system:
 `tb_core`'s waits 10000 cycles for a step. Its reset is that of a start
@@ -760,34 +773,34 @@ after it, which adds some 6 (What the tests check):
 | Commands | Cycles at most |
 |---|---|
 | The commands of the stack, `NEG`, `ABS`, `MIN`, `MAX`, `SIGN`, `CMP`, `CHOP`, `CONST`, and a number that is not a command | 8 |
-| `ITOF`, `UTOF`, `FTOI`, `FTOU`, `GETEXP`, and `GETMANT` | 21 to 26 |
-| `ADD`, `SUB`, and `MUL` | 32 |
-| `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`, `FROMBCD`, and `SCALE2` | 32 to 45 |
-| `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 58 to 60 |
-| `XMUL` | 68 |
-| `DIV` and `SQRT` | 83 and 79 |
-| `IDIV` and `MOD` | 93 and 92 |
-| `ISQRT` | 97 |
-| `SCALE10` | 1175 |
-| `FMOD` | 2115 |
-| `DIGITS` | 3182 |
-| `SIN` and `COS` | 5547 and 5621 |
-| `TAN` | 5936 |
-| `ASIN` and `ACOS` | 980 and 847 |
-| `ATAN` and `ATAN2` | 830 and 1167 |
-| `LN`, `LOG2`, and `LOG10` | 799, 1000, and 1062 |
-| `EXP` and `POW2` | 719 and 913 |
-| `POW` | 2605 |
-| `HYPOT` | 468 |
+| `ITOF`, `UTOF`, `FTOI`, `FTOU`, `GETEXP`, and `GETMANT` | 19 to 24 |
+| `ADD`, `SUB`, and `MUL` | 31 |
+| `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`, `FROMBCD`, and `SCALE2` | 29 to 42 |
+| `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 52 to 54 |
+| `XMUL` | 61 |
+| `DIV` and `SQRT` | 81 and 76 |
+| `IDIV` and `MOD` | 87 and 86 |
+| `ISQRT` | 91 |
+| `SCALE10` | 984 |
+| `FMOD` | 2114 |
+| `DIGITS` | 2603 |
+| `SIN` and `COS` | 4321 and 4382 |
+| `TAN` | 4625 |
+| `ASIN` and `ACOS` | 791 and 687 |
+| `ATAN` and `ATAN2` | 666 and 949 |
+| `LN`, `LOG2`, and `LOG10` | 635, 787, and 834 |
+| `EXP` and `POW2` | 584 and 730 |
+| `POW` | 2053 |
+| `HYPOT` | 382 |
 
 `make timing UNIT=fpu` places the FPU alone, out of context
 ([Timing](#timing)). On the MEGA65, with all the functions of
-DEVICES.md §11.3 (#182), it leaves +1.101 ns on its own paths with the
-default flow, where the budget is 1.0 ns, and +8.438 ns at its inputs
-and +7.958 ns at its outputs; with the timing flow, it leaves +1.159 ns.
+DEVICES.md §11.3 (#182), it leaves +1.071 ns on its own paths with the
+default flow, where the budget is 1.0 ns, and +8.613 ns at its inputs
+and +7.958 ns at its outputs; with the timing flow, it leaves +0.832 ns.
 One run is no measure of the FPU: the medians of
-`make timing-spread UNIT=fpu` are 1.033 and 1.030 ns
-([Timing](#timing)). It takes 10132 LUTs, 2920 registers, 5 DSPs, and
+`make timing-spread UNIT=fpu` are 0.971 and 0.853 ns
+([Timing](#timing)). It takes 10760 LUTs, 2923 registers, 5 DSPs, and
 5.5 block RAMs, the ROMs of the functions and their constants: more
 LUTs than the pipelined core.
 
@@ -1090,9 +1103,11 @@ against the model of the emulator, `emulator/test/fpu_model.py`, which
 computes each result exactly with fractions. It runs twice. The small run
 gives the unit a format of 4 bits of exponent and 3 of fraction, and a
 short format of 3 and 2, and multiplies 3 bits at a time. It checks every
-operation on every operand or pair of operands of that format: 654062
+operation on every operand or pair of operands of that format: 752750
 results and their flags, with subnormals, overflow, ties, and every
-distance between exponents. ADD, SUB, MUL, DIV, and SQRT run again with
+distance between exponents. `MULERR` runs twice on a pair, the second
+time after `MUL` of the pair and with `keep_i`, as `XMUL` of the FPU
+runs it, so that the unit takes the product it has. ADD, SUB, MUL, DIV, and SQRT run again with
 `short_i`, the S bit, which rounds the exact result once to the short
 format, as the model's S forms do. The wide run gives it binary64, binary32,
 and 17 bits, as in the FPU, and 3000 random operands or pairs of each

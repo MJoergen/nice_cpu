@@ -2050,6 +2050,16 @@ def zig() -> str:
 # The operations of a step in src/fpu_seq_pkg.vhd, bits 19..17.
 VHDL_OPS = {"cmd": 0, "K": 1, "PUT": 2, "JZ": 3, "JMP": 4, "POLE": 5, "END": 6, "KX": 7}
 
+# The commands that the arithmetic unit of src/fpu.vhd computes from
+# their operands as they are, each with how many it pops. A step of one
+# has bit 13 set, and bit 12 for two operands, and src/fpu.vhd starts the
+# unit for it at once. An address of a step uses those bits too, so they
+# add one bit to the width of the ROM.
+VHDL_UNIT = {
+    "ADD": 2, "SUB": 2, "MUL": 2, "DIV": 2, "XMUL": 2, "SQRT": 1, "TRUNC": 1, "NEAREST": 1,
+    "ITOF": 1, "GETEXP": 1, "GETMANT": 1,
+}
+
 
 def vhdl(rotate: int = 0) -> str:
     """hdl/src/fpu_seq_pkg.vhd: the steps of every function in one ROM,
@@ -2057,7 +2067,8 @@ def vhdl(rotate: int = 0) -> str:
     them. A step is its operation in bits 19..17 and a number in bits
     16..0: the command word for a command, the index of the constant for
     K, n for PUT, the address of the step for JZ and JMP, and the index
-    of the table's first entry for KX. The table of constants has a power
+    of the table's first entry for KX. A command's n is below 16, and
+    bits 13 and 12 are those of VHDL_UNIT. The table of constants has a power
     of two of entries, so that the low bits of any step index it. rotate
     moves the first that many programs to the end of the ROM, which
     changes the addresses and nothing that the FPU does: the variants of
@@ -2087,7 +2098,11 @@ def vhdl(rotate: int = 0) -> str:
             elif parts[0] == "POLE":
                 op, n = "POLE", 0
             else:
-                op, n = "cmd", NUMBERS[parts[0]] | (int(parts[1]) if len(parts) > 1 else 0) << 8
+                arg = int(parts[1]) if len(parts) > 1 else 0
+                if arg >= 16:
+                    raise CompileError(f"{name}: {step} has an n of 16 or more")
+                unit = {0: 0, 1: 2, 2: 3}[VHDL_UNIT.get(parts[0], 0)]
+                op, n = "cmd", NUMBERS[parts[0]] | arg << 8 | unit << 12
             head = f"-- {name} 0x{num:02X}" if i == 0 else ""
             if head:
                 steps.append(head)
@@ -2109,7 +2124,10 @@ def vhdl(rotate: int = 0) -> str:
         "-- n for PUT, the address of the step for JZ and JMP, and the index",
         "-- of the table's first entry for KX. END ends the program. The table",
         "-- of constants has 2^C_SEQ_KBITS entries, so that the low bits of",
-        "-- any step index it.",
+        "-- any step index it. A command's n is in bits 11..8. Bit 13 is set",
+        "-- for a command that the arithmetic unit computes from its operands",
+        "-- as they are, and bit 12 if it has two: src/fpu.vhd starts the",
+        "-- unit for such a step at once.",
         "",
         "library ieee;",
         "   use ieee.std_logic_1164.all;",

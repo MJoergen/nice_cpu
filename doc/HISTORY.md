@@ -1253,3 +1253,55 @@ The most cycles of each in `tb_fpu` were 5721 for `SIN`, 5798 for `COS`,
 they were, the medians of `make timing-spread UNIT=fpu` were 1.026 ns in
 the `default` flow and 0.879 ns in the `timing` flow, as the section on
 the FPU's timing says.
+
+## The cycles of a step of the FPU
+
+Until 2026-12-03, a step of a function that is a command ran the states
+of that command as a write to `FPU_CMD` does (#164): one state checked
+its word and popped its operands, and the next started the arithmetic
+unit. The unit took two cycles to unpack its operands, also where none
+was subnormal, passed through the state that shifts a subnormal result
+with every result, and gave DONE from a register, a cycle after its last
+state. `XMUL` multiplied twice, for the product and again for its error.
+`NEG`, `ABS`, `MIN`, `MAX`, and `CMP` formed their result in one cycle
+and pushed it in the next. A step of `ADD`, `SUB`, or `MUL` took some 18
+cycles, where some 13 now, of `XMUL` some 39, where some 26, of `SQRT`
+67, where 62, of `CMP` 5, where 4, and of `NEG` and `ABS` 4, where 3.
+
+A call took these cycles, on the operands of the table above, with the
+steps as they are now:
+
+| Function | Before | After | |
+|---|---|---|---|
+| `SIN` | 765 | 607 | −21% |
+| `COS` | 768 | 610 | −21% |
+| `TAN` | 1045 | 822 | −21% |
+| `ASIN` | 742 | 592 | −20% |
+| `ACOS` | 697 | 557 | −20% |
+| `ATAN` | 680 | 536 | −21% |
+| `ATAN2` | 989 | 800 | −19% |
+| `LN` | 717 | 570 | −20% |
+| `LOG2` | 941 | 734 | −22% |
+| `LOG10` | 1003 | 780 | −22% |
+| `EXP` | 658 | 528 | −20% |
+| `POW2` | 884 | 701 | −21% |
+| `POW` | 2456 | 1925 | −22% |
+| `HYPOT` | 301 | 244 | −19% |
+
+The most cycles of each in `tb_fpu` were 5547 for `SIN`, 5621 for `COS`,
+5936 for `TAN`, 980 for `ASIN`, 847 for `ACOS`, 830 for `ATAN`, 1167 for
+`ATAN2`, 799 for `LN`, 1000 for `LOG2`, 1062 for `LOG10`, 719 for `EXP`,
+913 for `POW2`, 2605 for `POW`, and 468 for `HYPOT`; and of the commands,
+32 for `ADD`, `SUB`, and `MUL`, 68 for `XMUL`, 83 and 79 for `DIV` and
+`SQRT`, 97 for `ISQRT`, 1175 for `SCALE10`, and 3182 for `DIGITS`.
+`float.c` took 555477 cycles on the pipelined core, and 315206 with
+`--inline-fpu`, and `pipecycles.py` counted 16 cycles for a command of
+the FPU and 72 for a long one, which gave 557512 and 303799.
+
+With the engine and the unit as they were, `make timing UNIT=fpu` left
++1.101 ns on the FPU's own paths in the `default` flow and +1.159 ns in
+the `timing` flow. The seven runs of `make timing-spread UNIT=fpu` left
+0.521, 1.033, and 1.101 ns, their least, median, and most, in the
+`default` flow, and 0.772, 1.030, and 1.159 ns in the `timing` flow, and
+4 of the 7 met the budget in each. The FPU took 10132 LUTs and 2920
+registers, where 10760 and 2923 now.

@@ -73,18 +73,18 @@ BUDGET: dict[tuple[str, str], tuple[float, float, float, float]] = {
 # 2.155 to 3.592; in the timing flow 0.086 to 0.269, 1.693 to 2.487, and
 # 2.321 to 3.195. So the budget of the outputs lies inside the range of
 # the default flow, and every variant meets it in the timing flow. The FPU's on
-# the MEGA65 on 2026-12-03, with the steps of its functions as fpu_seq.py
-# compiles them (#164), and its functions in seven orders in the ROM: in
-# the default flow the FPU has 0.521 to 1.101, the inputs 8.438 to 8.857,
-# and the outputs 7.958 in all; in the timing flow 0.772 to 1.159, 6.768
-# to 8.258, and 7.958 to 8.012. So the budget of the FPU lies inside the
+# the MEGA65 on 2026-12-03, with a step of its functions starting the
+# arithmetic unit itself (#164), and its functions in seven orders in the
+# ROM: in the default flow the FPU has 0.766 to 1.130, the inputs 8.205 to
+# 8.613, and the outputs 7.958 in all; in the timing flow 0.631 to 1.108,
+# 5.882 to 7.208, and 7.958 in all. So the budget of the FPU lies inside the
 # range of both flows. hdl/README.md shows the runs in two
 # tables, and the self-test checks that these are their ranges.
 SPREAD: dict[tuple[str, str, str], tuple[float, float, float]] = {
     ("pipeline", "mega65", "default"): (0.66, 0.93, 1.44),
     ("pipeline", "mega65", "timing"): (0.18, 0.79, 0.87),
-    ("fpu", "mega65", "default"): (0.58, 0.42, 0.0),
-    ("fpu", "mega65", "timing"): (0.39, 1.49, 0.05),
+    ("fpu", "mega65", "default"): (0.36, 0.41, 0.0),
+    ("fpu", "mega65", "timing"): (0.48, 1.33, 0.0),
 }
 
 # The tables of make timing-spread in hdl/README.md: the unit in the head,
@@ -244,7 +244,7 @@ def self_test() -> None:
         assert judge(d, "mega65", 10.0)["status"] == "met"
         assert judge(d, "mega65", 10.0, "default", "fpu")["status"] == "missed"
         assert judge(d, "mega65", 10.0, "default", "fpu")["within_spread"] is True
-        fake(d, "0.500", "2.254", "2.456")
+        fake(d, "0.700", "2.254", "2.456")
         assert judge(d, "mega65", 10.0, "default", "fpu")["within_spread"] is True
         fake(d, "0.100", "2.254", "2.456")
         assert judge(d, "mega65", 10.0, "default", "fpu")["within_spread"] is False

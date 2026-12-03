@@ -10,7 +10,9 @@
 -- With the generics of the FPU, binary64, binary32, and 17 bits, it
 -- writes random operands instead, with --wide. This replays each
 -- line: it starts the operation, waits for DONE, and compares the result
--- and the flags. It reports the first 20 differences, then how many lines
+-- and the flags. A MULERR line that follows a MUL line of the same
+-- operands starts with KEEP, as XMUL of the FPU does, so that the unit
+-- takes the product it has. It reports the first 20 differences, then how many lines
 -- differ, and the most cycles an operation took. The run stops with
 -- status 0 if none differ, and 1 if any do.
 
@@ -48,6 +50,7 @@ architecture simulation of tb_fpu_unit is
    signal a     : std_logic_vector(C_W - 1 downto 0) := (others => '0');
    signal b     : std_logic_vector(C_W - 1 downto 0) := (others => '0');
    signal k     : std_logic_vector(15 downto 0)      := (others => '0');
+   signal keep  : std_logic := '0';
    signal busy  : std_logic;
    signal done  : std_logic;
    signal res   : std_logic_vector(C_W - 1 downto 0);
@@ -78,6 +81,7 @@ begin
          a_i      => a,
          b_i      => b,
          k_i      => k,
+         keep_i   => keep,
          busy_o   => busy,
          done_o   => done,
          result_o => res,
@@ -100,6 +104,10 @@ begin
       variable fails_v  : natural := 0;
       variable cycles_v : natural;
       variable most_v   : natural := 0;
+      -- Whether the line before was MUL, and its operands.
+      variable mul_v   : boolean := false;
+      variable mul_a_v : std_logic_vector(C_W - 1 downto 0);
+      variable mul_b_v : std_logic_vector(C_W - 1 downto 0);
    begin
       file_open(vec_f, G_VECTORS, read_mode);
       wait until rising_edge(clk);
@@ -125,9 +133,17 @@ begin
          a     <= a_v;
          b     <= b_v;
          k     <= std_logic_vector(to_signed(k_v, 16));
+         keep  <= '0';
+         if t_fpu_op'val(op_v) = OP_MULERR and mul_v and a_v = mul_a_v and b_v = mul_b_v then
+            keep <= '1';
+         end if;
+         mul_v   := t_fpu_op'val(op_v) = OP_MUL;
+         mul_a_v := a_v;
+         mul_b_v := b_v;
          start <= '1';
          wait until rising_edge(clk);
          start    <= '0';
+         keep     <= '0';
          cycles_v := 1;
          while done /= '1' loop
             wait until rising_edge(clk);

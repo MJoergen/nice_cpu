@@ -327,8 +327,8 @@ MICROARCH.md §3 to §5:
   out from the operands in the trace;
 - the FPU of DEVICES.md §11, `hdl/src/fpu.vhd`, by averages: a command
   keeps it busy for a cycle if it is a stack command, `--fpu-long`
-  cycles (72) for `DIV`, `SQRT`, `ISQRT`, `FMOD`, `SCALE10`, and
-  `DIGITS`, and `--fpu-op` cycles (16) for the others. The FPU takes
+  cycles (69) for `DIV`, `SQRT`, `ISQRT`, `FMOD`, `SCALE10`, and
+  `DIGITS`, and `--fpu-op` cycles (13) for the others. The FPU takes
   each access into a register and serves it in the next cycle at the
   earliest, with its ACK in the cycle after; every access but a read of
   `CMD` is served once the command ends. One access more is taken while
@@ -338,7 +338,7 @@ MICROARCH.md §3 to §5:
   pushes through `X_W`, the reads of `X_W`, and the accesses of `X_S`
   for a value that does not convert by moving its bits, which go through
   its unit too. The averages give `float.c` on the pipelined core within
-  1% and `float_inline` within 4%, which `make compare` shows after the
+  1% and `float_inline` within 5%, which `make compare` shows after the
   top-level `make slow`. `pipecycles.py --test` checks the times by
   default on a command of each kind, and that the defaults of its
   `Model`, which `cycprof.py` uses, are those of the options. `make
@@ -610,15 +610,15 @@ from the emulator:
 On the pipelined core, `make core CORE_PROGRAMS=float` gives:
 
     phase      instructions       cycles  result
-    convert          40743       111063  97943df8  ok
-    dot32             4686        14954  c0c723f7  ok
-    dot64             6309        16590  ba3319ea  ok
-    mandel          106727       375060  4c25faf9  ok
-    norm             11077        37810  7703cd00  ok
-    total           169542       555477
+    convert          40743       107744  97943df8  ok
+    dot32             4686        14187  c0c723f7  ok
+    dot64             6309        15824  ba3319ea  ok
+    mandel          106727       357746  4c25faf9  ok
+    norm             11077        36730  7703cd00  ok
+    total           169542       532231
 
-That is 3.28 cycles per instruction. `make cycles` gives 557512. The
-FPU's unit takes 13 cycles for an `ADD` and 15 for a `MUL` of normal
+That is 3.14 cycles per instruction. `make cycles` gives 533407. The
+FPU's unit takes 10 cycles for an `ADD` and 12 for a `MUL` of normal
 operands, and the FPU about 2 more for the command. Issue
 [#164](https://github.com/MJoergen/nice_cpu/issues/164) lists ways to
 make it faster.
@@ -637,8 +637,8 @@ more, and the emulator gives:
     total            84393        84523
 
 That is 50% fewer instructions than with the calls. On the pipelined core
-it takes 315206 cycles, 43% fewer than 555477, at 3.73 per instruction,
-and `make cycles` gives 303799. The top-level `make slow` runs `float`
+it takes 289452 cycles, 46% fewer than 532231, at 3.43 per instruction,
+and `make cycles` gives 276427. The top-level `make slow` runs `float`
 and `float_inline` on both cores, and `release.py figures` checks that
 this section quotes their cycles on the pipelined core.
 

@@ -1369,3 +1369,32 @@ and 1.034 ns, their least, median, and most, in the `default` flow, and
 0.765, 0.920, and 0.979 ns in the `timing` flow, and 2 and 0 of the 7
 met the budget. The FPU took 11088 LUTs and 2976 registers, where 11055
 and 2976 now.
+
+## The parity of jump targets
+
+Until `V3.3`, each label of the code was at an even or an odd address
+as the code before it fell. On the pipelined core, the first pair of
+words that FETCH reads after a jump or a call to an odd address holds
+one word of the code there, which costs a cycle when that code starts
+with an instruction of two words. So the cycles of a program moved with
+any change of the code before it, also one that changed no instruction
+that runs. The release check of `V3.2` found it: `float.c` took 555477
+cycles on the pipelined core, where `V3.1` took 558644, with the same
+instructions. `lib.nasm` had grown by 155 words, so the 121 labels of
+the float library after it had each moved from an even address to an
+odd one, or back. One word more before a joined file moved the cycles
+of Dhrystone by up to 1.5%, and those of the raycaster by up to 1.0%.
+
+`V3.3` added `.ALIGN` to the assembler, and the runtime, nicewasm, and
+the hand-written benchmarks put `.ALIGN 2` before each label that
+nothing falls into and each label that a `JMPR` jumps back to (#234).
+By the cycle model, the eight benchmark programs then took 0.2 to 1.6%
+fewer cycles, 0.66% in the mean, where every jump at an even target at
+no cost would have saved 0.4 to 2.0%, 1.0% in the mean. With one word
+more before `lib.nasm` they took the same cycles. `.ALIGN 2` before
+every label that a jump names instead cost `bench.c` 1.9% more cycles
+on the core, as the padding ran where code falls into a label, and
+before the entries alone it left the heads of loops to chance, so that
+the raycaster with `RAY_FAST` took 0.95% more. On the multi-cycle core,
+which takes the same cycles at either parity, `bench.c` took 0.16% more
+cycles, for the padding that runs.

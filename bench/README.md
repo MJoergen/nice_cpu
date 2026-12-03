@@ -86,24 +86,24 @@ These are the tables from the emulator. First `bench.c`
 through nicewasm:
 
     phase      instructions       cycles  result
-    rng64            51744        51770  0e18cd0a  ok
-    crc32            63512        63538  2df3b109  ok
-    bst             296798       296824  55a72225  ok
-    heapsort        298394       298420  bdb22882  ok
+    rng64            51745        51771  0e18cd0a  ok
+    crc32            63513        63539  2df3b109  ok
+    bst             297821       297847  55a72225  ok
+    heapsort        299418       299444  bdb22882  ok
     vm              840047       840073  04156880  ok
-    strings         100207       100233  d9867cf6  ok
-    total          1650702      1650858
+    strings         101282       101308  d9867cf6  ok
+    total          1653826      1653982
 
 Then `hand.nasm`:
 
     phase      instructions       cycles  result
-    rng64            39949        39953  0e18cd0a  ok
+    rng64            39950        39954  0e18cd0a  ok
     crc32            27658        27662  2df3b109  ok
-    bst             113154       113158  55a72225  ok
-    heapsort        175654       175658  bdb22882  ok
+    bst             114178       114182  55a72225  ok
+    heapsort        175655       175659  bdb22882  ok
     vm              112013       112017  04156880  ok
-    strings          20321        20325  d9867cf6  ok
-    total           488749       488773
+    strings          20386        20390  d9867cf6  ok
+    total           489840       489864
 
 The instruction count leaves out the reads of the counters, and the
 cycle count includes them. The emulator counts one cycle per
@@ -144,7 +144,7 @@ The ratio of the instruction counts, translated to hand-written:
 | `bst` | 2.6 | Each node's fields take a compare and a skipped jump before their reads, which the hand-written code does without. |
 | `heapsort` | 1.7 | The array elements take a compare and a skipped jump before their reads and writes, and the signed comparisons take two instructions either way. |
 | `vm` | 7.5 | The `br_table` checks its index, each stack cell is a checked word access, and the bytecode fetch is a byte load of seven instructions, where the hand-written interpreter has one word per opcode and the operands in registers. |
-| `strings` | 4.9 | Every character is a byte load of seven instructions, where the hand-written strings have one character per word. |
+| `strings` | 5.0 | Every character is a byte load of seven instructions, where the hand-written strings have one character per word. |
 | total | 3.4 | |
 
 Issue [#73](https://github.com/MJoergen/nice_cpu/issues/73) listed the
@@ -159,8 +159,8 @@ of one word (#192):
 
 | Program | Instructions | Cycles | Cycles per instruction | GHDL time |
 |---|---|---|---|---|
-| `bench.c` through nicewasm | 1650702 | 17741994 | 10.7 | 57 minutes for both, on an idle machine |
-| `hand.nasm` | 488749 | 5314113 | 10.9 | |
+| `bench.c` through nicewasm | 1653826 | 17770110 | 10.7 | 57 minutes for both, on an idle machine |
+| `hand.nasm` | 489840 | 5323932 | 10.9 | |
 
 So the hand-written program is 3.4 times shorter in instructions and 3.3
 times faster in cycles. In the translated program, `rng64` and `vm` have
@@ -172,8 +172,8 @@ programs as the multi-cycle core above:
 
 | Program | Instructions | Cycles | Cycles per instruction | Faster than the multi-cycle core |
 |---|---|---|---|---|
-| `bench.c` through nicewasm | 1650702 | 2333026 | 1.41 | 7.6 times |
-| `hand.nasm` | 488749 | 1246245 | 2.55 | 4.3 times |
+| `bench.c` through nicewasm | 1653826 | 2315385 | 1.40 | 7.7 times |
+| `hand.nasm` | 489840 | 1239255 | 2.53 | 4.3 times |
 
 Both programs close their loops with `JMPR`, a backward conditional
 jump that DECODE predicts taken ([MICROARCH.md](../doc/MICROARCH.md)
@@ -185,8 +185,8 @@ speculative reads would remove ([hdl/README.md](../hdl/README.md), The
 pipelined core). The cycles count from reset, so they include the start-up
 and the output:
 
-    bench: Read waits: 2416471 cycles; went on: 80 for the condition, 0 for an older micro-operation; dropped: 0, 4
-    hand:  Read waits: 1253718 cycles; went on: 269 for the condition, 0 for an older micro-operation; dropped: 0, 52002
+    bench: Read waits: 2397956 cycles; went on: 80 for the condition, 0 for an older micro-operation; dropped: 0, 4
+    hand:  Read waits: 1246680 cycles; went on: 269 for the condition, 0 for an older micro-operation; dropped: 0, 48002
 
 So such waits cost 0.003% and 0.02% of the cycles (MICROARCH.md §5.3).
 
@@ -220,21 +220,21 @@ The two phases, in instructions on the emulator and in cycles by
 | Phase | nicewasm | `simple.nasm` | `hand.nasm` |
 |---|---|---|---|
 | `vm`, instructions | 840047 | 314016 | 112013 |
-| `vm`, cycles | 1236108 | 760067 | 604050 |
-| `strings`, instructions | 100207 | 45729 | 20321 |
-| `strings`, cycles | 160458 | 108339 | 47264 |
+| `vm`, cycles | 1224107 | 720068 | 602050 |
+| `strings`, instructions | 101282 | 45793 | 20386 |
+| `strings`, cycles | 160456 | 106947 | 46838 |
 
-So such a compiler would take 1.63 times fewer cycles than nicewasm in
-`vm` and 1.48 times fewer in `strings`, about three quarters and half of
+So such a compiler would take 1.70 times fewer cycles than nicewasm in
+`vm` and 1.50 times fewer in `strings`, about four fifths and half of
 what `hand.nasm` saves. `make test` checks its results as it checks the
 others'. `make core` does not run it.
 
 Such a compiler was decided against (#66,
 [doc/review/decisions.md](../doc/review/decisions.md)). nicewasm with
-`--trust-alignment --byte-windows --no-bounds-checks` takes 1824482
+`--trust-alignment --byte-windows --no-bounds-checks` takes 1803086
 cycles in the six phases of `bench.c`, by `pipecycles.py`,
 which is within the plan's estimate of 1.75 to 1.9 million for a whole
-simple compiler. `simple.nasm` itself takes fewer, 1457666, as its other
+simple compiler. `simple.nasm` itself takes fewer, 1417303, as its other
 four phases are those of `hand.nasm`.
 
 ## The hazard profile
@@ -255,14 +255,14 @@ the distributions of the instruction length in words and of the
 micro-operations, and then one line per hazard with its count and its
 share of all instructions. This is the output for `hand.nasm`:
 
-    hand: 491363 instructions, 90569 skipped (18.4%)
-      words        1: 50.7%  2: 47.9%  3: 1.3%  4: 0.0%   mean 1.51
+    hand: 492454 instructions, 90569 skipped (18.4%)
+      words        1: 50.8%  2: 47.8%  3: 1.3%  4: 0.0%   mean 1.50
       micro-ops    1: 85.7%  2: 14.1%  3: 0.2%   mean 1.15
-      conditional                                                   136011  27.7%
+      conditional                                                   136011  27.6%
       ...
-      reads a register the previous instruction writes              150028  30.5%
+      reads a register the previous instruction writes              149964  30.5%
       ...
-      registers read from the previous instruction: R2 8.8%, R1 7.1%, ...
+      registers read from the previous instruction: R2 8.8%, R1 7.0%, ...
 
 The last lines count what costs a cycle on the core which forms every operand value, address, and shift count in PREPARE: the shifts by the kind of their count (a
 constant, R0 and R15 included, a register, memory, or an adder, `c[R]`
@@ -349,27 +349,27 @@ charged to the rule that caused it, so the output says where the time
 goes, and a program that reads the instruction counter around each phase,
 as both programs do, gets a row per phase:
 
-    bench.bin: 1694067 instructions, 2416367 cycles (estimate), CPI 1.426
-      cycles above 1/instruction: 722300
+    bench.bin: 1697231 instructions, 2397851 cycles (estimate), CPI 1.413
+      cycles above 1/instruction: 700620
       ...
-      taken jumps resolved in WRITE (flush)                        270193  0.159/instr  37.4%
-      jumps DECODE resolves (early-redirect bubble)                 79101  0.047/instr  11.0%
+      taken jumps resolved in WRITE (flush)                        270193  0.159/instr  38.6%
+      jumps DECODE resolves (early-redirect bubble)                 77999  0.046/instr  11.1%
       ...
-      read data a cycle after the bus (registered request)         103501  0.061/instr  14.3%
-      read data used by more than a register write                 180100  0.106/instr  24.9%
+      read data a cycle after the bus (registered request)         103501  0.061/instr  14.8%
+      read data used by more than a register write                 180100  0.106/instr  25.7%
 
       phase         instr    cycles    CPI   main extra cycles per instruction
-      rng64         51744     78930  1.525   mpu 0.35, bus 0.09, early 0.06, fetch 0.02
+      rng64         51745     78418  1.515   mpu 0.35, bus 0.09, early 0.07, readlate 0.01
       ...
-      total       1650702   2332693  1.413
+      total       1653826   2315058  1.400
 
 `NICEWASM` gives nicewasm other options, and `BUILD` another directory,
 so that the files of `make test` stay as they are:
 
     make cycles BUILD=build/fast NICEWASM="python3 ../translator/nicewasm.py --trust-alignment --byte-windows"
 
-The six phases of `bench.c` then take 2038903 cycles, 13% fewer, and
-1824482, 22% fewer, with `--no-bounds-checks` too, which
+The six phases of `bench.c` then take 2015438 cycles, 13% fewer, and
+1803086, 22% fewer, with `--no-bounds-checks` too, which
 [translator/README.md](../translator/README.md) quotes.
 
 The bubbles are the core's. A jump that WRITE resolves leaves WRITE in
@@ -390,8 +390,8 @@ the flush. Each case of `pipecycles.py --test` gives the core's cycles,
 step by step, with `--retires` below.
 
 The phases of the translated program take an estimated
-2332693 cycles, 1.41 per instruction, and those of `hand.nasm` 1246166,
-2.55 per instruction: the hand-written code has more instructions with
+2315058 cycles, 1.40 per instruction, and those of `hand.nasm` 1239176,
+2.53 per instruction: the hand-written code has more instructions with
 side effects, memory operands, and reads of the math unit, and fewer
 instructions in all. Options such as `--flush`, `--early`, `--agen`,
 `--read-bus`, `--slave-gap`, `--mul`, `--div-skip`, `--fpu-op`, and `--fpu-long` set the model's parameters, to try a design
@@ -408,12 +408,12 @@ PREPARE forms; and `--dest-adjust N` gives a register destination in
 mode 001 or 010, and a jump to a computed target, N cycles more in
 WRITE. A store through `@R` or `@R++` never waits, since WRITE takes
 the value it wrote last. With the four rules, the translated program's
-phases take 2332693 cycles, against 2330980 without, and those of
-`hand.nasm` 1246166 against 1245142. A fifth, `--read-late N`, also 1 by
+phases take 2315058 cycles, against 2313345 without, and those of
+`hand.nasm` 1239176 against 1238152. A fifth, `--read-late N`, also 1 by
 default, has WRITE take read data N cycles after its ACK, but for a
 micro-op whose data only goes into a register: s0 or s1 with a side
 effect, and a `MOVE` into a register other than R15 (MICROARCH.md §5.3).
-Without it, the phases take 2242705 cycles and 1166947. `pipecycles.py --test` checks the model on
+Without it, the phases take 2225070 cycles and 1159702. `pipecycles.py --test` checks the model on
 small programs whose cycles are worked out by hand in the script, and
 `make test` runs it, and then the model on both programs with `--phases
 6`, which fails unless each reads the instruction counter around its six
@@ -428,13 +428,13 @@ word (#192):
 
 | Phase | `bench.c`, model | Core | Model − core | `hand.nasm`, model | Core | Model − core |
 |---|---|---|---|---|---|---|
-| `rng64` | 78930 | 78985 | −55 | 61492 | 61505 | −13 |
-| `crc32` | 80705 | 80761 | −56 | 40235 | 40248 | −13 |
-| `bst` | 400779 | 400835 | −56 | 224112 | 224125 | −13 |
-| `heapsort` | 375713 | 375768 | −55 | 269013 | 269026 | −13 |
-| `vm` | 1236108 | 1236163 | −55 | 604050 | 604064 | −14 |
-| `strings` | 160458 | 160514 | −56 | 47264 | 47277 | −13 |
-| total | 2332693 | 2333026 | −333 | 1246166 | 1246245 | −79 |
+| `rng64` | 78418 | 78473 | −55 | 61492 | 61505 | −13 |
+| `crc32` | 80706 | 80760 | −54 | 39978 | 39991 | −13 |
+| `bst` | 400271 | 400325 | −54 | 225135 | 225148 | −13 |
+| `heapsort` | 371100 | 371155 | −55 | 263683 | 263696 | −13 |
+| `vm` | 1224107 | 1224162 | −55 | 602050 | 602064 | −14 |
+| `strings` | 160456 | 160510 | −54 | 46838 | 46851 | −13 |
+| total | 2315058 | 2315385 | −327 | 1239176 | 1239255 | −79 |
 
 The difference is all but the same in every phase of a program, so it
 lies at the reads of the instruction counter around the phases, whose
@@ -464,8 +464,8 @@ Both programs have the same cycles in each phase by both counts, and the
 same in every group but one pair, where each counts a cycle in the
 other's group. The model's fetch cycles after a redirect, where the
 target is not yet fetched, are the core's refill or bubble, which last
-until the target reaches WRITE: 22208 of the translated program's 24321
-and all but 5 of `hand.nasm`'s 11994. Every other group of the
+until the target reaches WRITE: 3576 of the translated program's 3641
+and 24 of `hand.nasm`'s 455. Every other group of the
 translated program agrees to the cycle. In `hand.nasm`, the model counts
 as bus what the core counts as read: a cycle in each phase, and beyond
 that a cycle in each of the 1024 rounds of `bst` and the 2000 of `vm`
@@ -486,9 +486,9 @@ differ from the emulator's, and the comparison stops there:
 
     python3 pipecycles.py --retires ../hdl/build/hand_pipeline.retires build/hand.bin
 
-The model is 30 cycles below the core over the first 1586297 steps of
-the translated program, which take the core 2238358 cycles, and 34
-above it over the 491303 steps of `hand.nasm`, which take 1253509: 64
+The model is 30 cycles below the core over the first 1588374 steps of
+the translated program, which take the core 2220097 cycles, and 34
+above it over the 492394 steps of `hand.nasm`, which take 1246471: 64
 above at `pu.loop` in `print_u64`, and 28 below at the read of the
 remainder after it.
 
@@ -518,18 +518,18 @@ are worked out by hand in the script, and the runs of both kinds of
 `words.py` gives the size in words of a wasm module translated by
 nicewasm, the measure that [translator/README.md](../translator/README.md)
 quotes for `test/safe.zig`. `make words` prints it for `bench.wasm`,
-`translator/test/safe.wasm`, and `coremark/coremark.wasm`: 9625, 4908,
-and 24591 words. `words.py --options` gives nicewasm options of its
+`translator/test/safe.wasm`, and `coremark/coremark.wasm`: 9690, 4920,
+and 24702 words. `words.py --options` gives nicewasm options of its
 own, and `make words` prints the benchmark with
-`--trust-alignment --byte-windows` too, 7589 words, 21% fewer, and with
-`--no-bounds-checks` as well, 5445, 43% fewer. 2578 of the benchmark's
+`--trust-alignment --byte-windows` too, 7658 words, 21% fewer, and with
+`--no-bounds-checks` as well, 5504, 43% fewer. 2592 of the benchmark's
 words are the
 float conversions of `printf`, which every program that calls it gets,
 and `iprintf` leaves out (runtime/README.md). A `.nasm` file is counted
 as it is, and `make words` prints the size of the float library,
-`runtime/float_fpu.nasm`, 409 words. It also builds `build/math.wasm`, with
+`runtime/float_fpu.nasm`, 487 words. It also builds `build/math.wasm`, with
 clang, a module of the math functions of the C library that are C, in
-double and float, and prints its size, 880 words, which
+double and float, and prints its size, 903 words, which
 runtime/README.md quotes. The others are routines of the float library.
 Then it prints the sizes of the programs of `libc/` that call `printf`,
 `iprintf`, `sscanf`, and `siscanf` with `%d` alone, built with
@@ -596,28 +596,28 @@ values, and runs the program; `make native` runs it on the host. To
 change a size, edit its define, run `python3 floatexpected.py`, put its
 values in `float.c`, and run `make wasm`.
 
-The program is 8641 words, the float library among them. The table
+The program is 8955 words, the float library among them. The table
 from the emulator:
 
     phase      instructions       cycles  result
-    convert          40743        40769  97943df8  ok
-    dot32             4686         4712  c0c723f7  ok
-    dot64             6309         6335  ba3319ea  ok
-    mandel          106727       106753  4c25faf9  ok
-    norm             11077        11103  7703cd00  ok
-    total           169542       169672
+    convert          40744        40770  97943df8  ok
+    dot32             4687         4713  c0c723f7  ok
+    dot64             6310         6336  ba3319ea  ok
+    mandel          106728       106754  4c25faf9  ok
+    norm             11078        11104  7703cd00  ok
+    total           169547       169677
 
 On the pipelined core, `make core CORE_PROGRAMS=float` gives:
 
     phase      instructions       cycles  result
-    convert          40743       104288  97943df8  ok
-    dot32             4686        14187  c0c723f7  ok
-    dot64             6309        15824  ba3319ea  ok
-    mandel          106727       355370  4c25faf9  ok
-    norm             11077        32410  7703cd00  ok
-    total           169542       522079
+    convert          40744       103392  97943df8  ok
+    dot32             4687        13866  c0c723f7  ok
+    dot64             6310        15568  ba3319ea  ok
+    mandel          106728       348741  4c25faf9  ok
+    norm             11078        32209  7703cd00  ok
+    total           169547       513776
 
-That is 3.08 cycles per instruction. `make cycles` gives 523039. The
+That is 3.03 cycles per instruction. `make cycles` gives 514749. The
 FPU's unit takes 10 cycles for an `ADD` and 12 for a `MUL` of normal
 operands, and the FPU about 2 more for the command. Issue
 [#164](https://github.com/MJoergen/nice_cpu/issues/164) lists ways to
@@ -625,20 +625,20 @@ make it faster.
 
 `make test` also runs `float.c` as `build/float_inline.bin`, translated
 with nicewasm's `--inline-fpu`, which writes the FPU's accesses in place
-of most calls of the float library. The program takes 9069 words, 428
+of most calls of the float library. The program takes 9381 words, 426
 more, and the emulator gives:
 
     phase      instructions       cycles  result
-    convert          28199        28225  97943df8  ok
+    convert          28200        28226  97943df8  ok
     dot32             2700         2726  c0c723f7  ok
-    dot64             3877         3903  ba3319ea  ok
-    mandel           41540        41566  4c25faf9  ok
-    norm              8077         8103  7703cd00  ok
-    total            84393        84523
+    dot64             3878         3904  ba3319ea  ok
+    mandel           41548        41574  4c25faf9  ok
+    norm              8078         8104  7703cd00  ok
+    total            84404        84534
 
 That is 50% fewer instructions than with the calls. On the pipelined core
-it takes 279300 cycles, 47% fewer than 522079, at 3.31 per instruction,
-and `make cycles` gives 266059. The top-level `make slow` runs `float`
+it takes 279156 cycles, 46% fewer than 513776, at 3.31 per instruction,
+and `make cycles` gives 265920. The top-level `make slow` runs `float`
 and `float_inline` on both cores, and `release.py figures` checks that
 this section quotes their cycles on the pipelined core.
 
@@ -683,9 +683,9 @@ emulator's output and `make core-dhry` on the core's.
 
 | Where | Cycles per run | DMIPS/MHz |
 |---|---|---|
-| emulator (one cycle per instruction) | 1491 | 0.381 |
-| multi-cycle core | 16249 | 0.035 |
-| pipelined core | 2251 | 0.252 |
+| emulator (one cycle per instruction) | 1494 | 0.380 |
+| multi-cycle core | 16276 | 0.034 |
+| pipelined core | 2249 | 0.253 |
 
 The emulator's row counts instructions. The program prints DMIPS/MHz truncated to three decimals. For comparison, Arm gives 0.87
 DMIPS/MHz for the Cortex-M0 under the ground rules, on its Cortex-M0
@@ -760,13 +760,13 @@ word (#192):
 
 | Where | Iterations | Cycles per iteration | CoreMark/MHz |
 |---|---|---|---|
-| emulator (one cycle per instruction) | 10 | 673546 | 1.484 |
-| multi-cycle core | 1 | 7402540 | 0.135 |
-| pipelined core | 1 | 1059426 | 0.943 |
+| emulator (one cycle per instruction) | 10 | 674839 | 1.481 |
+| multi-cycle core | 1 | 7414177 | 0.134 |
+| pipelined core | 1 | 1053968 | 0.948 |
 
-The pipelined core takes 1.57 cycles per instruction, against 1.51 in
+The pipelined core takes 1.56 cycles per instruction, against 1.51 in
 Dhrystone. On the emulator the run of 0 iterations makes 2000, which
-take 1347121256 instructions. For comparison, Arm gives 2.33
+take 1349707256 instructions. For comparison, Arm gives 2.33
 CoreMark/MHz for the Cortex-M0, in its Cortex-M Processor Comparison
 Table of 2023. As with Dhrystone, the translation
 through wasm accounts for much of the gap.
@@ -811,17 +811,18 @@ of its word, which halves the drawing. The averages of the 2 frames of
 
 | Build | Where | Draw | Copy | Frame | Frames a second at 100 MHz |
 |---|---|---|---|---|---|
-| `ray` | emulator, steps | 1553820 | 23065 | 1576885 | |
-| `ray` | pipelined core, cycles | 2063595 | 84542 | 2148137 | 46.5 |
-| `rayfast` | emulator, steps | 807351 | 23063 | 830414 | |
-| `rayfast` | pipelined core, cycles | 1042979 | 84540 | 1127519 | 88.6 |
+| `ray` | emulator, steps | 1555089 | 23065 | 1578154 | |
+| `ray` | pipelined core, cycles | 2043935 | 84541 | 2128476 | 46.9 |
+| `rayfast` | emulator, steps | 807982 | 23063 | 831045 | |
+| `rayfast` | pipelined core, cycles | 1039630 | 84539 | 1124169 | 88.9 |
 
 So `rayfast` draws a frame in each frame of a display at 60 Hz, 1666667
-cycles at 100 MHz, with 32 % to spare, and `ray`, which waits for every
-second count, at 30. The pipelined core takes 1.29 to 1.33 cycles per
-step in the drawing. The figures move by 1 % with the places of the
-code: a build of the same drawing at other addresses took 2044242 and
-1057183 cycles. The runs take 6 and 4 minutes in nvc.
+cycles at 100 MHz, with 33 % to spare, and `ray`, which waits for every
+second count, at 30. The pipelined core takes 1.29 to 1.31 cycles per
+step in the drawing. The places of the other code do not move the
+figures, as each function and loop starts at an even address: with a
+word more before `lib.nasm`, the model of `pipecycles.py` gives the
+same cycles (#234). The runs take 6 and 4 minutes in nvc.
 
 The copy is the C library's `nice_bitmap_copy`, which calls the routine
 of `lib.nasm` with the frame's word address, `nice.base` plus its byte

@@ -283,7 +283,7 @@ A routine pushes the operands, writes a command, reads the result, and
 pops it, so it leaves the FPU's stack as it found it. A routine of the
 table below uses at most two of its values (DEVICES.md §11.5). An entry
 sets the command in R5 and jumps to a part that the entries share, so
-the library is 409 words, as `make words` in `bench/` prints, 245 of
+the library is 487 words, as `make words` in `bench/` prints, 286 of
 them for the float operations and the
 rest for the functions of `math.h` (Math functions, below). A program
 that calls any routine of it is joined with all of it. An
@@ -408,14 +408,14 @@ The library is small on purpose:
   a missing `ERANGE`. `fuzz_strtod.py` (below) checks the result against
   exact arithmetic. The float arithmetic is the float library's, so a
   program that calls `scanf`, even only for integers, is joined with
-  the float library. `sscanf` with `%d` alone is 7000 words, and the float
-  library comes with it, 409 words more. This size, and those of
+  the float library. `sscanf` with `%d` alone is 7033 words, and the float
+  library comes with it, 487 words more. This size, and those of
   `siscanf`, `printf`, and `iprintf` below, are those of the programs of
   `bench/libc/`, built with `nicebuild.py` and counted by `words.py`
   with no runtime, as `make words` in `bench/` prints them.
 - The i family, `iscanf` and its relatives, with newlib's names, is
   `scanf` without the float conversions: `siscanf` with `%d` alone is
-  3516 words, and is joined without the float library. A float
+  3531 words, and is joined without the float library. A float
   conversion, `%*f` too, is a matching failure, as a conversion that
   `scanf` does not know is: it reads no input, ends the scan, and the
   call returns the number of values stored so far. The two families share
@@ -436,11 +436,11 @@ The library is small on purpose:
   nearest, ties to even, as glibc does. `%a` prints a 1 before the point,
   also for a subnormal, as musl does, or a 2 when the rounding carries
   into it, such as `0x2p+0` for `%.0a` of 1.5. They cost every program
-  that calls `printf` 2578 words: `printf` with `%d` alone is 6059 words.
+  that calls `printf` 2592 words: `printf` with `%d` alone is 6100 words.
   `%f` of 1e300 takes about 48000 steps.
 - The i family, `iprintf` and its relatives, with newlib's names, is
   `printf` without the float conversions, for a program that must be
-  small: `iprintf` with `%d` alone is 3481 words. It prints `e E f F g G
+  small: `iprintf` with `%d` alone is 3508 words. It prints `e E f F g G
   a A` as they stand, as `printf` prints a conversion that it does not
   know, and takes their `double` from the arguments, so that those after
   them stay in place. The two families share one formatter, which calls
@@ -577,9 +577,10 @@ routines it calls, the float library not counted, which has the others.
 `make words` in `bench/` prints them: the words of a module of
 `bench/libc/mathbase.c`, a function that uses the float library, with
 the function exported too, less those of that module alone. A program
-that uses all of them gets 880 words, as `make words` prints too.
-`frexp` and `modf` are 177 and 220 words, and their float versions 167
-and 153.
+that uses all of them gets 903 words, as `make words` prints too.
+`frexp` and `modf` are 178 and 222 words, and their float versions 168
+and 154. The words of a function include the padding before its entry
+(ABI.md), 1 word or none.
 
 | Function | Steps, double | Steps, float | Words, double | Words, float |
 |---|---|---|---|---|
@@ -588,10 +589,10 @@ and 153.
 | `atan2`, `fmod` | 32 | 25 | 0 | 0 |
 | `pow` | 37 | 28 | 0 | 0 |
 | `hypot` | 40 | 31 | 0 | 0 |
-| `sqrt`, `floor` | 19 | 16 | 1 | 1 |
+| `sqrt`, `floor` | 19 | 16 | 2 | 2 |
 | `round` | 19 | 17 | 0 | 0 |
-| `fmin`, `fmax` | 66, 65 | 44, 43 | 65, 63 | 39, 38 |
-| `fabs` | 10 | 8 | 3 | 3 |
+| `fmin`, `fmax` | 66, 65 | 44, 43 | 66, 64 | 40, 38 |
+| `fabs` | 10 | 8 | 4 | 4 |
 
 `libc/test/math.c` checks each function and macro on the cases whose
 results C17 Annex F gives, on exact results, on a few known values, on

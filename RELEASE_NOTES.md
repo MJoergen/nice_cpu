@@ -56,8 +56,29 @@ and `DIV` and `SQRT` 30, some 41 and 40, where 71 and 70. `FMOD` takes
 half the cycles for operands whose exponents are far apart, 1066 at
 most, where 2115. The debug link stays version `0x10`.
 
+The entries of routines and the heads of loops are at even addresses
+(#234), which the pipelined core reaches with no lost cycle. The
+assembler has the directive `.ALIGN n`, and the runtime, nicewasm, and
+the hand-written benchmarks put `.ALIGN 2` before each label that
+nothing falls into and each label that a `JMPR` jumps back to. The
+eight benchmark programs take 0.2 to 1.6% fewer cycles on the
+pipelined core by the cycle model, and their cycles no longer move
+with a change of other code.
+
 **Upgrade notes.**
 
+- **Programs are larger by the padding of `.ALIGN 2`** (#234). A
+  program that joins the runtime gets 31 words more, and 110 with the
+  float library, which is 487 words, where 409. Translated code grows
+  by 0.5 to 0.8%, and the words of a translated program by 0.9 to 1.8%
+  in all.
+  The labels of the runtime's routines move. A word of padding is
+  `MOVE R0, R0`, the `NOP`, so the disassembler shows it as such.
+- **Some padding runs.** The padding before the head of a loop runs
+  once each time the loop starts: 0.02 to 0.22% more instructions in
+  the benchmarks, whose instruction counts move. The multi-cycle core
+  gains nothing from the parity, and takes 0.16% more cycles in
+  `bench.c` for those NOPs.
 - **The FPU is faster** (#164), and its ports are unchanged, so a
   system builds it as before. A call with typical operands takes these
   cycles in the mean, from its command to the ACK of the read of
@@ -91,7 +112,15 @@ most, where 2115. The debug link stays version `0x10`.
 
 **Specification and documents**
 
-- ISA.md is unchanged.
+- ISA.md §10.3 has `.ALIGN n`, §10.1 the label on its line and the one
+  statement whose size depends on its address, and Appendix B the
+  departure from the 2004 assembler (#234).
+- ABI.md states where `.ALIGN 2` goes in a routine, MICROARCH.md §3
+  what an odd target costs FETCH, and translator/DESIGN.md which labels
+  nicewasm pads. The figures of cycles, instructions, and words in
+  bench/README.md, MICROARCH.md §5.6, DEVICES.md §11, runtime/README.md,
+  and translator/README.md are measured again. HISTORY.md says how the
+  parity of the targets moved the cycles.
 - DEVICES.md §11.3 has the 13 values of `TAN`, and says where the
   steps of a function test at another place than its C code does: the
   arithmetic stays in the order of C, so a result has C's bits. It has
@@ -105,6 +134,28 @@ most, where 2115. The debug link stays version `0x10`.
 - DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
   rows of the screen and all 160×128 pixels of the chunky mode from its
   `V3.2` (#235).
+
+**Assembler (`niceasm`, `nicedis`)**
+
+- `.ALIGN n` fills with words of 0 up to the next address that is a
+  multiple of n, and with none at such an address (#234). A label on
+  its line names the address after the padding. Its count is 1 or
+  more, and takes only symbols defined on earlier lines. `nice.vim`
+  knows it.
+
+**Runtime (`runtime/`)**
+
+- `lib.nasm`, `muldiv_mpu.nasm`, `muldiv_soft.nasm`, and
+  `float_fpu.nasm` have `.ALIGN 2` before each label that nothing
+  falls into and each head of a loop that a `JMPR` closes: 17, 14, and
+  79 words in the first, second, and fourth (#234). No padding inside
+  a routine runs, so the steps of each routine are those of `V3.2`.
+
+**Translator (`nicewasm`)**
+
+- The output has `.ALIGN 2` before the label of each function, each
+  routine of its own, and each case of a `br_table` that nothing falls
+  into, and before each label that a `JMPR` jumps back to (#234).
 
 **Emulator (`niceemu`)**
 
@@ -130,12 +181,22 @@ most, where 2115. The debug link stays version `0x10`.
 
 **Benchmarks**
 
-- `float.c` takes 522079 cycles on the pipelined core, where 555477,
-  and 279300 with `--inline-fpu`, where 315206, which now saves 47%.
+- `float.c` takes 513776 cycles on the pipelined core, where 555477,
+  and 279156 with `--inline-fpu`, where 315206, which now saves 46%.
+  Of that, the FPU (#164) takes it to 522079 and 279300, and `.ALIGN`
+  (#234) the rest.
 - The cycle model's averages for the FPU are `--fpu-op 13` and
-  `--fpu-long 42`, where 16 and 72. `make cycles` gives 523039 and
-  266059: `float.c` within 1% of the core, and within 5% with
+  `--fpu-long 42`, where 16 and 72. `make cycles` gives 514749 and
+  265920: `float.c` within 1% of the core, and within 5% with
   `--inline-fpu`, where 4%.
+- With `.ALIGN 2` (#234), `bench.c` takes 2315385 cycles on the
+  pipelined core, where 2333026, `hand.nasm` 1239255, where 1246245,
+  Dhrystone 2249 a run, where 2251, and CoreMark 1053968 an iteration,
+  where 1059426. The raycaster draws 46.9 frames a second, where 46.5,
+  and 88.9 with `--trust-alignment --byte-windows`, where 88.6. On the
+  multi-cycle core `bench.c` takes 17770110 cycles, where 17741994.
+- `hand.nasm` and `simple.nasm` have `.ALIGN 2` by the rule of the
+  runtime. `make words` counts the padding.
 
 **FPGA cores (`hdl/`)**
 

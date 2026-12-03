@@ -120,8 +120,8 @@ The parts do this:
   port is 64 bits wide and reads an aligned pair of words. Its address a names words 2a and
   2a + 1, and it returns word 2a in bits 31..0 and word 2a + 1 in bits
   63..32, low word first as in ABI.md. The multi-cycle core has the same
-  port. An instruction is about 1.68 words on average
-  in translated code and 1.51 in hand-written code (§5.6), so a port that
+  port. An instruction is about 1.67 words on average
+  in translated code and 1.50 in hand-written code (§5.6), so a port that
   delivers one word per cycle would hold the core to one instruction in
   1.5 to 1.7 cycles, whatever the rest of the pipeline did. FETCH keeps the
   words in a buffer, and presents up to four of them to DECODE: the
@@ -523,23 +523,23 @@ the condition is known. These are the shares of all instructions:
 
 | | `bench.c` through nicewasm | `hand.nasm` |
 |---|---|---|
-| Instructions | 1694067 | 491363 |
+| Instructions | 1697231 | 492454 |
 | Skipped | 19.1% | 18.4% |
-| Words per instruction, mean | 1.68 | 1.51 |
+| Words per instruction, mean | 1.67 | 1.50 |
 | Micro-ops per instruction, mean | 1.00 | 1.15 |
-| Conditional | 22.7% | 27.7% |
-| Data read | 12.2% | 38.5% |
-| Store | 5.9% | 15.6% |
+| Conditional | 22.7% | 27.6% |
+| Data read | 12.1% | 38.4% |
+| Store | 5.9% | 15.5% |
 | Jump: writes R15, or a control instruction | 18.8% | 21.1% |
-| Reads a register the previous instruction writes | 30.5% | 30.5% |
-| Reads a register written two back, not one | 8.2% | 14.2% |
-| Conditional, SR written by the previous instruction | 20.5% | 20.4% |
+| Reads a register the previous instruction writes | 30.4% | 30.5% |
+| Reads a register written two back, not one | 8.2% | 13.9% |
+| Conditional, SR written by the previous instruction | 20.4% | 20.3% |
 | Conditional with a data read, SR written by the previous | 0.0% | 0.0% |
-| Data read after a store | 0.8% | 8.6% |
-| Data read after a conditional jump | 5.8% | 7.9% |
+| Data read after a store | 0.8% | 8.5% |
+| Data read after a conditional jump | 5.8% | 7.7% |
 | R14 read as an operand | 3.0% | 6.6% |
 | R15 as a pointer, or with a side effect | 0% | 0% |
-| Shift, count a constant | 17.0% | 4.8% |
+| Shift, count a constant | 16.9% | 4.8% |
 | Shift, count a register | 3.5% | 0% |
 | Source in mode 001 or 011, register from the previous | 0% | 0% |
 | Store in mode 011, 101, or 111, register from the previous | 0.1% | 1.1% |

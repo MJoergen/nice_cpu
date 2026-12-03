@@ -229,6 +229,23 @@ def main() -> None:
         else:
             print("PASS a target below 16 has its label")
 
+        # A file padded by .ALIGN (#234) comes back the same: its word of 0
+        # is MOVE R0, R0, and the label after it keeps its address.
+        src, path, sym = (os.path.join(d, f"pad.{e}") for e in ("nasm", "bin", "sym"))
+        with open(src, "w") as f:
+            f.write("                HALT\n                .ALIGN  2\nentry           RET\n")
+        run([NICEASM, "-o", path, "--symbols", sym, src])
+        r = run([NICEDIS, path, "--symbols", sym])
+        want = ("                HALT\n"
+                "                MOVE    R0, R0\n"
+                "entry           MOVE    R15, @R13++\n")
+        err = round_trip(path, sym, d)
+        if r.stdout != want or err:
+            print(f"FAIL a padded file: {err}\n{r.stdout}")
+            failed += 1
+        else:
+            print("PASS a padded file comes back the same")
+
         for words, syms, result in API:
             got = nicedis.disassemble(0, lambda a: words[a] if a < len(words) else None, syms)
             if got != result:

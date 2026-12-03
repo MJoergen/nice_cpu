@@ -280,3 +280,12 @@ SPACED          .EQU    2 + 3
         ?Z      CALL    flab            ; 4c2: 3cc00000 | 436-4c3 = -8d: 3cdfff73
 far             JMP     far + 1 + 0xFFFFF  ; 4c3: 0c800000 | fffff: 0c8fffff
                 JMPR    far + 2 - 0x100000  ; 4c4: 0ca00000 | -100000: 0cb00000
+; .ALIGN (ISA.md 10.3): words of 0 up to the next multiple of the count,
+; and none at a multiple. A label on the line names the address after the
+; padding: al1 is at 4c6, and al2 at 4c8.
+                .ALIGN  2               ; 4c5: 0
+al1             .ALIGN  2               ; none
+                .DAT    al1             ; 4c6: 4c6
+                .ALIGN  1               ; none
+al2             .ALIGN  TEN - 2         ; 4c7: 0
+                .DAT    al2             ; 4c8: 4c8

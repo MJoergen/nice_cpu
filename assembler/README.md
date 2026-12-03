@@ -194,13 +194,17 @@ This section lists what the assembler does beyond it.
 
 **Directives.**
 
-- `.ORG`, `.BLK`, and `.RES` arguments must not refer to labels defined
-  later, nor to an anonymous label below with `:+`.
-- A `.BLK` or `.RES` count must not be negative, and the block must end at or
-  before address `0xFFFFFFFF`. Other statements wrap from `0xFFFFFFFF` to 0.
+- `.ORG`, `.BLK`, `.RES`, and `.ALIGN` arguments must not refer to labels
+  defined later, nor to an anonymous label below with `:+`.
+- A `.BLK` or `.RES` count must not be negative, and an `.ALIGN` count must
+  be 1 or more. The block or the padding must end at or before address
+  `0xFFFFFFFF`. Other statements wrap from `0xFFFFFFFF` to 0.
 - Writing two words to the same address is an error. So is any overlap of
-  a `.BLK` or `.RES` with another `.BLK`, `.RES`, or word, `.RES` against
-  `.RES` included. Blocks that only touch are fine.
+  a `.BLK`, `.RES`, or `.ALIGN` with another of them or a word, `.RES`
+  against `.RES` included. Blocks that only touch are fine.
+- `.ALIGN` takes no condition, and a label on its line names the address
+  after the padding. The disassembler shows each word of padding as
+  `MOVE R0, R0`.
 - `.BLK n` writes n lines of output, with no upper limit: `.BLK 0xFFFFFFFF`
   writes about 38 GB. Use `.RES` for a large reservation, which writes
   nothing.

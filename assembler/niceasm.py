@@ -71,7 +71,7 @@ PSEUDO_ONE: Dict[str, Tuple[str, List[str]]] = {
     "NOP": ("MOVE", ["R0", "R0"]),
 }
 
-DIRECTIVES = {".EQU", ".ORG", ".DAT", ".BLK", ".RES", ".ASCII_L", ".ASCII_B"}
+DIRECTIVES = {".EQU", ".ORG", ".DAT", ".BLK", ".RES", ".ALIGN", ".ASCII_L", ".ASCII_B"}
 
 # The flag that each SEL of 0 to 7 tests (ISA.md section 3).
 CONDITION_FLAGS = ["1", "X", "C", "Z", "N", "V", "F0", "F1"]
@@ -102,7 +102,7 @@ class Assembler:
         self.labels: Dict[str, int] = {}               # name -> address
         self.defined_on: Dict[str, int] = {}           # label or .EQU name -> line number
         self.words: Dict[int, Tuple[int, int]] = {}    # address -> (word, line number)
-        # .BLK and .RES: (address, count, line number, True for .BLK)
+        # .BLK, .RES, and .ALIGN: (address, count, line number, False for .RES)
         self.blocks: List[Tuple[int, int, int, bool]] = []
         self.pc = 0
         self.pass_no = 0
@@ -111,7 +111,7 @@ class Assembler:
         self.early_labels: Dict[str, int] = {}         # label name -> first line, from pass 0
         self.anon_lines: List[int] = []                # lines with an anonymous label, from pass 0
         self.anon_addr: Dict[int, int] = {}            # line number -> address, from pass 1
-        self.must_know: Optional[str] = None  # set while evaluating a .ORG, .BLK, or .RES argument
+        self.must_know: Optional[str] = None  # set while evaluating a .ORG, .BLK, .RES, or .ALIGN argument
         self.warnings: List[Tuple[int, str]] = []      # (line number, message), from pass 1
 
     # -- Symbols and expressions -------------------------------------------
@@ -444,8 +444,8 @@ class Assembler:
         self.pc = (self.pc + 1) & MASK
 
     def check_blocks(self) -> List[Tuple[int, str]]:
-        """Finds .BLK and .RES ranges that overlap each other or another word. Returns
-        (line number, message) for each, reported on the later line."""
+        """Finds .BLK, .RES, and .ALIGN ranges that overlap each other or another
+        word. Returns (line number, message) for each, reported on the later line."""
         errors: List[Tuple[int, str]] = []
         addrs = sorted(self.words)
         end = 0
@@ -466,7 +466,7 @@ class Assembler:
         return errors
 
     def output(self) -> Iterator[Tuple[int, int]]:
-        """Yields (address, word) in address order, with .BLK ranges expanded.
+        """Yields (address, word) in address order, with .BLK and .ALIGN ranges expanded.
         .RES ranges are not in the output."""
         runs = [(a, 1, w) for a, (w, _) in self.words.items()]
         runs += [(a, n, 0) for a, n, _, zeros in self.blocks if zeros]
@@ -498,6 +498,18 @@ class Assembler:
             if self.pass_no == 2 and n:
                 self.blocks.append((self.pc, n, line_no, d == ".BLK"))
             self.pc = (self.pc + n) & MASK
+        elif d == ".ALIGN":
+            if len(args) != 1:
+                raise AsmError(".ALIGN takes one count")
+            n = self.known(args[0], ".ALIGN")
+            if n < 1:
+                raise AsmError(f".ALIGN count {n} is not 1 or more")
+            pad = -self.pc % n
+            if self.pc + pad > MASK + 1:
+                raise AsmError(f".ALIGN {n} at 0x{self.pc:08x} runs past address 0xffffffff")
+            if self.pass_no == 2 and pad:
+                self.blocks.append((self.pc, pad, line_no, True))
+            self.pc = (self.pc + pad) & MASK
         elif d in (".ASCII_L", ".ASCII_B"):
             if len(args) > 1 and args[0][:1] in QUOTES and args[1][:1] in QUOTES:
                 raise AsmError(f"{d} takes one string, got {len(args)}")
@@ -775,7 +787,7 @@ class Assembler:
         # A modifier after a space is left to instruction(), which says so.
         if tok[1:] and not tok[1].startswith("["):
             if tok[0].startswith("."):
-                one = tok[0].upper() in (".ORG", ".BLK", ".RES")
+                one = tok[0].upper() in (".ORG", ".BLK", ".RES", ".ALIGN")
             else:
                 one = MNEMONICS.get(tok[0].split("[")[0].upper(), (0, 0, 0))[2] == 1
             tok[1:] = self.operands(tok[1:], commas[first + 1:], one)
@@ -786,7 +798,7 @@ class Assembler:
                 raise AsmError("a directive cannot have a condition")
             if d == ".EQU":
                 raise AsmError(".EQU needs a name")
-            if d == ".ORG":  # a label on a .ORG line names the new address
+            if d in (".ORG", ".ALIGN"):  # a label on the line names the new address
                 self.directive(d, tok[1:], line_no)
                 if label is not None:
                     self.define_label(label)

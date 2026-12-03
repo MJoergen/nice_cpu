@@ -30,7 +30,7 @@ syn match niceModifier  "\[[CM]\+\]"
 syn match niceCond      "?!\=\([1XCZNVEIM]\|F[01]\)\>"
 
 " Directives
-syn match niceDirective "\.\(EQU\|ORG\|DAT\|BLK\|RES\|ASCII_L\|ASCII_B\)\>"
+syn match niceDirective "\.\(EQU\|ORG\|DAT\|BLK\|RES\|ALIGN\|ASCII_L\|ASCII_B\)\>"
 
 " Operands
 syn match niceRegister  "\<R[0-9]\+\>"

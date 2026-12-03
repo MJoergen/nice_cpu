@@ -239,6 +239,17 @@ CASES: List[Tuple[str, str]] = [
     # Coverage audit: directives
     (" .ORG 1 2", "1: error: .ORG takes one address"),
     (" .BLK", "1: error: .BLK takes one count"),
+    # .ALIGN (#234): one count of 1 or more, known on its line, no condition,
+    # and padding that ends at or before 0xffffffff, as that of .BLK
+    (" .ALIGN", "1: error: .ALIGN takes one count"),
+    (" .ALIGN 2, 4", "1: error: .ALIGN takes one count"),
+    (" .ALIGN 0", "1: error: .ALIGN count 0 is not 1 or more"),
+    (" .ALIGN -2", "1: error: .ALIGN count -2 is not 1 or more"),
+    (" .ALIGN n\nn .DAT 2", "1: error: 'n' must be defined before the .ALIGN"),
+    (" .ALIGN :+\n: HALT", "1: error: ':+' must be defined before the .ALIGN"),
+    ("?Z .ALIGN 2", "1: error: a directive cannot have a condition"),
+    (" .ORG 0xFFFFFFFF\n .ALIGN 7", "2: error: .ALIGN 7 at 0xffffffff runs past address 0xffffffff"),
+    (" .ORG 1\n .ALIGN 2\n .ORG 1\n HALT", "4: error: address 0x00000001 is already used by line 2"),
     (" .ASCII_B", "1: error: .ASCII_B takes one quoted string"),
     (" .ASCII_L x'ab'", "1: error: .ASCII_L takes one quoted string"),
     (' .ASCII_L "ab"x', "1: error: text after the string \"ab\": to put \" in a string, quote the string with '"),
@@ -330,6 +341,16 @@ GOOD: List[Tuple[str, str]] = [
     (" .ORG 0xFFFFFFFE\n .BLK 2\n HALT",
      "00000000 0c000000\nfffffffe 00000000\nffffffff 00000000\n"),
     (" .ORG 0xFFFFFFFE\n .RES 2\n HALT", "00000000 0c000000\n"),
+    # .ALIGN pads with words of 0 up to a multiple of its count, and a label
+    # on its line names the address after them. At 0xffffffff, 2**32 is the
+    # next multiple of 2, so its word of 0 wraps the address to 0.
+    (" HALT\n .ALIGN 4\nx .ALIGN 4\n .DAT x",
+     "00000000 0c000000\n00000001 00000000\n00000002 00000000\n"
+     "00000003 00000000\n00000004 00000004\n"),
+    (" .ORG 0xFFFFFFFF\n .ALIGN 2\nx .DAT x", "00000000 00000000\nffffffff 00000000\n"),
+    (" .ALIGN 2 + 1\n HALT", "00000000 0c000000\n"),
+    # A directive in column 0 and in lower case, not a label: HALT at 0.
+    (".align 2\n HALT", "00000000 0c000000\n"),
     (chain(1200, False), "00000000 00000007\n"),
     (chain(1200, True), "00000000 00000007\n"),
     (chain(1200, False, "+1"), "00000000 000004b7\n"),

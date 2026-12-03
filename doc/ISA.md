@@ -469,7 +469,7 @@ This follows the 2004 assembler in `NICE.pm`, with a few changes listed in Appen
 - **Case.** Labels and `.EQU` names are case-sensitive. Mnemonics, register names, conditions, modifiers, and directives are not.
 - **Comments.** A comment starts with `;` anywhere outside a string, or with `*` at the start of a word, and runs to the end of the line. So `4 *x` is `4` and a comment, and `4*x` is a product (§10.2).
 - **Separators.** On a line with a comma between its operands, the operands are separated by commas only, so an operand may hold spaces, as in `MOVE R1, end - data`. Its words are joined, and two of them with no `+`, `-`, or `*` between them are an error, so `ADD R1 R2, R3` is an error. An instruction or directive that takes one operand, such as `JMP`, `.ORG`, or an `.EQU` value, takes all of its words as that operand, joined the same way: `JMP end + 2`, `N .EQU 2 + 3`. On a line without a comma, the operands are separated by whitespace, so `.DAT 1 +5` is two words, 1 and 5, but `.DAT 1 +5, 3` is 6 and 3.
-- **Labels.** A label is the first word on a line that is not a mnemonic or a directive. It may end with `:`, and so may an `.EQU` name. Its value is the address of what follows on that line; on a `.ORG` line, that is the new address. A label or `.EQU` name is an ASCII letter or `_` followed by ASCII letters, digits, `_`, and `.`. It cannot be a mnemonic, a register name, or look like one: `R` followed by digits, so `R16` is rejected too.
+- **Labels.** A label is the first word on a line that is not a mnemonic or a directive. It may end with `:`, and so may an `.EQU` name. Its value is the address of what follows on that line; on a `.ORG` line, that is the new address, and on an `.ALIGN` line the address after the padding. A label or `.EQU` name is an ASCII letter or `_` followed by ASCII letters, digits, `_`, and `.`. It cannot be a mnemonic, a register name, or look like one: `R` followed by digits, so `R16` is rejected too.
 - **Anonymous labels.** A lone `:` as the label is an anonymous label, for a short loop that needs no name. It stands where a label may, also on a line of its own and on a `.ORG` line, and has the value a label there would have. `:-` refers to the nearest anonymous label above, and `:--` to the one before it, one more for each `-`. A label on the line of the reference counts as above. `:+` refers to the nearest anonymous label below, and `:++` to the one after it. They count in source order, not by address, so a `.ORG` does not change them. An anonymous label cannot be an `.EQU` name, and `niceasm --symbols` does not write it.
 
       :               SUB[M]  R1, R1, 1
@@ -483,7 +483,7 @@ This follows the 2004 assembler in `NICE.pm`, with a few changes listed in Appen
   - `HALT` takes none.
   - `JMP`, `JMPR`, and `CALL` take one, the target.
 - **No interrupt instructions.** `RTI`, `INT`, and `WAIT` are not mnemonics, as NICE has no interrupts (§7). The assembler rejects each of them with an error where a mnemonic stands, and none can be a label or an `.EQU` name, so an old source that uses them does not assemble by accident.
-- **Jumps and calls to an address.** `JMP target`, `JMPR target`, and `CALL target`, where target is an address expression (§10.2), such as a label, a number, or `:-`, assemble as the one-word instruction of §5.3, with d = target − next, where next is the address of the word after it. They are always one word: the size of a statement depends only on its operand modes, never on the value of a label. A target out of reach, with d outside −2²⁰ to 2²⁰ − 1, is an error, and the source then writes the long form: `MOVE R15, target`, or `ADD @--R13, 2, R15` and `MOVE R15, target` for a call. A condition applies as usual, and none takes a modifier.
+- **Jumps and calls to an address.** `JMP target`, `JMPR target`, and `CALL target`, where target is an address expression (§10.2), such as a label, a number, or `:-`, assemble as the one-word instruction of §5.3, with d = target − next, where next is the address of the word after it. They are always one word: the size of a statement depends only on its operand modes, never on the value of a label. `.ALIGN` (§10.3) is the one exception, whose size depends on its own address, and so on the statements before it, but on no label. A target out of reach, with d outside −2²⁰ to 2²⁰ − 1, is an error, and the source then writes the long form: `MOVE R15, target`, or `ADD @--R13, 2, R15` and `MOVE R15, target` for a call. A condition applies as usual, and none takes a modifier.
 - **Pseudo-instructions.** `CALL target` with a register or memory operand assembles as `ADD @--R13, n, R15` followed by `MOVE R15, target`, where n is the size of the `MOVE` in words: 2 when target has a constant word, else 1. `RET` assembles as `MOVE R15, @R13++`. These are the call and return of §9.1, so R13 is the stack pointer. A condition applies to every instruction of the expansion: `?Z CALL @vector` calls only when Z is set, since `ADD` without `[M]` leaves the flags for the `MOVE`. Neither takes a modifier. `CALL`, `JMP`, `JMPR`, and `RET` are mnemonics, so none can be a label or an `.EQU` name.
 - **One-instruction pseudo-instructions.** These are the other idioms of §9 and two common moves, each one instruction:
 
@@ -527,10 +527,20 @@ This follows the 2004 assembler in `NICE.pm`, with a few changes listed in Appen
 | `.DAT value, ...` | One word for each value. |
 | `.BLK n` | n words of 0. |
 | `.RES n` | Reserves n words. They are not part of the program image (§10.4), so their contents are undefined when the program starts. |
+| `.ALIGN n` | Words of 0 up to the next address that is a multiple of n, and none at an address that is one already. They are part of the program image, as those of `.BLK` are, and each is a `NOP` (§10.1), so padding that code falls into runs and does nothing. n is 1 or more. |
 | `.ASCII_L 'text'` | One character per word, followed by a 0 word. |
 | `.ASCII_B 'text'` | Four characters per word, with the first character in the least significant byte. The last word is padded with 0 bytes. No terminator is added when the length is a multiple of 4. |
 
 Strings may be quoted with `'` or `"`.
+
+The value of `.ORG`, and the count of `.BLK`, `.RES`, and `.ALIGN`, may use only symbols defined on earlier lines, so that it is the same in each pass of the assembler.
+
+`.ALIGN 2` puts the next instruction at an even address, which a pipelined core fetches with no lost cycle after a jump ([MICROARCH.md §3](MICROARCH.md#3-pipeline)). It stands on a line of its own before the label, as in the runtime ([runtime/ABI.md](../runtime/ABI.md)):
+
+                    .ALIGN  2
+    ___adddf3
+                    MOVE    R5, 0x10        ; ADD
+                    JMP     __fpu.op2_64
 
 ### 10.4 Object format
 
@@ -600,6 +610,7 @@ It executes as follows:
 | Assembler directives and constants | `.DAT` takes several values, a constant may be an expression of `+`, `-`, and `*`, and a string may use `"..."` (§10) | `NICE.pm` takes one value per directive, a number or a symbol only, and `'...'` only |
 | Operand separators | On a line with a comma between its operands, commas only, so an operand may hold spaces; an instruction or directive with one operand takes all of its words (§10.1) | `NICE.pm` separates operands by whitespace or by one comma |
 | `.RES` directive | Reserves words that are not in the program image (§10.3) | The 2004 assembler has no such directive. Every word it reserves, with `.BLK`, is in the image. |
+| `.ALIGN` directive | Pads to a multiple of n with words of 0 (§10.3) | The 2004 assembler has no such directive. |
 | `CALL` and `RET` | `CALL` to an address is an instruction (§5.3). `CALL` through a register or memory, and `RET`, are pseudo-instructions for the call and return of §9.1 (§10.1). | `NICE.pm` has no such names. The 2004 programs write the two instructions. |
 | `JMP`, `JMPR`, `CMP`, `TST`, `PUSH`, `POP`, `CLR`, and `NOP` | `JMP` and `JMPR` to an address are instructions (§5.3). The rest, and `JMP` through a register or memory, are pseudo-instructions for the idioms of §9 (§10.1). | `NICE.pm` has no such names. The 2004 programs write the instructions. |
 | Anonymous labels | `:` labels a line, and `:-` and `:+` refer to the nearest one above and below, as in ca65 (§10.1) | `NICE.pm` has named labels only |

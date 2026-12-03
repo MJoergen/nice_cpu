@@ -32,7 +32,15 @@ MULERR comes twice for a pair: once after another operation, and once
 after MUL of the same pair, where tb_fpu_unit starts it with KEEP, as
 XMUL of the FPU does, so that the unit takes the product it has.
 
-    fpu_unit_vectors.py [--wide COUNT [--seed S]] FILE"""
+With --odd, the format has 3 bits of exponent and 4 of fraction, 8 bits
+in all, and only DIV and SQRT run, on every pair and every operand. The
+unit takes two steps of DIV or SQRT in a cycle, and a step more first
+where their number is odd, which the parity of the precision decides.
+The precision of this format is 5 bits, odd as the 53 of binary64, where
+that of the format above is 4. So DIV takes the step more here, as in
+the FPU, and SQRT there.
+
+    fpu_unit_vectors.py [--wide COUNT [--seed S] | --odd] FILE"""
 
 from __future__ import annotations
 
@@ -198,20 +206,40 @@ def vectors(wide: int, seed: int) -> Iterator[Line]:
         yield ("FROMSHORT", "EVEN", 0, w, 0, 0, *F.convert(w, S))
 
 
+def steps() -> Iterator[Line]:
+    """DIV and SQRT, which take two steps in a cycle, on every pair and
+    every operand of the format."""
+    values = list(range(1 << W))
+    for a in values:
+        for b in values:
+            yield ("DIV", "EVEN", 0, a, b, 0, *F.div(a, b))
+            yield ("DIV", "EVEN", 1, a, b, 0, *FS.div(a, b))
+    for a in values:
+        yield ("SQRT", "EVEN", 0, a, 0, 0, *F.sqrt(a))
+        yield ("SQRT", "EVEN", 1, a, 0, 0, *FS.sqrt(a))
+        yield ("SQRT", "TRUNC", 0, a, 0, 0, *F.sqrt(a, toward_zero=True))
+
+
 def main() -> None:
     global F, S, FS, W
     ap = argparse.ArgumentParser(description="the vectors of tb_fpu_unit")
     ap.add_argument("--wide", type=int, default=0, metavar="COUNT")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--odd", action="store_true", help="DIV and SQRT of a format with an odd precision")
     ap.add_argument("file")
     args = ap.parse_args()
+    if args.wide and args.odd:
+        ap.error("--wide and --odd do not go together")
     if args.wide:
         F, S = Format(11, 52), Format(8, 23)
+    elif args.odd:
+        F, S = Format(3, 4), Format(3, 2)
+    if args.wide or args.odd:
         FS = Short(F, S)
         W = F.width
     digits = (W + 3) // 4
     lines: List[str] = []
-    for op, rnd, sh, a, b, k, r, f in vectors(args.wide, args.seed):
+    for op, rnd, sh, a, b, k, r, f in (steps() if args.odd else vectors(args.wide, args.seed)):
         lines.append(f"{OPS.index(op)} {RNDS.index(rnd)} {sh} {a:0{digits}X} {b:0{digits}X} {k} "
                      f"{r:0{digits}X} {f}")
     with open(args.file, "w") as out:

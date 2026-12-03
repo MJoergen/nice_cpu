@@ -48,11 +48,16 @@
 --   to a zero, whose sign is that of the error: the rounding of the product
 --   tells it. With KEEP, it takes the product that MUL left, and does not
 --   multiply again.
--- * DIV is a restoring division, a bit of the quotient in each cycle, P + 2
---   bits, with a remainder that is not 0 in the sticky bit.
+-- * DIV is a restoring division, P + 2 bits of the quotient, two of them
+--   in each cycle, with a remainder that is not 0 in the sticky bit.
 -- * SQRT takes the root of the significand, shifted left by 1 if the
---   exponent is odd, 2 bits of it in each of P + 1 steps, with the
---   remainder in the sticky bit, which rounds as the exact root does.
+--   exponent is odd, 2 bits of it for a bit of the root in each of P + 1
+--   steps, two steps in each cycle, with the remainder in the sticky bit,
+--   which rounds as the exact root does.
+-- * A cycle of DIV or SQRT forms the results of its two steps side by
+--   side, for each value of the first bit, and no step waits for the
+--   one before it. So each takes an even number of steps: where P + 2 or
+--   P + 1 is odd, a step more comes first, which gives a bit of 0.
 -- * FMOD subtracts the significand of B from that of A, shifted, for each
 --   bit of the difference of their exponents, as long division does, and
 --   keeps the remainder, which is exact.
@@ -129,6 +134,17 @@ architecture synthesis of fpu_unit is
    constant C_N   : natural := maximum(C_W, C_P + 4);
    constant C_EW  : natural := G_EBITS + 4;
    constant C_NCH : natural := (C_P + G_CHUNK - 1) / G_CHUNK;
+
+   -- A step more for DIV, and for SQRT, where its steps are odd in number.
+   -- DIV then divides by twice the divisor, which gives a bit of 0 and
+   -- then the bits of the quotient, with twice the remainder. SQRT then
+   -- has two bits of 0 above the radicand, whose step leaves a root and a
+   -- remainder of 0.
+   constant C_DIV_PAD  : natural := (C_P + 2) mod 2;
+   constant C_SQRT_PAD : natural := (C_P + 1) mod 2;
+
+   -- The top bit of the radicand of SQRT, with those two bits.
+   constant C_RAD : natural := C_P + 2 * C_SQRT_PAD;
 
    -- The longest shift of a cycle: 16 bits, or 4 in a narrow unit.
    constant C_S3 : natural := 16 * boolean'pos(C_N >= 32) + 4 * boolean'pos(C_N < 32);
@@ -438,7 +454,11 @@ architecture synthesis of fpu_unit is
    -- root, and the bits of the radicand still to take.
    signal rem_r : unsigned(C_P + 3 downto 0);
    signal quo_r : unsigned(C_P + 1 downto 0);
-   signal rad_r : unsigned(C_P downto 0);
+   signal rad_r : unsigned(C_RAD downto 0);
+
+   -- Three times the divisor of DIV, formed in every cycle for DIV_ST,
+   -- which comes after DISPATCH_ST, which does not change B.
+   signal div3_r : unsigned(C_P + 3 downto 0);
 
    signal res_r   : std_logic_vector(C_W - 1 downto 0) := (others => '0');
    signal flags_r : std_logic_vector(2 downto 0)       := (others => '0');
@@ -468,6 +488,15 @@ begin
       variable en_v    : integer;
       variable eok_v   : boolean;
       variable tr_v    : unsigned(C_P + 3 downto 0);
+      variable div_v   : unsigned(C_P + 3 downto 0);
+      variable rem2_v  : unsigned(C_P + 3 downto 0);
+      variable u_v     : signed(C_P + 4 downto 0);
+      variable q1_v    : signed(C_P + 4 downto 0);
+      variable q2_v    : signed(C_P + 4 downto 0);
+      variable q3_v    : signed(C_P + 4 downto 0);
+      variable d1_v    : signed(C_P + 4 downto 0);
+      variable d2_v    : signed(C_P + 4 downto 0);
+      variable d3_v    : signed(C_P + 4 downto 0);
       variable prec_v  : natural;
       variable emin_v  : integer;
       variable kept_v  : unsigned(C_P downto 0);
@@ -494,6 +523,9 @@ begin
          esum_r   <= to_integer(ea_r + eb_r);
          emin0_r  <= to_integer(ea_r + eb_r) >= C_EMIN;
          emin1_r  <= to_integer(ea_r + eb_r) + 1 >= C_EMIN;
+
+         div_v  := shift_left(resize(mb_r, C_P + 4), C_DIV_PAD);
+         div3_r <= div_v + shift_left(div_v, 1);
 
          if op_r = OP_FTOW then
             bits_v := C_W / 2;
@@ -868,21 +900,21 @@ begin
                   when OP_DIV =>
                      rem_r   <= resize(ma_r, C_P + 4);
                      quo_r   <= (others => '0');
-                     cnt_r   <= C_P + 2;
+                     cnt_r   <= C_P + 2 + C_DIV_PAD;
                      state_r <= DIV_ST;
 
                   when OP_SQRT =>
                      -- The radicand has two bits above the point: the
                      -- significand, shifted left by 1 if the exponent is odd.
                      if ea_r(0) = '1' then
-                        rad_r <= ma_r & '0';
+                        rad_r <= resize(ma_r & '0', C_RAD + 1);
                      else
-                        rad_r <= '0' & ma_r;
+                        rad_r <= resize('0' & ma_r, C_RAD + 1);
                      end if;
                      rem_r   <= (others => '0');
                      quo_r   <= (others => '0');
                      e_r     <= shift_right(ea_r, 1);
-                     cnt_r   <= C_P + 1;
+                     cnt_r   <= C_P + 1 + C_SQRT_PAD;
                      mode_r  <= rnd_r;
                      state_r <= SQRT_ST;
 
@@ -1059,7 +1091,13 @@ begin
                end if;
 
             -- DIV: P + 2 bits of the quotient of the significands, which is
-            -- between 1/2 and 2, so that P + 1 of them are significant.
+            -- between 1/2 and 2, so that P + 1 of them are significant. A
+            -- step gives a bit of 1 and leaves 2(R - D) if the remainder R
+            -- is at least the divisor D, and else a bit of 0 and 2R. A
+            -- cycle takes two steps. After a first bit of 0, the second
+            -- is 1 if 2R >= D. After a first bit of 1, it is 1 if
+            -- 2(R - D) >= D, which is 2R >= 3D. So the three comparisons
+            -- and the three differences all start from registers.
             when DIV_ST =>
                if cnt_r = 0 then
                   acc_v := (others => '0');
@@ -1072,18 +1110,39 @@ begin
                   s_r     <= sa_r xor sb_r;
                   state_r <= NORM_ST;
                else
-                  if rem_r >= mb_r then
-                     rem_r <= shift_left(rem_r - mb_r, 1);
-                     quo_r <= quo_r(C_P downto 0) & '1';
+                  div_v  := shift_left(resize(mb_r, C_P + 4), C_DIV_PAD);
+                  rem2_v := shift_left(rem_r, 1);
+                  if rem_r >= div_v then
+                     if rem2_v >= div3_r then
+                        rem_r <= shift_left(rem2_v - div3_r, 1);
+                        quo_r <= quo_r(C_P - 1 downto 0) & "11";
+                     else
+                        rem_r <= shift_left(rem_r - div_v, 2);
+                        quo_r <= quo_r(C_P - 1 downto 0) & "10";
+                     end if;
+                  elsif rem2_v >= div_v then
+                     rem_r <= shift_left(rem2_v - div_v, 1);
+                     quo_r <= quo_r(C_P - 1 downto 0) & "01";
                   else
-                     rem_r <= shift_left(rem_r, 1);
-                     quo_r <= quo_r(C_P downto 0) & '0';
+                     rem_r <= shift_left(rem_r, 2);
+                     quo_r <= quo_r(C_P - 1 downto 0) & "00";
                   end if;
-                  cnt_r <= cnt_r - 1;
+                  cnt_r <= cnt_r - 2;
                end if;
 
             -- SQRT: P + 1 bits of the root, the first of them 1, as the
-            -- radicand is at least 1.
+            -- radicand is at least 1. A step takes the next two bits of
+            -- the radicand in below the remainder R, and with the root so
+            -- far, Q, gives a bit of 1 and leaves that less 4Q + 1 if it
+            -- is at least 4Q + 1. A cycle takes two steps. With the next
+            -- four bits of the radicand below R in U, the first bit is 1
+            -- if U >= 16Q + 4. After a first bit of 0, the second is 1 if
+            -- U >= 8Q + 1. After a first bit of 1, the root is 2Q + 1, and
+            -- the second is 1 if U - (16Q + 4) >= 8Q + 5, which is
+            -- U >= 24Q + 9. So the three differences all start from
+            -- registers, and their signs are the comparisons. Before the
+            -- last cycle, Q has at most P - 1 bits, and R, which is at
+            -- most 2Q, at most P.
             when SQRT_ST =>
                if cnt_r = 0 then
                   acc_v := (others => '0');
@@ -1094,16 +1153,30 @@ begin
                   acc_r   <= acc_v;
                   state_r <= NORM_ST;
                else
-                  tr_v  := shift_left(rem_r, 2) + resize(rad_r(C_P downto C_P - 1), C_P + 4);
-                  rad_r <= shift_left(rad_r, 2);
-                  if tr_v >= shift_left(resize(quo_r, C_P + 4), 2) + 1 then
-                     rem_r <= tr_v - (shift_left(resize(quo_r, C_P + 4), 2) + 1);
-                     quo_r <= quo_r(C_P downto 0) & '1';
+                  u_v   := signed('0' & rem_r(C_P - 1 downto 0) & rad_r(C_RAD downto C_RAD - 3));
+                  q1_v  := signed(resize(quo_r(C_P - 2 downto 0) & "001", C_P + 5));
+                  q2_v  := signed(resize(quo_r(C_P - 2 downto 0) & "0100", C_P + 5));
+                  q3_v  := signed(resize(quo_r(C_P - 2 downto 0) & "1000", C_P + 5));
+                  d1_v  := u_v - q1_v;
+                  d2_v  := u_v - q2_v;
+                  d3_v  := u_v - q3_v - q1_v;
+                  rad_r <= shift_left(rad_r, 4);
+                  if d2_v(C_P + 4) = '0' then
+                     if d3_v(C_P + 4) = '0' then
+                        rem_r <= resize(unsigned(d3_v), C_P + 4);
+                        quo_r <= quo_r(C_P - 1 downto 0) & "11";
+                     else
+                        rem_r <= resize(unsigned(d2_v), C_P + 4);
+                        quo_r <= quo_r(C_P - 1 downto 0) & "10";
+                     end if;
+                  elsif d1_v(C_P + 4) = '0' then
+                     rem_r <= resize(unsigned(d1_v), C_P + 4);
+                     quo_r <= quo_r(C_P - 1 downto 0) & "01";
                   else
-                     rem_r <= tr_v;
-                     quo_r <= quo_r(C_P downto 0) & '0';
+                     rem_r <= resize(unsigned(u_v), C_P + 4);
+                     quo_r <= quo_r(C_P - 1 downto 0) & "00";
                   end if;
-                  cnt_r <= cnt_r - 1;
+                  cnt_r <= cnt_r - 2;
                end if;
 
             -- FMOD: long division of the significands, which keeps only the

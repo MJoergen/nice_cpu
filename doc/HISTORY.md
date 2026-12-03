@@ -1304,4 +1304,49 @@ the `timing` flow. The seven runs of `make timing-spread UNIT=fpu` left
 0.521, 1.033, and 1.101 ns, their least, median, and most, in the
 `default` flow, and 0.772, 1.030, and 1.159 ns in the `timing` flow, and
 4 of the 7 met the budget in each. The FPU took 10132 LUTs and 2920
-registers, where 10760 and 2923 now.
+registers, where 10760 and 2923 after it.
+
+## One step of `DIV` and `SQRT` in a cycle
+
+Until 2026-12-03, the FPU's arithmetic unit took one step of `DIV` or
+`SQRT` in a cycle (#164): a bit of the quotient in each of 55 cycles,
+and a bit of the root in each of 54. From its request to the ACK of the
+read of `FPU_STATUS`, `DIV` took some 68 cycles, where some 41 now,
+`SQRT` 67, where 40, and `ISQRT` 90, where 63. `tb_fpu_unit` ran twice,
+without the run of the format with an odd precision.
+
+A call took these cycles, on the operands of the tables above:
+
+| Function | Before | After | |
+|---|---|---|---|
+| `SIN` | 607 | 607 | |
+| `COS` | 610 | 610 | |
+| `TAN` | 822 | 810 | −1% |
+| `ASIN` | 592 | 543 | −8% |
+| `ACOS` | 557 | 513 | −8% |
+| `ATAN` | 536 | 522 | −3% |
+| `ATAN2` | 800 | 754 | −6% |
+| `LN` | 570 | 543 | −5% |
+| `LOG2` | 734 | 707 | −4% |
+| `LOG10` | 780 | 753 | −3% |
+| `EXP` | 528 | 501 | −5% |
+| `POW2` | 701 | 674 | −4% |
+| `POW` | 1925 | 1871 | −3% |
+| `HYPOT` | 244 | 217 | −11% |
+
+The most cycles of each in `tb_fpu` were 81 and 76 for `DIV` and `SQRT`,
+91 for `ISQRT`, 4321 for `SIN`, 4382 for `COS`, 4625 for `TAN`, 791 for
+`ASIN`, 687 for `ACOS`, 666 for `ATAN`, 949 for `ATAN2`, 635 for `LN`,
+787 for `LOG2`, 834 for `LOG10`, 584 for `EXP`, 730 for `POW2`, 2053 for
+`POW`, and 382 for `HYPOT`. `float.c` took 532231 cycles on the
+pipelined core, and 289452 with `--inline-fpu`, and `pipecycles.py`
+counted 69 cycles for a long command of the FPU, which gave 533407 and
+276427.
+
+With one step in a cycle, `make timing UNIT=fpu` left +1.071 ns on the
+FPU's own paths in the `default` flow and +0.832 ns in the `timing`
+flow. The seven runs of `make timing-spread UNIT=fpu` left 0.766, 0.971,
+and 1.130 ns, their least, median, and most, in the `default` flow, and
+0.631, 0.853, and 1.108 ns in the `timing` flow, and 2 and 1 of the 7
+met the budget. The FPU took 10760 LUTs and 2923 registers, where 11088
+and 2976 now.

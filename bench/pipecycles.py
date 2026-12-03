@@ -445,7 +445,7 @@ class Model:
                  div_skip: int = 8, shift_late: int = 1, shift_reg: int = 1,
                  sum_wait: int = 1, dest_adjust: int = 1, read_late: int = 1,
                  read_bus: int = 1, slave_gap: int = 1, fpu_op: int = 13,
-                 fpu_long: int = 69) -> None:
+                 fpu_long: int = 42) -> None:
         self.mem = mem
         self.bp = max(2, ibuf // 2)
         self.flush, self.early, self.agen = flush, early, agen
@@ -1531,13 +1531,13 @@ DEFAULT_TESTS = [
     fpu_default("MUL", 0x12, 13),
     fpu_default("FLOOR", 0x20, 13),
     fpu_default("SCALE2", 0x38, 13),
-    # --fpu-long, 69, for DIV, SQRT, ISQRT, FMOD, SCALE10, and DIGITS.
-    fpu_default("DIV", 0x13, 69),
-    fpu_default("SQRT", 0x14, 69),
-    fpu_default("ISQRT", 0x1A, 69),
-    fpu_default("FMOD", 0x1D, 69),
-    fpu_default("SCALE10", 0x39, 69),
-    fpu_default("DIGITS 15", 0x0F3A, 69),
+    # --fpu-long, 42, for DIV, SQRT, ISQRT, FMOD, SCALE10, and DIGITS.
+    fpu_default("DIV", 0x13, 42),
+    fpu_default("SQRT", 0x14, 42),
+    fpu_default("ISQRT", 0x1A, 42),
+    fpu_default("FMOD", 0x1D, 42),
+    fpu_default("SCALE10", 0x39, 42),
+    fpu_default("DIGITS 15", 0x0F3A, 42),
     # The stack commands, a cycle.
     fpu_default("DUP", 0x02, 1),
     fpu_default("DROP 2", 0x0203, 1),
@@ -1632,9 +1632,9 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--fpu-op", type=int, default=13, metavar="N",
                     help="cycles the FPU is busy with a command other than a stack command or "
                          "one of --fpu-long (13)")
-    ap.add_argument("--fpu-long", type=int, default=69, metavar="N",
+    ap.add_argument("--fpu-long", type=int, default=42, metavar="N",
                     help="cycles the FPU is busy with DIV, SQRT, ISQRT, FMOD, SCALE10, or "
-                         "DIGITS (69)")
+                         "DIGITS (42)")
     ap.add_argument("--phases", type=int, metavar="N",
                     help="fail unless each program reads INSTR_LO around N phases")
     ap.add_argument("--against", metavar="FILE",

@@ -327,7 +327,7 @@ MICROARCH.md §3 to §5:
   out from the operands in the trace;
 - the FPU of DEVICES.md §11, `hdl/src/fpu.vhd`, by averages: a command
   keeps it busy for a cycle if it is a stack command, `--fpu-long`
-  cycles (69) for `DIV`, `SQRT`, `ISQRT`, `FMOD`, `SCALE10`, and
+  cycles (42) for `DIV`, `SQRT`, `ISQRT`, `FMOD`, `SCALE10`, and
   `DIGITS`, and `--fpu-op` cycles (13) for the others. The FPU takes
   each access into a register and serves it in the next cycle at the
   earliest, with its ACK in the cycle after; every access but a read of
@@ -610,14 +610,14 @@ from the emulator:
 On the pipelined core, `make core CORE_PROGRAMS=float` gives:
 
     phase      instructions       cycles  result
-    convert          40743       107744  97943df8  ok
+    convert          40743       104288  97943df8  ok
     dot32             4686        14187  c0c723f7  ok
     dot64             6309        15824  ba3319ea  ok
-    mandel          106727       357746  4c25faf9  ok
-    norm             11077        36730  7703cd00  ok
-    total           169542       532231
+    mandel          106727       355370  4c25faf9  ok
+    norm             11077        32410  7703cd00  ok
+    total           169542       522079
 
-That is 3.14 cycles per instruction. `make cycles` gives 533407. The
+That is 3.08 cycles per instruction. `make cycles` gives 523039. The
 FPU's unit takes 10 cycles for an `ADD` and 12 for a `MUL` of normal
 operands, and the FPU about 2 more for the command. Issue
 [#164](https://github.com/MJoergen/nice_cpu/issues/164) lists ways to
@@ -637,8 +637,8 @@ more, and the emulator gives:
     total            84393        84523
 
 That is 50% fewer instructions than with the calls. On the pipelined core
-it takes 289452 cycles, 46% fewer than 532231, at 3.43 per instruction,
-and `make cycles` gives 276427. The top-level `make slow` runs `float`
+it takes 279300 cycles, 47% fewer than 522079, at 3.31 per instruction,
+and `make cycles` gives 266059. The top-level `make slow` runs `float`
 and `float_inline` on both cores, and `release.py figures` checks that
 this section quotes their cycles on the pipelined core.
 

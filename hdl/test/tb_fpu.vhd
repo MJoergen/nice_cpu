@@ -65,36 +65,38 @@ architecture simulation of tb_fpu is
    -- gives no time, some twice what they take. DIGITS, which §11.5 gives up
    -- to some 2600, takes at most 2603 on the slowest values that a scan
    -- found (test/fpu_slow_vectors.py), and its bound is 20% above that,
-   -- as are those of SIN and COS, at most 4382, TAN, at most 4625, ASIN,
-   -- 791, ACOS, 687, ATAN, 666, ATAN2, 949, LN, 635, LOG2, 787, LOG10,
-   -- 834, EXP, 584, POW2, 730, POW, 2053, and HYPOT, 382.
+   -- as are those of SIN and COS, at most 4355, TAN, at most 4571, ASIN,
+   -- 710, ACOS, 606, ATAN, 639, ATAN2, 895, LN, 608, LOG2, 760, LOG10,
+   -- 807, EXP, 557, POW2, 703, POW, 1999, and HYPOT, 355. The bounds of
+   -- DIV, SQRT, and ISQRT, which take at most 54, 49, and 64, are below
+   -- what they took with one step in a cycle, 81, 76, and 91.
    -- A command of the stack, and a number that is not a command, takes a
    -- few cycles.
    function bound (num : natural) return natural is
    begin
       case num is
          when 16#10# to 16#12# => return 60;
-         when 16#13# | 16#14# | 16#1E# => return 120;
-         when 16#1A# => return 150;
+         when 16#13# | 16#14# => return 70;
+         when 16#1A# => return 80;
          when 16#1D# => return 2400;
          when 16#39# => return 1500;
          when 16#3A# => return 3130;
-         when 16#17# to 16#19# | 16#1B# | 16#1C# | 16#20# to 16#24# | 16#28# to 16#2B# | 16#38# |
-              16#3B# to 16#3D# | 16#60# to 16#65# => return 120;
+         when 16#17# to 16#19# | 16#1B# | 16#1C# | 16#1E# | 16#20# to 16#24# | 16#28# to 16#2B# |
+              16#38# | 16#3B# to 16#3D# | 16#60# to 16#65# => return 120;
          when 16#66# | 16#67# => return 200;
-         when 16#40# | 16#41# => return 5260;
-         when 16#42# => return 5550;
-         when 16#43# => return 950;
-         when 16#44# => return 830;
-         when 16#45# => return 800;
-         when 16#46# => return 1140;
-         when 16#48# => return 770;
-         when 16#49# => return 950;
-         when 16#4A# => return 1010;
-         when 16#4C# => return 710;
-         when 16#4D# => return 880;
-         when 16#4E# => return 2470;
-         when 16#4F# => return 460;
+         when 16#40# | 16#41# => return 5230;
+         when 16#42# => return 5490;
+         when 16#43# => return 860;
+         when 16#44# => return 730;
+         when 16#45# => return 770;
+         when 16#46# => return 1080;
+         when 16#48# => return 730;
+         when 16#49# => return 920;
+         when 16#4A# => return 970;
+         when 16#4C# => return 670;
+         when 16#4D# => return 850;
+         when 16#4E# => return 2400;
+         when 16#4F# => return 430;
          when others => return 30;
       end case;
    end function bound;

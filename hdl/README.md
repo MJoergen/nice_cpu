@@ -348,16 +348,18 @@ below, and its self-test in `make test` compares them with the tables.
 The FPU with `UNIT=fpu`, on 2026-12-03, with the start of a function in
 a register (#194), X and Y in registers (#211), the reduction of a huge
 argument of `SIN`, `COS`, and `TAN` (#185), the steps of the functions
-as `emulator/test/fpu_seq.py` compiles them, and a step that starts the
-arithmetic unit itself (#164):
+as `emulator/test/fpu_seq.py` compiles them, a step that starts the
+arithmetic unit itself, and two steps of `DIV` and `SQRT` in a cycle
+(#164):
 
 | MEGA65, 10 ns | FPU | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.766, 0.971, 1.130 ns | 8.205, 8.444, 8.613 ns | 7.958 ns in all | 2 of 7 |
-| `timing` flow | 0.631, 0.853, 1.108 ns | 5.882, 6.780, 7.208 ns | 7.958 ns in all | 1 of 7 |
+| `default` flow | 0.498, 0.852, 1.034 ns | 7.759, 8.329, 8.614 ns | 7.958 ns in all | 2 of 7 |
+| `timing` flow | 0.765, 0.920, 0.979 ns | 5.918, 7.050, 7.532 ns | 7.958 ns in all | 0 of 7 |
 
 So the budget of 1.0 ns on the FPU's own paths lies inside the range of
-both flows. The start of a function comes from a register, so the order
+the `default` flow, and 0.021 ns above that of the `timing` flow. The
+start of a function comes from a register, so the order
 of the functions does not decide the slack. X and Y are registers that
 follow each change of the stack, and the stack's RAM is read only at
 addresses from registers. doc/HISTORY.md has the figures of the FPU
@@ -755,7 +757,11 @@ operation in the cycle after the one that forms its result, goes from
 unpacking straight to the operation if no operand is subnormal, and
 skips the state that shifts a subnormal result where there is nothing
 to shift. For `XMUL` it multiplies once: the error comes from the
-product it still has.
+product it still has. It takes two steps of `DIV` or `SQRT` in a cycle,
+two bits of the quotient or of the root. It forms the results of the
+second step for both values of the first bit beside the first step, all
+from registers, so that no step waits for the one before it, and takes
+a step more first where the number of steps is odd.
 
 So the FPU holds a request for as long as a command runs, up to some
 4600 cycles for `TAN` of a huge argument, the longest. A pause and a
@@ -777,30 +783,30 @@ after it, which adds some 6 (What the tests check):
 | `ADD`, `SUB`, and `MUL` | 31 |
 | `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`, `FROMBCD`, and `SCALE2` | 29 to 42 |
 | `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 52 to 54 |
+| `DIV` and `SQRT` | 54 and 49 |
 | `XMUL` | 61 |
-| `DIV` and `SQRT` | 81 and 76 |
+| `ISQRT` | 64 |
 | `IDIV` and `MOD` | 87 and 86 |
-| `ISQRT` | 91 |
 | `SCALE10` | 984 |
 | `FMOD` | 2114 |
 | `DIGITS` | 2603 |
-| `SIN` and `COS` | 4321 and 4382 |
-| `TAN` | 4625 |
-| `ASIN` and `ACOS` | 791 and 687 |
-| `ATAN` and `ATAN2` | 666 and 949 |
-| `LN`, `LOG2`, and `LOG10` | 635, 787, and 834 |
-| `EXP` and `POW2` | 584 and 730 |
-| `POW` | 2053 |
-| `HYPOT` | 382 |
+| `SIN` and `COS` | 4294 and 4355 |
+| `TAN` | 4571 |
+| `ASIN` and `ACOS` | 710 and 606 |
+| `ATAN` and `ATAN2` | 639 and 895 |
+| `LN`, `LOG2`, and `LOG10` | 608, 760, and 807 |
+| `EXP` and `POW2` | 557 and 703 |
+| `POW` | 1999 |
+| `HYPOT` | 355 |
 
 `make timing UNIT=fpu` places the FPU alone, out of context
 ([Timing](#timing)). On the MEGA65, with all the functions of
-DEVICES.md §11.3 (#182), it leaves +1.071 ns on its own paths with the
-default flow, where the budget is 1.0 ns, and +8.613 ns at its inputs
-and +7.958 ns at its outputs; with the timing flow, it leaves +0.832 ns.
+DEVICES.md §11.3 (#182), it leaves +0.498 ns on its own paths with the
+default flow, where the budget is 1.0 ns, and +7.955 ns at its inputs
+and +7.958 ns at its outputs; with the timing flow, it leaves +0.767 ns.
 One run is no measure of the FPU: the medians of
-`make timing-spread UNIT=fpu` are 0.971 and 0.853 ns
-([Timing](#timing)). It takes 10760 LUTs, 2923 registers, 5 DSPs, and
+`make timing-spread UNIT=fpu` are 0.852 and 0.920 ns
+([Timing](#timing)). It takes 11088 LUTs, 2976 registers, 5 DSPs, and
 5.5 block RAMs, the ROMs of the functions and their constants: more
 LUTs than the pipelined core.
 
@@ -1100,7 +1106,7 @@ each other in order, and that reset clears the operands.
 
 `tb_fpu_unit` checks the arithmetic unit of the FPU, `src/fpu_unit.vhd`,
 against the model of the emulator, `emulator/test/fpu_model.py`, which
-computes each result exactly with fractions. It runs twice. The small run
+computes each result exactly with fractions. It runs three times. The small run
 gives the unit a format of 4 bits of exponent and 3 of fraction, and a
 short format of 3 and 2, and multiplies 3 bits at a time. It checks every
 operation on every operand or pair of operands of that format: 752750
@@ -1114,6 +1120,14 @@ and 17 bits, as in the FPU, and 3000 random operands or pairs of each
 operation, drawn so that the special values, the subnormals, the limits
 of the exponent, and close exponents come often. `make
 run/fpu_unit/wide FPU_UNIT_WIDE=20000 FPU_UNIT_SEED=2` runs more.
+The odd run gives it a format of 3 bits of exponent and 4 of fraction,
+and the short format of 3 and 2, and checks `DIV` and `SQRT` on every
+operand or pair of operands: 131840 results. The unit takes two steps of
+`DIV` or `SQRT` in a cycle, and a step more first where their number is
+odd, which the parity of the precision decides. That of the small
+format is 4 bits, so `SQRT` takes the step more there, and that of this
+format 5, odd as the 53 of binary64, so `DIV` takes it here, as in the
+FPU: the two runs check both ways of each on every operand.
 
 `tb_fpu` checks the FPU, `src/fpu.vhd`, with the vectors of the model,
 `emulator/test/fpu_vectors.py`, which the emulator replays too. A line is

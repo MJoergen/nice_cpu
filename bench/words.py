@@ -12,8 +12,9 @@ and is counted as it is. OPTIONS are options for nicewasm, in one argument, such
 routines, are defined as 0 with .EQU first. A constant takes a whole word
 whatever its value (ISA.md §2.3),
 so that changes no size. The count is the words the assembler emits for
-the module, its instructions and data. The words that .RES reserves, such
-as the linear memory, are not counted. One line per module: its name and
+the module, its instructions and data, and the padding of .ALIGN, which
+depends on where the module starts: here at 0. The words that .RES
+reserves, such as the linear memory, are not counted. One line per module: its name and
 its words, and then OPTIONS, if given. With --minus, the words are those
 of the module less those of BASE, translated with the same OPTIONS, and the
 line ends with "less" and BASE's name.
@@ -46,7 +47,7 @@ def words(lines: List[str], name: str) -> int:
         if not missing:
             if errors:
                 sys.exit("\n".join(errors))
-            return len(a.words)
+            return sum(1 for _ in a.output())
         defined += missing
 
 
@@ -61,18 +62,21 @@ def translate(wasm: str, tmp: str, options: List[str]) -> List[str]:
 # --test: a snippet whose words are counted by hand. An instruction is one
 # word, and each constant one more (ISA.md §2.3): MOVE R1, 0x1234 is 2, and
 # the CALL of the undefined label is 1, the distance in the instruction
-# word (ISA.md §5.3). .RES emits nothing, and .DAT one word. So 4 words.
+# word (ISA.md §5.3). .RES emits nothing, and .DAT one word. .ALIGN 2 at
+# 3 emits a word of 0, and at 14, after the .RES, none. So 5 words.
 TEST = """                MOVE    R1, 0x1234
                 CALL    __helper
+                .ALIGN  2
                 .RES    10
+                .ALIGN  2
 x               .DAT    7
 """
 
 
 def test() -> None:
     n = words(TEST.splitlines(keepends=True), "test")
-    if n != 4:
-        sys.exit(f"FAIL words.py --test: {n} words, expected 4")
+    if n != 5:
+        sys.exit(f"FAIL words.py --test: {n} words, expected 5")
     print("PASS words.py --test")
 
 

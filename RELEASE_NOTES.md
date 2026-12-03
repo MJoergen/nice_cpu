@@ -44,7 +44,7 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V3.2 (2026-12-02)
+## V3.2 (2026-12-03)
 
 The character screen is 80×32, and its chunky mode 160×128 pixels,
 which fill the 1280×1024 of NiceMonMEGA65's display (#229). The

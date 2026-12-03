@@ -74,6 +74,7 @@ SIGN_N          .EQU    0x10000000      ; the N flag in R14 (ISA.md §9.2)
 ; main: prints the header, runs each phase through run, prints the total,
 ; and returns the number of phases with a wrong result.
 
+                .ALIGN  2
 _main           PUSH    R7
                 PUSH    R8
                 PUSH    R9
@@ -134,6 +135,7 @@ _main           PUSH    R7
 ; are those between the two reads of INS_LO: the read of INS_HI, the two of
 ; the call, and the phase with its return.
 
+                .ALIGN  2
 run             MOVE    @run.name, R1
                 MOVE    @run.expect, R3
                 MOVE    @run.cyc_lo, @CYC_LO
@@ -178,6 +180,7 @@ run             MOVE    @run.name, R1
 ; puts: prints the string at R1, one character per word, up to its 0.
 ; Uses R1 and R2.
 
+                .ALIGN  2
 puts            MOVE[M] R2, @R1++
         ?Z      RET
                 MOVE    @CONSOLE, R2
@@ -186,10 +189,12 @@ puts            MOVE[M] R2, @R1++
 ; print_u64: prints R2:R1 in decimal, right-aligned in 12 characters. Uses
 ; the 64-bit division of the math unit, and R1-R4.
 
+                .ALIGN  2
 print_u64
                 MOVE    R3, digits.end
                 MOVE    @MPU_D_LO, 10
                 MOVE    @MPU_D_HI, 0
+                .ALIGN  2
 pu.loop         MOVE    @MPU_C_LO, R1
                 MOVE    @MPU_C_HI, R2
                 ADD     @--R3, @UDIV64_R_LO, 48
@@ -202,6 +207,7 @@ pu.loop         MOVE    @MPU_C_LO, R1
                 SUB[M]  R4, 12, R4      ; the spaces before them
         ?C      JMP     pu.out          ; more than 12 digits
         ?Z      JMP     pu.out
+                .ALIGN  2
 pu.pad          MOVE    @CONSOLE, 32
                 DEC[M]  R4, R4
         ?!Z     JMPR    pu.pad
@@ -210,8 +216,10 @@ pu.out          MOVE    R1, R3
 
 ; print_hex: prints R1 as 8 hex digits. Uses R1-R3.
 
+                .ALIGN  2
 print_hex
                 MOVE    R3, 8
+                .ALIGN  2
 ph.loop         ROL     R1, R1, 4
                 AND     R2, R1, 15
                 ADD     R2, R2, 48
@@ -230,11 +238,13 @@ ph.loop         ROL     R1, R1, 4
 ; the loops are unrolled by two. The buffer gets both words of 512 values
 ; and the array the high word of 1024 more.
 
+                .ALIGN  2
 rng64           MOVE    R1, 0x7F4A7C15  ; the seed
                 MOVE    R2, 0x9E3779B9
                 MOVE    R7, buf
                 MOVE    R8, 256         ; pairs of values
                 MOVE    @MPU_B, 0x4F6CDD1D  ; the multiplier's low word
+                .ALIGN  2
 rng.buf
                 ; x ^= x >> 12
                 SHR     R3, R1, 12
@@ -300,6 +310,7 @@ rng.buf
 
                 MOVE    R7, arr
                 MOVE    R8, 512
+                .ALIGN  2
 rng.arr
                 SHR     R3, R1, 12
                 SHL     R4, R2, 20
@@ -358,7 +369,9 @@ rng.arr
 ; crc32: the table first, with the bit shifted out going to C and the
 ; polynomial applied under ?C, then the sum, four bytes from each word.
 
+                .ALIGN  2
 crc32           MOVE    R3, table
+                .ALIGN  2
 crc.tab         SUB     R2, R3, table   ; the index
                 0>C[M]  R2, R2, 1
         ?C      XOR     R2, R2, 0xEDB88320
@@ -383,6 +396,7 @@ crc.tab         SUB     R2, R3, table   ; the index
                 MOVE    R1, 0xFFFFFFFF  ; the crc
                 MOVE    R3, buf
                 MOVE    R5, BUF_WORDS
+                .ALIGN  2
 crc.sum         MOVE    R2, @R3++
                 XOR     R4, R1, R2
                 AND     R4, R4, 255
@@ -414,14 +428,17 @@ crc.sum         MOVE    R2, @R3++
 ; left or right with one conditional instruction. The walk is recursive,
 ; with the hash in R3, and the call for the right child is a tail call.
 
+                .ALIGN  2
 bst             MOVE    R9, arr
                 MOVE    R10, arr+ARR_WORDS
                 MOVE    R11, nodes      ; the next free node
                 MOVE    @root, 0
+                .ALIGN  2
 bst.ins         MOVE    R1, @R9++       ; the key
                 MOVE    R2, root        ; the link
                 MOVE[M] R3, @R2         ; the node it points to
         ?Z      JMP     bst.new
+                .ALIGN  2
 bst.walk
                 CMP     R1, @R3         ; key - node's key
         ?Z      JMP     bst.dup
@@ -446,6 +463,7 @@ bst.next
                 MOVE    R1, R3
                 RET
 
+                .ALIGN  2
 bst.dup         ADD     @1[R3], @1[R3], 1  ; the key is there: count it
                 JMP     bst.next
 
@@ -453,6 +471,7 @@ bst.dup         ADD     @1[R3], @1[R3], 1  ; the key is there: count it
 ; which it returns in R3. Uses R1 and R2. The call for a child is two
 ; conditional instructions, skipped for a null child, and the one for the
 ; right child is a tail call.
+                .ALIGN  2
 bst.walkf
                 PUSH    R1
                 PUSH    R2
@@ -477,9 +496,11 @@ bst.walkf
 ; larger child is chosen with conditional moves, and the signed comparisons
 ; use the N-after-V trick of ISA.md §9.2.
 
+                .ALIGN  2
 heapsort
                 MOVE    R2, ARR_WORDS   ; n
                 MOVE    R8, 511         ; i = n / 2 - 1
+                .ALIGN  2
 hs.build
                 MOVE    R1, R8
                 CALL    hs.sift
@@ -487,6 +508,7 @@ hs.build
         ?!C     JMPR    hs.build        ; until i was 0
 
                 MOVE    R2, ARR_WORDS-1  ; end
+                .ALIGN  2
 hs.ext          MOVE    R3, @arr
                 MOVE    @arr, @arr[R2]
                 MOVE    @arr[R2], R3
@@ -500,6 +522,7 @@ hs.ext          MOVE    R3, @arr
                 MOVE    R2, arr
                 MOVE    R4, @arr        ; the previous element
                 MOVE    R6, ARR_WORDS
+                .ALIGN  2
 hs.chk          MOVE    R3, @R2++
                 CMP     R3, R4
         ?V      XOR     R14, R14, SIGN_N
@@ -511,6 +534,7 @@ hs.chk          MOVE    R3, @R2++
         ?!Z     JMPR    hs.chk
                 MOVE    R1, R5
 hs.ret          RET
+                .ALIGN  2
 hs.bad          MOVE    R1, 0
                 RET
 
@@ -518,6 +542,7 @@ hs.bad          MOVE    R1, 0
 ; a[i] is loaded once, in R6: after a swap it is the value at the new i.
 ; The loop is unrolled by two, with i in R1 and then in R5, so that the
 ; new i needs no move. l = 2i + 1 is one instruction, with 1[R1] = i + 1.
+                .ALIGN  2
 hs.sift         MOVE    R6, @arr[R1]    ; a[i]
 hs.loop         ADD     R3, R1, 1[R1]   ; l
                 CMP     R3, R2
@@ -562,6 +587,7 @@ hs.cmp2         CMP     R6, R4
 ; top two values is one instruction, since the sources are read, with
 ; their side effects, before the destination is written (ISA.md §5).
 
+                .ALIGN  2
 vm              MOVE    R2, vm.prog
                 MOVE    R3, vm.stack+16
                 MOVE    @vm.cells, 0    ; i
@@ -569,39 +595,49 @@ vm              MOVE    R2, vm.prog
                 MOVE    @vm.cells+2, VM_LOOPS  ; n
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.halt         MOVE    R1, @vm.cells+1
                 RET
+                .ALIGN  2
 vm.push         MOVE    @--R3, @R2++
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.load         MOVE    R4, @R2++
                 MOVE    @--R3, @vm.cells[R4]
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.store
                 MOVE    R4, @R2++
                 MOVE    @vm.cells[R4], @R3++
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.add          ADD     @R3, @R3++, @R3
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.mul          MOVE    @MPU_A, @R3++
                 MOVE    @MPU_B, @R3
                 MOVE    @R3, @UMUL_LO
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.xor          XOR     @R3, @R3++, @R3
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.dup          MOVE    @--R3, @R3
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.jnz          MOVE    R4, @R2++
                 TST     @R3++
         ?!Z     MOVE    R2, vm.prog[R4]
                 MOVE    R1, @R2++
                 JMP     @vm.disp[R1]
+                .ALIGN  2
 vm.lt           MOVE    R4, @R3++       ; b
                 CMP     @R3, R4         ; a - b
                 MOVE    @R3, 0
@@ -625,10 +661,12 @@ vm.prog         .DAT    2, 1, 1, 31, 5, 2, 0, 6, 3, 1  ; acc = (acc * 31) ^ i
 ; sort compares two strings a word at a time, the join copies with MOVE[M]
 ; and stops on the 0 it copied, and the length is the distance covered.
 
+                .ALIGN  2
 strings         MOVE    R12, buf        ; the 16 bytes of the string
                 MOVE    R8, pool        ; where the next string goes
                 MOVE    R9, strs
                 MOVE    R10, STR_COUNT
+                .ALIGN  2
 str.make
                 MOVE    @R9++, R8
                 MOVE    R7, R12
@@ -641,6 +679,7 @@ str.make
                 MOVE    @MPU_B, 26
                 SHR     R4, R4, 8       ; byte 1 is next
                 MOVE    R11, 3          ; bytes left in R4
+                .ALIGN  2
 str.ch          AND     R5, R4, 255
                 MOVE    @MPU_A, R5
                 ADD     @R8++, @UDIV_R, 97  ; 'a' + byte % 26
@@ -652,15 +691,18 @@ str.ch          AND     R5, R4, 255
 :               MOVE    R4, @R7++
                 MOVE    R11, 4
                 JMP     str.ch
+                .ALIGN  2
 :               MOVE    @R8++, 0
                 DEC[M]  R10, R10
         ?!Z     JMPR    str.make
 
                 MOVE    R9, 1           ; j
+                .ALIGN  2
 str.outer
                 MOVE    R10, @strs[R9]  ; the string to place
                 MOVE    R11, R9         ; k
                 JMP     str.inner
+                .ALIGN  2
 str.diff
         ?N      JMP     str.place       ; strs[k - 1] is smaller
                 MOVE    @strs[R11], @strs[R12]
@@ -671,11 +713,13 @@ str.inner
                 SUB     R12, R11, 1
                 MOVE    R1, @strs[R12]  ; strs[k - 1]
                 MOVE    R2, R10
+                .ALIGN  2
 str.cmp         SUB[M]  R4, @R1++, @R2++
         ?!Z     JMPR    str.diff        ; the strings differ: mostly taken
                 TST     @-1[R1]         ; the character, 0 at the end
         ?!Z     JMPR    str.cmp
                 JMP     str.place       ; equal
+                .ALIGN  2
 str.place
                 MOVE    @strs[R11], R10
                 ADD     R9, R9, 1
@@ -685,8 +729,10 @@ str.place
                 MOVE    R2, joined
                 MOVE    R9, strs
                 MOVE    R10, STR_COUNT
+                .ALIGN  2
 str.join
                 MOVE    R1, @R9++
+                .ALIGN  2
 str.copy
                 MOVE[M] @R2++, @R1++
         ?!Z     JMPR    str.copy
@@ -697,6 +743,7 @@ str.copy
 
                 MOVE    R1, joined
                 MOVE    R6, 0           ; the matches of "ab"
+                .ALIGN  2
 str.scan
                 MOVE[M] R3, @R1++
         ?Z      JMP     str.hash
@@ -706,11 +753,13 @@ str.scan
         ?Z      ADD     R6, R6, 1
                 JMP     str.scan
 
+                .ALIGN  2
 str.hash
                 MOVE    @MPU_B, FNV_PRIME
                 MOVE    R5, FNV_BASIS
                 MOVE    R1, joined
                 MOVE    R8, R7
+                .ALIGN  2
 str.fnv         XOR     @MPU_A, R5, @R1++
                 MOVE    R5, @UMUL_LO
                 DEC[M]  R8, R8

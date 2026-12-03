@@ -21,8 +21,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "assembler"))
 import niceasm  # noqa: E402
-from nicewasm import (SHORT_LOOP, Ins, Item, Label, anonymous_labels, duplicate_tails,  # noqa: E402
-                      early_exit, hoist_into_slots, instr, predict_back_edges, pseudo,
+from nicewasm import (SHORT_LOOP, Ins, Item, Label, align_targets, anonymous_labels,  # noqa: E402
+                      duplicate_tails, early_exit, hoist_into_slots, instr, predict_back_edges, pseudo,
                       tail_calls)
 
 
@@ -285,7 +285,42 @@ def anonymous_short_loops() -> None:
     assert assembled(out) == assembled(lines)
 
 
-CASES: List[Callable[[], None]] = [anonymous_short_loops, pseudo_instructions, far_labels_keep_the_long_form,
+def aligned_targets() -> None:
+    """align_targets puts .ALIGN 2 (ISA.md §10.3) before the labels of
+    entries, those of functions and routines and the cases of a br_table,
+    that nothing falls into, and before the heads of loops that a JMPR
+    jumps back to, by name or as ':' on the line of an instruction. Not
+    before a label that code falls into, a case too, out-of-line code
+    after the return, nor a label that a .DAT after a call names. Each of them is
+    then at an even address."""
+    ret = instr("RET")
+    lines = ["; Function 0", "W.f0", instr("MOVE", "R1", "5"),                 # 0
+             ":               SUB[M]  R1, R1, 1", instr("?!Z JMPR", ":-"),    # 3
+             instr("CALL", "W.f1"), instr(".DAT", "W.f0.T"),                  # 5
+             "W.f0.T", instr("MOVE", "R2", "1"),                              # 7
+             "W.f0.L0", instr("SUB[M]", "R2", "R2", "1"),                     # 9
+             instr("?!Z JMPR", "W.f0.L0"), ret,                               # 11
+             "W.f0.A0", instr("MOVE", "R1", "7"), ret,                        # 13
+             "_f1", "; Function 1", "W.f1", instr("CMP", "R1", "2"),          # 16
+             instr("?!C JMP", "W.f1.L0"), instr("JMP", "@W.f1.T[R1]"),        # 20
+             "W.f1.T", instr(".DAT", "W.f1.L1"), instr(".DAT", "W.f1.L2"),    # 22
+             instr(".DAT", "W.f1.L0"),                                        # 25
+             "W.f1.L1", instr("MOVE", "R1", "3"),                             # 26
+             "W.f1.L2", instr("MOVE", "R1", "4"), instr("JMP", "W.f1.L0"),    # 28
+             "W.f1.L0", ret, "W.data", instr(".DAT", "1")]                    # 31
+    out = align_targets(lines, {"W.f0", "W.f1", "_f1"})
+    align = instr(".ALIGN", "2")
+    want = list(lines)
+    for k in (31, 26, 16, 9, 3, 1):  # from the end, so that the indexes hold
+        want.insert(k, align)
+    assert out == want, out
+    asm = niceasm.Assembler()
+    assert not asm.run(["                MOVE    R1, R2"] + out, "test")
+    for name in ("W.f0", "_f1", "W.f1", "W.f0.L0", "W.f1.L1", "W.f1.L0"):
+        assert asm.labels[name] % 2 == 0, (name, asm.labels[name])
+
+
+CASES: List[Callable[[], None]] = [aligned_targets, anonymous_short_loops, pseudo_instructions, far_labels_keep_the_long_form,
                                    predicted_back_edge, hoist_after_write, hoist_after_jump, tail_call_plain,
                                    tail_call_data, no_tail_copies_in_stubs, early_exit_flags,
                                    early_exit_call]

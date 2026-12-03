@@ -661,3 +661,28 @@ A function's label, a label that starts with `_`, and a label that a
 names. A stub after the epilogue names the start of its access, with a
 `.DAT` or in `R2`, and jumps back from afar, so a loop with a checked
 access keeps those labels.
+
+Last, `.ALIGN 2` (ISA.md §10.3) goes before the labels that a jump
+reaches more often than falling through does, so that they are at even
+addresses. After a jump to an odd address, the pipelined core's first
+pair of words holds one word of the code there, which costs a cycle
+when that code starts with an instruction of two words
+(doc/MICROARCH.md §3). The labels are those of the runtime's rule
+([runtime/ABI.md](../runtime/ABI.md)), in translated code:
+
+- An entry that nothing falls into: a function's label, with its
+  export's label before it, the label of a routine of nicewasm's own,
+  such as `W.copy`, and a case of a `br_table`, a label in the table
+  of addresses after its jump. Its padding never runs.
+- A label that a `JMPR` jumps back to, the head of a loop. Its padding
+  runs once each time the loop starts, and each round gains the cycle.
+
+Nothing falls into a label when the statement before it is a jump or a
+return without a condition, or data. No other label gets the padding:
+not a join after an `if`, nor the place where out-of-line code jumps
+back to, as falling through reaches them more often, and the padding
+would run there. Not the out-of-line code after the epilogue, which is
+cold, nor a label that a `.DAT` after a call names, which tells where a
+trap happens. With every target of a jump at an even address, `bench.c`
+takes 1.9 % more cycles on the pipelined core, for the padding that
+runs. By the rule it takes 0.8 % fewer, and its code grows by 0.7 %.

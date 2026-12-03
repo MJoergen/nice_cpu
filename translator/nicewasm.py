@@ -959,6 +959,81 @@ def pseudo(lines: List[str], far: bool = False) -> List[str]:
     return out
 
 
+STATEMENT = re.compile(r" {8}(\?\S+)? *([.A-Z][\w\[\]]*)(?: +([^;]*?))? *(?:;.*)?\Z")
+
+
+def align_targets(lines: List[str], entries: Set[str]) -> List[str]:
+    """The output with .ALIGN 2 (ISA.md §10.3) before the labels that a
+    jump reaches more often than falling through does, so that they are at
+    even addresses, which the pipelined core reaches with no lost cycle
+    (doc/MICROARCH.md §3). Those are the entries, the labels of functions
+    and routines in entries and those of a br_table's table of addresses,
+    when nothing falls into them, and the labels that a JMPR jumps back
+    to, the heads of loops. Nothing falls into a label when the statement
+    before it is a jump or a return without a condition, or data. The
+    .ALIGN goes before the first of the labels at the same address. The
+    code that a jump from out-of-line code goes back to, or where branches
+    join, gets none, as falling through reaches it more often, and neither
+    does the out-of-line code, which is cold. A label in a .DAT after a
+    call names where a trap happens, not where a jump goes."""
+    def split(line: str) -> Tuple[Optional[str], Optional[Tuple[str, str, str]]]:
+        """The label of a line, if any, and its statement: condition,
+        mnemonic, and operands. anonymous_labels puts a ':' on the line of
+        the instruction after it."""
+        if line == ":" or LABEL_LINE.match(line):
+            return line, None
+        label = None
+        if line.startswith(":"):
+            label, line = ":", " " + line[1:]
+        m = STATEMENT.match(line)
+        return label, None if m is None else (m.group(1) or "", m.group(2), m.group(3) or "")
+
+    parsed = [split(line) for line in lines]
+    anon = [k for k, (label, _) in enumerate(parsed) if label == ":"]
+    names = {lines[k]: k for k, (label, _) in enumerate(parsed) if label not in (None, ":")}
+    heads: Set[int] = set()
+    tables: Set[str] = set()
+    in_table = False  # after the jump of a br_table, in its .DAT lines
+    for k, (_, st) in enumerate(parsed):
+        if st is None:
+            continue
+        cond, op, ops = st
+        if op == "JMPR":
+            if re.fullmatch(r":-+", ops):
+                heads.add([a for a in anon if a <= k][-(len(ops) - 1)])
+            elif names.get(ops, k) < k:
+                heads.add(names[ops])
+        if op == ".DAT" and in_table:
+            tables.update(LABEL_NAME.findall(ops))
+        else:
+            in_table = op == "JMP" and ops.startswith("@") and "[" in ops
+    align: Set[int] = set()
+    group: List[int] = []
+    ends = True  # nothing falls into the next label
+    falls = True
+    for k, (label, st) in enumerate(parsed):
+        if label is not None:
+            if not group:
+                falls = not ends
+            group.append(k)
+        if st is None:
+            continue
+        cond, op, ops = st
+        if group and not op.startswith("."):
+            called = any(lines[g] in entries or lines[g] in tables for g in group)
+            if not falls and called or any(g in heads for g in group):
+                align.add(group[0])
+        group = []
+        ends = (op.startswith(".") or not cond and (op in ("JMP", "RET", "HALT")
+                                                     or op == "MOVE" and ops.startswith("R15,")))
+    out: List[str] = []
+    for k, line in enumerate(lines):
+        if k in align:
+            out.append(instr(".ALIGN", "2"))
+        out.append(line)
+    return out
+
+
 # Short loops (anonymous_labels): a jump back over at most this many
 # instructions.
 SHORT_LOOP = 10
@@ -3166,8 +3241,11 @@ class Translator:
                            .replace("W.CAP", str(self.cap)).replace("W.", self.prefix)
                            .replace("___wasm_memory", self.mem) for line in HELPERS[name]]
         out += self.table()
+        entries = {self.func_label(n_imports + i) for i in range(len(self.m.codes))}
+        entries.update(*self.labels.values())
+        entries.update(self.prefix + name[2:] for name in self.helpers)
         if self.ram is not None:
-            return anonymous_labels(pseudo(out + self.ram_layout(runs)))
+            return align_targets(anonymous_labels(pseudo(out + self.ram_layout(runs))), entries)
         if self.m.globals:
             out += ["", "; Globals"]
             for i, g in enumerate(self.m.globals):
@@ -3206,7 +3284,8 @@ class Translator:
                 out.append(instr(".RES", str((self.cap - pages) * WORDS_PER_PAGE)))
             if self.windows:
                 out += ["; The word after the memory, for the check of ___wasm_start", "W.end"]
-        return anonymous_labels(pseudo(out, self.memory_words(runs) >= FAR_MEMORY))
+        return align_targets(anonymous_labels(pseudo(out, self.memory_words(runs) >= FAR_MEMORY)),
+                             entries)
 
     def memory_words(self, runs: List[Tuple[int, Union[int, List[int]]]]) -> int:
         """The words of the memory in the output, which lie between the

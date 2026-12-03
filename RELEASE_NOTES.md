@@ -44,6 +44,114 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
+## V3.3 (2026-12-03)
+
+The functions of the FPU take fewer cycles on the cores (#164): `HYPOT`
+43% fewer, `SIN`, `COS`, and `TAN` some 30%, and the others 21 to 24%,
+with the results and flags of `V3.2`. Their steps are fewer, and the FPU
+runs a step of arithmetic in 13 cycles, where 18. Of the commands that a
+program writes, `ADD`, `SUB`, `MUL`, `DIV`, and `SQRT` take 3 cycles
+less, and `XMUL` 11. The debug link stays version `0x10`.
+
+**Upgrade notes.**
+
+- **The FPU is faster** (#164), and its ports are unchanged, so a
+  system builds it as before. A call with typical operands takes these
+  cycles in the mean, from its command to the ACK of the read of
+  `FPU_STATUS` after it: `HYPOT` 244, where 425, `SIN` 607, where 869,
+  `TAN` 822, where 1152, `LN` 570, where 736, `EXP` 528, where 676,
+  and `POW` 1925, where 2525. doc/HISTORY.md has each function.
+- **The results and flags of a function are those of `V3.2`**, in the
+  emulator and on the cores. A program runs the same on a system with
+  the FPU of an earlier release, such as NiceMonMEGA65 until it
+  follows, only slower.
+- **`TAN` takes 13 values of the stack above its operand**, where 14
+  (DEVICES.md §11.3), so only `POW` needs 15 values in all. Where
+  fewer than the k values of a function are free, it may drop more of
+  the deepest values than it did: `SIN` of 0 on a full stack drops
+  three, where two. A program that leaves k values free sees no
+  change.
+- **A watchdog may wait less.** The FPU's longest command, `TAN` of a
+  huge argument, takes 4625 cycles, where 6108, and `DIGITS` 2603,
+  where 3182. A pause and a step of the debug link wait that long.
+- **Timing**, out of context on the MEGA65, on 2026-12-03. The FPU
+  leaves 1.071 ns on its own paths in the default flow, where its
+  budget is 1.0 ns, and 0.832 ns in the timing flow, where it left
+  0.460 and 0.811 ns. Over the seven orders of its functions of `make
+  timing-spread UNIT=fpu`, the medians are 0.971 and 0.853 ns, where
+  1.026 and 0.879, each inside the range of its runs, and the budget
+  lies inside the range of both flows. It still meets 100 MHz. The FPU
+  takes 10760 LUTs and 2923 registers, where 10090 and 2919, and its
+  5.5 block RAMs. The cores are unchanged.
+
+**Specification and documents**
+
+- ISA.md is unchanged.
+- DEVICES.md §11.3 has the 13 values of `TAN`, and says where the
+  steps of a function test at another place than its C code does: the
+  arithmetic stays in the order of C, so a result has C's bits. It has
+  the order of the tests of `HYPOT`. §11.5 has the times of the
+  commands and the functions.
+- MICROARCH.md, hdl/README.md, bench/README.md, and runtime/README.md
+  follow with the cycles.
+- HISTORY.md has the steps of the functions and the cycles of a step
+  as they were in `V3.2`, function by function, with the FPU's timing.
+
+**Emulator (`niceemu`)**
+
+- The functions of the FPU run in fewer steps (#164): 7214 in all,
+  where 7530, with 250 constants, where 252. `HYPOT` tests the range
+  of the larger operand first, takes the two exponents only where the
+  smaller operand times 2^64 is below the larger, exchanges its
+  operands, where it took `MAX` and `MIN`, and multiplies by its scale
+  only where it scaled. `SIN`, `COS`, and `TAN` take |X| once, and
+  their reduction by π/2 nests its ranges as musl's `__rem_pio2.c`
+  does.
+- The compiler of the steps, `test/fpu_seq.py`, pushes the operands in
+  the order of the source, tests a value against 0 with `JZ` on the
+  value, makes a call at the end of a function a tail call, leaves the
+  results of `XMUL` in place, and threads a jump to a jump.
+- The new steps gave the bits and flags of the old ones on 94950
+  calls, and the model's `HYPOT` those of musl's `hypot.c`, built for
+  the host, on 99066 pairs. `fpu_model_test.py` runs each function on
+  a stack with exactly k values free, and compares k with DEVICES.md.
+  `fpu_vectors.py` has three directed lines for the limits of `HYPOT`,
+  and `DEAD_WAYS`, the ways of a `JZ` that no operand takes. The probe
+  `fpufunc` has the three values that `SIN` drops on a full stack.
+
+**Benchmarks**
+
+- `float.c` takes 532231 cycles on the pipelined core, where 555477,
+  and 289452 with `--inline-fpu`, where 315206, which now saves 46%.
+- The cycle model's averages for the FPU are `--fpu-op 13` and
+  `--fpu-long 69`, where 16 and 72. `make cycles` gives 533407 and
+  276427: `float.c` within 1% of the core, and within 5% with
+  `--inline-fpu`, where 4%.
+
+**FPGA cores (`hdl/`)**
+
+- The FPU runs a step of a function in fewer cycles (#164). A step
+  that is `ADD`, `SUB`, `MUL`, `DIV`, `XMUL`, `SQRT`, `TRUNC`,
+  `NEAREST`, `ITOF`, `GETEXP`, or `GETMANT` pops its operands and
+  starts the arithmetic unit in the cycle that reads the step. Two
+  bits of the step word mark it, which `fpu_seq.py` sets. `NEG` and
+  `ABS` push their result in the cycle that forms it, and so do `MIN`,
+  `MAX`, and `CMP` of operands that are no NaN.
+- The arithmetic unit, `fpu_unit.vhd`, gives DONE a cycle earlier,
+  goes from unpacking straight to the operation if no operand is
+  subnormal, and skips the state that shifts a subnormal result where
+  there is nothing to shift. `XMUL` multiplies once: with the unit's
+  new input `keep_i`, `MULERR` takes the product that `MUL` left.
+- A step of `ADD`, `SUB`, or `MUL` takes 13 cycles, where 18, of
+  `XMUL` 26, where 39, and of `SQRT` 62, where 67. The most cycles of
+  `tb_fpu` are 31 for `ADD`, `SUB`, and `MUL`, where 32, 61 for
+  `XMUL`, where 68, 81 and 76 for `DIV` and `SQRT`, where 83 and 79,
+  4625 for `TAN`, where 6108, 2053 for `POW`, where 2674, and 382 for
+  `HYPOT`, where 498. hdl/README.md has each command, and `tb_fpu`
+  bounds each function 20% above its most.
+- `tb_fpu_unit` runs `MULERR` once more after `MUL` of the same
+  operands, with `keep_i`: 752750 results, where 654062.
+
 ## V3.2 (2026-12-03)
 
 The character screen is 80×32, and its chunky mode 160×128 pixels,

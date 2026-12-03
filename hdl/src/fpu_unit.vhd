@@ -60,7 +60,9 @@
 --   P + 1 is odd, a step more comes first, which gives a bit of 0.
 -- * FMOD subtracts the significand of B from that of A, shifted, for each
 --   bit of the difference of their exponents, as long division does, and
---   keeps the remainder, which is exact.
+--   keeps the remainder, which is exact. Its steps are those of DIV, with
+--   DIV's divisor, two in each cycle, and one alone where their number is
+--   odd.
 -- * INTEGRAL rounds on the grid of the whole numbers, and rounds the
 --   result again, exactly, in the main format.
 -- * The conversions to an integer shift the significand right until the
@@ -139,7 +141,8 @@ architecture synthesis of fpu_unit is
    -- DIV then divides by twice the divisor, which gives a bit of 0 and
    -- then the bits of the quotient, with twice the remainder. SQRT then
    -- has two bits of 0 above the radicand, whose step leaves a root and a
-   -- remainder of 0.
+   -- remainder of 0. FMOD has DIV's divisor, so it doubles its dividend
+   -- with it, and halves the remainder it leaves.
    constant C_DIV_PAD  : natural := (C_P + 2) mod 2;
    constant C_SQRT_PAD : natural := (C_P + 1) mod 2;
 
@@ -456,8 +459,9 @@ architecture synthesis of fpu_unit is
    signal quo_r : unsigned(C_P + 1 downto 0);
    signal rad_r : unsigned(C_RAD downto 0);
 
-   -- Three times the divisor of DIV, formed in every cycle for DIV_ST,
-   -- which comes after DISPATCH_ST, which does not change B.
+   -- Three times the divisor of DIV and FMOD, formed in every cycle for
+   -- DIV_ST and FMOD_ST, which come after DISPATCH_ST, which does not
+   -- change B.
    signal div3_r : unsigned(C_P + 3 downto 0);
 
    signal res_r   : std_logic_vector(C_W - 1 downto 0) := (others => '0');
@@ -490,6 +494,9 @@ begin
       variable tr_v    : unsigned(C_P + 3 downto 0);
       variable div_v   : unsigned(C_P + 3 downto 0);
       variable rem2_v  : unsigned(C_P + 3 downto 0);
+      variable ge_v    : boolean;
+      variable two_v   : unsigned(C_P + 3 downto 0);
+      variable qq_v    : unsigned(1 downto 0);
       variable u_v     : signed(C_P + 4 downto 0);
       variable q1_v    : signed(C_P + 4 downto 0);
       variable q2_v    : signed(C_P + 4 downto 0);
@@ -526,6 +533,31 @@ begin
 
          div_v  := shift_left(resize(mb_r, C_P + 4), C_DIV_PAD);
          div3_r <= div_v + shift_left(div_v, 1);
+
+         -- The two steps of a cycle of DIV_ST and FMOD_ST, formed here for
+         -- both. A step gives a bit of 1 and leaves 2(R - D) if the
+         -- remainder R is at least the divisor D, and else a bit of 0 and
+         -- 2R. After a first bit of 0, the second is 1 if 2R >= D. After
+         -- a first bit of 1, it is 1 if 2(R - D) >= D, which is
+         -- 2R >= 3D. So the three comparisons and the three differences
+         -- all start from registers.
+         rem2_v := shift_left(rem_r, 1);
+         ge_v   := rem_r >= div_v;
+         if ge_v then
+            if rem2_v >= div3_r then
+               two_v := shift_left(rem2_v - div3_r, 1);
+               qq_v  := "11";
+            else
+               two_v := shift_left(rem_r - div_v, 2);
+               qq_v  := "10";
+            end if;
+         elsif rem2_v >= div_v then
+            two_v := shift_left(rem2_v - div_v, 1);
+            qq_v  := "01";
+         else
+            two_v := shift_left(rem_r, 2);
+            qq_v  := "00";
+         end if;
 
          if op_r = OP_FTOW then
             bits_v := C_W / 2;
@@ -923,7 +955,7 @@ begin
                         res_r   <= a_r;
                         state_r <= DONE_ST;
                      else
-                        rem_r   <= resize(ma_r, C_P + 4);
+                        rem_r   <= shift_left(resize(ma_r, C_P + 4), C_DIV_PAD);
                         cnt_r   <= to_integer(ea_r - eb_r);
                         state_r <= FMOD_ST;
                      end if;
@@ -1091,13 +1123,8 @@ begin
                end if;
 
             -- DIV: P + 2 bits of the quotient of the significands, which is
-            -- between 1/2 and 2, so that P + 1 of them are significant. A
-            -- step gives a bit of 1 and leaves 2(R - D) if the remainder R
-            -- is at least the divisor D, and else a bit of 0 and 2R. A
-            -- cycle takes two steps. After a first bit of 0, the second
-            -- is 1 if 2R >= D. After a first bit of 1, it is 1 if
-            -- 2(R - D) >= D, which is 2R >= 3D. So the three comparisons
-            -- and the three differences all start from registers.
+            -- between 1/2 and 2, so that P + 1 of them are significant,
+            -- two steps in a cycle, as formed above.
             when DIV_ST =>
                if cnt_r = 0 then
                   acc_v := (others => '0');
@@ -1110,23 +1137,8 @@ begin
                   s_r     <= sa_r xor sb_r;
                   state_r <= NORM_ST;
                else
-                  div_v  := shift_left(resize(mb_r, C_P + 4), C_DIV_PAD);
-                  rem2_v := shift_left(rem_r, 1);
-                  if rem_r >= div_v then
-                     if rem2_v >= div3_r then
-                        rem_r <= shift_left(rem2_v - div3_r, 1);
-                        quo_r <= quo_r(C_P - 1 downto 0) & "11";
-                     else
-                        rem_r <= shift_left(rem_r - div_v, 2);
-                        quo_r <= quo_r(C_P - 1 downto 0) & "10";
-                     end if;
-                  elsif rem2_v >= div_v then
-                     rem_r <= shift_left(rem2_v - div_v, 1);
-                     quo_r <= quo_r(C_P - 1 downto 0) & "01";
-                  else
-                     rem_r <= shift_left(rem_r, 2);
-                     quo_r <= quo_r(C_P - 1 downto 0) & "00";
-                  end if;
+                  rem_r <= two_v;
+                  quo_r <= quo_r(C_P - 1 downto 0) & qq_v;
                   cnt_r <= cnt_r - 2;
                end if;
 
@@ -1180,33 +1192,41 @@ begin
                end if;
 
             -- FMOD: long division of the significands, which keeps only the
-            -- remainder, for each bit of the difference of the exponents.
+            -- remainder, a step for each bit of the difference of the
+            -- exponents, and then a subtraction with no shift. The steps
+            -- are those of DIV, two in a cycle, and the last alone where
+            -- their number is odd. The divisor is DIV's too, twice B
+            -- where DIV takes a step more, so the remainder is twice
+            -- FMOD's there.
             when FMOD_ST =>
                if cnt_r = 0 then
-                  if rem_r >= mb_r then
-                     tr_v := rem_r - mb_r;
+                  if ge_v then
+                     tr_v := rem_r - div_v;
                   else
                      tr_v := rem_r;
                   end if;
-                  -- The remainder is 0 if it was B or 0, which needs no
-                  -- subtraction.
-                  if rem_r = mb_r or rem_r = 0 then
+                  -- The remainder is 0 if it was the divisor or 0, which
+                  -- needs no subtraction.
+                  if rem_r = div_v or rem_r = 0 then
                      res_r   <= zero_of(sa_r);
                      state_r <= DONE_ST;
                   else
                      acc_v := (others => '0');
-                     acc_v(C_N - 1 downto C_N - C_P) := tr_v(C_P - 1 downto 0);
+                     acc_v(C_N - 1 downto C_N - C_P) := tr_v(C_P - 1 + C_DIV_PAD downto C_DIV_PAD);
                      acc_r   <= acc_v;
                      e_r     <= eb_r;
                      state_r <= NORM_ST;
                   end if;
-               else
-                  if rem_r >= mb_r then
-                     rem_r <= shift_left(rem_r - mb_r, 1);
+               elsif cnt_r = 1 then
+                  if ge_v then
+                     rem_r <= shift_left(rem_r - div_v, 1);
                   else
-                     rem_r <= shift_left(rem_r, 1);
+                     rem_r <= rem2_v;
                   end if;
-                  cnt_r <= cnt_r - 1;
+                  cnt_r <= 0;
+               else
+                  rem_r <= two_v;
+                  cnt_r <= cnt_r - 2;
                end if;
 
             -- A conversion to an integer: ACC shifted right until its units

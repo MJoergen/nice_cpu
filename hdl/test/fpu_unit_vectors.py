@@ -33,12 +33,13 @@ after MUL of the same pair, where tb_fpu_unit starts it with KEEP, as
 XMUL of the FPU does, so that the unit takes the product it has.
 
 With --odd, the format has 3 bits of exponent and 4 of fraction, 8 bits
-in all, and only DIV and SQRT run, on every pair and every operand. The
-unit takes two steps of DIV or SQRT in a cycle, and a step more first
-where their number is odd, which the parity of the precision decides.
-The precision of this format is 5 bits, odd as the 53 of binary64, where
-that of the format above is 4. So DIV takes the step more here, as in
-the FPU, and SQRT there.
+in all, and only DIV, FMOD, and SQRT run, on every pair and every
+operand. The unit takes two steps of DIV or SQRT in a cycle, and a step
+more first where their number is odd, which the parity of the precision
+decides. The precision of this format is 5 bits, odd as the 53 of
+binary64, where that of the format above is 4. So DIV takes the step
+more here, as in the FPU, and SQRT there. FMOD has DIV's divisor, which
+is twice B where DIV takes the step more.
 
     fpu_unit_vectors.py [--wide COUNT [--seed S] | --odd] FILE"""
 
@@ -207,13 +208,14 @@ def vectors(wide: int, seed: int) -> Iterator[Line]:
 
 
 def steps() -> Iterator[Line]:
-    """DIV and SQRT, which take two steps in a cycle, on every pair and
-    every operand of the format."""
+    """DIV, FMOD, and SQRT, which take two steps in a cycle, on every
+    pair and every operand of the format."""
     values = list(range(1 << W))
     for a in values:
         for b in values:
             yield ("DIV", "EVEN", 0, a, b, 0, *F.div(a, b))
             yield ("DIV", "EVEN", 1, a, b, 0, *FS.div(a, b))
+            yield ("FMOD", "EVEN", 0, a, b, 0, *fmod(a, b))
     for a in values:
         yield ("SQRT", "EVEN", 0, a, 0, 0, *F.sqrt(a))
         yield ("SQRT", "EVEN", 1, a, 0, 0, *FS.sqrt(a))
@@ -225,7 +227,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="the vectors of tb_fpu_unit")
     ap.add_argument("--wide", type=int, default=0, metavar="COUNT")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--odd", action="store_true", help="DIV and SQRT of a format with an odd precision")
+    ap.add_argument("--odd", action="store_true", help="DIV, FMOD, and SQRT of a format with an odd precision")
     ap.add_argument("file")
     args = ap.parse_args()
     if args.wide and args.odd:

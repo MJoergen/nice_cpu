@@ -67,9 +67,10 @@ architecture simulation of tb_fpu is
    -- found (test/fpu_slow_vectors.py), and its bound is 20% above that,
    -- as are those of SIN and COS, at most 4355, TAN, at most 4571, ASIN,
    -- 710, ACOS, 606, ATAN, 639, ATAN2, 895, LN, 608, LOG2, 760, LOG10,
-   -- 807, EXP, 557, POW2, 703, POW, 1999, and HYPOT, 355. The bounds of
-   -- DIV, SQRT, and ISQRT, which take at most 54, 49, and 64, are below
-   -- what they took with one step in a cycle, 81, 76, and 91.
+   -- 807, EXP, 557, POW2, 703, POW, 1999, HYPOT, 355, and FMOD, 1066 on
+   -- the largest difference of the exponents. The bounds of DIV, SQRT,
+   -- ISQRT, and FMOD, which take at most 54, 49, 64, and 1066, are below
+   -- what they took with one step in a cycle, 81, 76, 91, and 2114.
    -- A command of the stack, and a number that is not a command, takes a
    -- few cycles.
    function bound (num : natural) return natural is
@@ -78,7 +79,7 @@ architecture simulation of tb_fpu is
          when 16#10# to 16#12# => return 60;
          when 16#13# | 16#14# => return 70;
          when 16#1A# => return 80;
-         when 16#1D# => return 2400;
+         when 16#1D# => return 1280;
          when 16#39# => return 1500;
          when 16#3A# => return 3130;
          when 16#17# to 16#19# | 16#1B# | 16#1C# | 16#1E# | 16#20# to 16#24# | 16#28# to 16#2B# |

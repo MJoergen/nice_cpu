@@ -1349,4 +1349,23 @@ flow. The seven runs of `make timing-spread UNIT=fpu` left 0.766, 0.971,
 and 1.130 ns, their least, median, and most, in the `default` flow, and
 0.631, 0.853, and 1.108 ns in the `timing` flow, and 2 and 1 of the 7
 met the budget. The FPU took 10760 LUTs and 2923 registers, where 11088
+and 2976 after it.
+
+## One step of `FMOD` in a cycle
+
+Until 2026-12-03, the FPU's arithmetic unit took one step of `FMOD` in a
+cycle (#164), a step for each bit of the difference of the exponents,
+with a comparison and a subtraction of its own. For a difference of d
+bits the unit took some d + 8 cycles, where some d / 2 + 8 now: 16 for
+8 bits, where 12, 54 for 47, where 31, and 2108 for the largest, 2098,
+where 1060. From its request to the ACK of the read of `FPU_STATUS`,
+the most of `FMOD` in `tb_fpu` was 2114 cycles, and its bound 2400. The
+odd run of `tb_fpu_unit` had `DIV` and `SQRT` only, 131840 results.
+
+With one step in a cycle, `make timing UNIT=fpu` left +0.498 ns on the
+FPU's own paths in the `default` flow and +0.767 ns in the `timing`
+flow. The seven runs of `make timing-spread UNIT=fpu` left 0.498, 0.852,
+and 1.034 ns, their least, median, and most, in the `default` flow, and
+0.765, 0.920, and 0.979 ns in the `timing` flow, and 2 and 0 of the 7
+met the budget. The FPU took 11088 LUTs and 2976 registers, where 11055
 and 2976 now.

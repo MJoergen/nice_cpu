@@ -455,7 +455,7 @@ architecture synthesis of fpu_unit is
 
    -- The divider, the root, and FMOD: the remainder, the quotient or the
    -- root, and the bits of the radicand still to take.
-   signal rem_r : unsigned(C_P + 3 downto 0);
+   signal rem_r : unsigned(C_P + 3 downto 0) := (others => '0');
    signal quo_r : unsigned(C_P + 1 downto 0);
    signal rad_r : unsigned(C_RAD downto 0);
 

@@ -390,8 +390,9 @@ def test_sound(tmp: str) -> None:
     sound's rate as they are, and writes them to a file. The writes land
     in consecutive samples, after silence. So the file is silence, then
     the model's samples from the first that is not silence. Where the
-    stream ran empty, the window put 50 ms of silence ahead of the next
-    samples, and where it held too many, it dropped them: each stretch
+    stream ran empty, the window put silence ahead of the next samples,
+    the device's buffer and 50 ms, and where it held too many, it dropped
+    them: each stretch
     after a silence of more than 100 samples must be the model's samples
     from a later point. The first must last 0.2 s. With --no-sound, no
     sound plays, and with no audio device, the run goes on after a

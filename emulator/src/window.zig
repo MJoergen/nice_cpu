@@ -20,27 +20,37 @@ const blink_ms = 250;
 
 /// The samples go to SDL in batches of this many.
 const batch = 512;
+/// The device's buffer: the samples it takes from the streams at a time,
+/// at its rate.
+const Buffer = struct {
+    frames: u32,
+    rate: u32,
+};
 /// The silence that goes ahead of the samples when a stream to the device
 /// is empty, at the start and after the samples came too late, so that
-/// the next ones come in time: 50 ms at the stream's rate.
-fn leadSamples(rate: u32) u32 {
-    return rate / 20;
+/// the next ones come in time: the device's buffer and 50 ms more, at the
+/// stream's rate. The device takes a buffer at a time, so the 50 ms are
+/// how late the samples may come.
+fn leadSamples(rate: u32, buf: Buffer) u32 {
+    return rate / 20 + @as(u32, @intCast(@as(u64, buf.frames) * rate / buf.rate));
 }
-/// A stream that holds more than this, 250 ms, as the samples came faster
-/// than the device plays them, starts again with the lead.
-fn mostSamples(rate: u32) u32 {
-    return rate / 4;
+/// A stream that holds more than this, 200 ms more than the lead, as the
+/// samples came faster than the device plays them, starts again with the
+/// lead.
+fn mostSamples(rate: u32, buf: Buffer) u32 {
+    return leadSamples(rate, buf) + rate / 5;
 }
 /// Pumped with the sound, the window looks for events no longer than this
 /// at a time, so that the samples go to the stream before the lead ends.
 const sound_look_ms = 10;
-const silence: [leadSamples(opm.sample_rate)][2]i16 = @splat(.{ 0, 0 });
+const silence: [batch][2]i16 = @splat(.{ 0, 0 });
 
 /// A stream of samples to the audio device, at its rate, which SDL
 /// converts to the device's, and the samples not yet in it.
 const Track = struct {
     stream: *c.SDL_AudioStream,
     rate: u32,
+    buffer: Buffer,
     held: [batch][2]i16 = undefined,
     held_len: usize = 0,
 
@@ -58,9 +68,14 @@ const Track = struct {
     /// stream is empty, or after a clear if it holds too many.
     fn flush(self: *Track) void {
         if (self.held_len == 0) return;
-        if (restartDue(c.SDL_GetAudioStreamQueued(self.stream), self.rate)) {
+        if (restartDue(c.SDL_GetAudioStreamQueued(self.stream), self.rate, self.buffer)) {
             _ = c.SDL_ClearAudioStream(self.stream);
-            _ = c.SDL_PutAudioStreamData(self.stream, &silence, @intCast(leadSamples(self.rate) * 4));
+            var left = leadSamples(self.rate, self.buffer);
+            while (left > 0) {
+                const n: u32 = @min(left, batch);
+                _ = c.SDL_PutAudioStreamData(self.stream, &silence, @intCast(n * 4));
+                left -= n;
+            }
         }
         _ = c.SDL_PutAudioStreamData(self.stream, &self.held, @intCast(self.held_len * 4));
         self.held_len = 0;
@@ -161,9 +176,15 @@ pub const Window = struct {
             c.SDL_QuitSubSystem(c.SDL_INIT_AUDIO);
             return;
         }
+        // Without the size of the device's buffer, the lead is the 50 ms.
+        var buffer: Buffer = .{ .frames = 0, .rate = 1 };
+        var got_spec: c.SDL_AudioSpec = undefined;
+        var frames: c_int = 0;
+        if (c.SDL_GetAudioDeviceFormat(device, &got_spec, &frames) and frames > 0 and got_spec.freq > 0)
+            buffer = .{ .frames = @intCast(frames), .rate = @intCast(got_spec.freq) };
         self.device = device;
-        self.synth = .{ .stream = streams[0].?, .rate = rates[0] };
-        self.player = .{ .stream = streams[1].?, .rate = rates[1] };
+        self.synth = .{ .stream = streams[0].?, .rate = rates[0], .buffer = buffer };
+        self.player = .{ .stream = streams[1].?, .rate = rates[1], .buffer = buffer };
         sound.sink = .{ .ctx = self, .put_fn = putSynth };
         player.sink = .{ .ctx = self, .put_fn = putPlayer };
     }
@@ -390,8 +411,8 @@ fn key(code: c.SDL_Keycode) ?keys.Key {
 
 /// Whether a stream at `rate` that holds `queued` bytes starts again with
 /// the lead: when it is empty, or holds more than `mostSamples`.
-fn restartDue(queued: c_int, rate: u32) bool {
-    return queued <= 0 or queued > mostSamples(rate) * 4;
+fn restartDue(queued: c_int, rate: u32, buf: Buffer) bool {
+    return queued <= 0 or queued > mostSamples(rate, buf) * 4;
 }
 
 fn noSound(what: []const u8) void {
@@ -430,14 +451,26 @@ test "Ctrl with a letter gives its control code, but not with Alt" {
     try testing.expectEqual(null, control(c.SDLK_F1, c.SDL_KMOD_LCTRL));
 }
 
+test "the lead is the device's buffer and 50 ms more" {
+    // A buffer of 2048 frames at 55930 Hz, as SDL's disk driver has, is
+    // 36.6 ms: 292 samples at 8000 Hz.
+    const disk: Buffer = .{ .frames = 2048, .rate = 55930 };
+    try testing.expectEqual(2796 + 2048, leadSamples(55930, disk));
+    try testing.expectEqual(400 + 292, leadSamples(8000, disk));
+    try testing.expectEqual(2796, leadSamples(55930, .{ .frames = 0, .rate = 1 }));
+    try testing.expectEqual(2796 + 2048 + 11186, mostSamples(55930, disk));
+    try testing.expectEqual(400 + 292 + 1600, mostSamples(8000, disk));
+}
+
 test "the stream starts again with the lead when it is empty or holds too much" {
-    const most: c_int = @intCast(mostSamples(opm.sample_rate) * 4);
-    try testing.expect(restartDue(0, opm.sample_rate));
-    try testing.expect(restartDue(-1, opm.sample_rate)); // SDL's error
-    try testing.expect(!restartDue(4, opm.sample_rate));
-    try testing.expect(!restartDue(most, opm.sample_rate));
-    try testing.expect(restartDue(most + 4, opm.sample_rate));
-    try testing.expect(restartDue(most, 8000));
+    const disk: Buffer = .{ .frames = 2048, .rate = 55930 };
+    const most: c_int = @intCast(mostSamples(opm.sample_rate, disk) * 4);
+    try testing.expect(restartDue(0, opm.sample_rate, disk));
+    try testing.expect(restartDue(-1, opm.sample_rate, disk)); // SDL's error
+    try testing.expect(!restartDue(4, opm.sample_rate, disk));
+    try testing.expect(!restartDue(most, opm.sample_rate, disk));
+    try testing.expect(restartDue(most + 4, opm.sample_rate, disk));
+    try testing.expect(restartDue(most, 8000, disk));
 }
 
 test "the samples of the sound go to the stream behind the lead (DEVICES §12.3)" {
@@ -450,7 +483,10 @@ test "the samples of the sound go to the stream behind the lead (DEVICES §12.3)
     defer w.close(testing.allocator);
     w.playSound(&cpu.sound, &cpu.pcm);
     const t = &(w.synth orelse return error.NoStream);
-    const lead = leadSamples(opm.sample_rate);
+    // The lead covers the dummy driver's buffer.
+    try testing.expect(t.buffer.frames > 0);
+    const lead = leadSamples(opm.sample_rate, t.buffer);
+    try testing.expect(lead > opm.sample_rate / 20);
     // Paused, the device takes nothing from the stream.
     try testing.expect(c.SDL_PauseAudioDevice(w.device));
     try testing.expectEqual(0, c.SDL_GetAudioStreamQueued(t.stream));
@@ -464,9 +500,10 @@ test "the samples of the sound go to the stream behind the lead (DEVICES §12.3)
     try testing.expectEqual(@as(c_int, @intCast((lead + batch + 3) * 4)), c.SDL_GetAudioStreamQueued(t.stream));
     // Too many start again with the lead: without, the stream would hold
     // more than mostSamples.
-    for (0..mostSamples(opm.sample_rate)) |_| cpu.sound.tick();
+    const most = mostSamples(opm.sample_rate, t.buffer);
+    for (0..most) |_| cpu.sound.tick();
     w.flush();
-    try testing.expect(c.SDL_GetAudioStreamQueued(t.stream) <= mostSamples(opm.sample_rate) * 4);
+    try testing.expect(c.SDL_GetAudioStreamQueued(t.stream) <= most * 4);
 }
 
 test "the player's samples go to their own stream, at their rate (DEVICES §12.7)" {
@@ -480,7 +517,8 @@ test "the player's samples go to their own stream, at their rate (DEVICES §12.7
     w.playSound(&cpu.sound, &cpu.pcm);
     const t = &(w.player orelse return error.NoStream);
     try testing.expect(c.SDL_PauseAudioDevice(w.device));
-    // At 8000 Hz: the batch goes in behind a lead of 400 samples.
+    // At 8000 Hz: the batch goes in behind a lead of 400 samples and the
+    // device's buffer at that rate.
     cpu.pcm.write(1, 8000);
     for (0..batch) |i| cpu.pcm.write(0, @intCast(i));
     for (0..batch) |_| cpu.pcm.tick();
@@ -488,7 +526,9 @@ test "the player's samples go to their own stream, at their rate (DEVICES §12.7
     var sp: c.SDL_AudioSpec = undefined;
     try testing.expect(c.SDL_GetAudioStreamFormat(t.stream, &sp, null));
     try testing.expectEqual(8000, sp.freq);
-    try testing.expectEqual(@as(c_int, (400 + batch) * 4), c.SDL_GetAudioStreamQueued(t.stream));
+    const lead = leadSamples(8000, t.buffer);
+    try testing.expect(lead > 400);
+    try testing.expectEqual(@as(c_int, @intCast((lead + batch) * 4)), c.SDL_GetAudioStreamQueued(t.stream));
     // A new rate puts the samples held at the old rate into the stream
     // first, then changes its format.
     cpu.pcm.tick();

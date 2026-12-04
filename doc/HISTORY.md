@@ -1407,3 +1407,20 @@ before the entries alone it left the heads of loops to chance, so that
 the raycaster with `RAY_FAST` took 0.95% more. On the multi-cycle core,
 which takes the same cycles at either parity, `bench.c` took 0.16% more
 cycles, for the padding that runs.
+
+## The silence ahead of the sound
+
+Until 2026-12-04, the window put 50 ms of silence ahead of the samples
+of the sound when the stream to the device was empty. The device takes
+the samples a buffer at a time, 2048 samples at 55930 Hz, 36.6 ms, on
+SDL's disk driver. So the stream held some 2700 to 3000 samples before
+the device took a buffer, and the samples could come only some 13 ms
+late. `test_sound` of `test/window.py` failed at times (#237): the
+stream ran empty once, after some 0.11 s, which is when the first
+redraw comes, and the first redraw took 5.6 to 8.9 ms, more than the
+later ones. With the first redraw held 40 ms longer, the stream ran
+empty in each of 4 runs. Since then the silence is the device's buffer
+and 50 ms, and 4 runs with the first redraw held 60 ms longer had no
+gap. Of 12 runs with 50 ms and no redraw held, 11 also had a gap at
+some 0.98 s, of which the cause was not found. The runs with the new
+silence had none.

@@ -262,11 +262,13 @@ The window plays the samples of the sound (DEVICES.md §12) on the
 default audio device, which SDL converts from the sound's rate, 55930 Hz,
 to the device's. It computes the samples up to now and gives them to SDL
 at least every 10 ms, also while it waits for an event and after the
-halt, as the sound plays on. Ahead of them goes 50 ms of silence, the
-latency, so that the next ones come in time. When the device has played
-every sample given, the next ones get the 50 ms again, and when more
-than 250 ms wait, as the samples come faster than the device plays them,
-those that wait are dropped, and the next ones get the 50 ms. The
+halt, as the sound plays on. Ahead of them goes silence, the latency, so
+that the next ones come in time: the device's buffer, which it takes at
+a time, and 50 ms more, by which the samples may be late. When the
+device has played every sample given, the next ones get the silence
+again, and when 200 ms more than the silence wait, as the samples come
+faster than the device plays them, those that wait are dropped, and the
+next ones get the silence. The
 samples keep the host's time, so they come at the device's rate. With
 `--step-time` they keep the time of the steps, so they sound right only
 at `--speed 1000000`. If no audio device can be opened, niceemu prints
@@ -275,8 +277,8 @@ at `--speed 1000000`. If no audio device can be opened, niceemu prints
 
 The samples of the sample player (DEVICES.md §12.7) go to a second
 stream on the same device, which SDL converts from the player's rate and
-mixes with the sound's. They get the same 50 ms ahead of them and the
-same limit of 250 ms, at their own rate. When the rate changes, the
+mixes with the sound's. They get the same silence ahead of them and the
+same limit, at their own rate. When the rate changes, the
 samples before go to the stream at the old rate, and the stream takes
 the new one from there.
 
@@ -322,7 +324,7 @@ and that a sprite shows over each mode while bit 8 is set. One more checks
 the size that a window scaled down to fit takes, for displays of
 several sizes. One more gives the
 samples of the sound to a stream on the dummy audio driver, paused, and
-checks the 50 ms ahead of them, and the drop of too many, and one more
+checks the silence ahead of them, and the drop of too many, and one more
 gives the sample player's to their own stream, and checks its rate and
 a change of it.
 `make window-test` runs these unit tests with `DISPLAY` and

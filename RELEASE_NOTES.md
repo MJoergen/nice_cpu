@@ -103,6 +103,11 @@ with a change of other code.
   window than without it. A loop that waits on a counter with more than
   64 steps a pass no longer sleeps, and keeps a host core busy while it
   waits, as without the window. Console reads keep their 1000 steps.
+- **The window's sound starts later by the device's buffer** (#237).
+  The silence ahead of the samples is the device's buffer and 50 ms,
+  where 50 ms, so that the samples may come 50 ms late without a gap.
+  With 50 ms alone, they could come only some 13 ms late on a device
+  that takes 2048 samples at a time.
 - **A watchdog may wait less.** The FPU's longest command, `TAN` of a
   huge argument, takes 4571 cycles, where 6108, and `DIGITS` 2603,
   where 3182. A pause and a step of the debug link wait that long.
@@ -193,6 +198,12 @@ with a change of other code.
   wait loop only within 64 steps of each other, where 1000 (#236). The
   unit tests of `Idle` and `test/window.py` have a program that reads
   `TIME_LO` every 204 steps, which no longer sleeps.
+- The window puts the device's buffer and 50 ms of silence ahead of the
+  samples of the sound and of the sample player, where 50 ms, and drops
+  those that wait when 200 ms more than that wait, where 250 ms (#237).
+  The unit tests check the silence for a buffer of 2048 samples at
+  55930 Hz. `test_sound` of `test/window.py` failed at times, when the
+  first redraw held the samples back.
 
 **Benchmarks**
 

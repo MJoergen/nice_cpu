@@ -151,6 +151,27 @@ def sim_command(sim: str, tool: str, build: str, unit: str, generics: list[str])
     return [tool, "--elab-run", "--std=08", "--workdir=" + build, unit, *generics]
 
 
+# The most that the simulator may write to stdout and stderr in a run of
+# tb_core. The pipelined core puts an address with metavalues on the bus
+# in some cycles, which the devices' memories warn of: the longest
+# program writes some 90 MB of that. A warning in every cycle, such as of
+# a comparison with a register that holds 'U', writes gigabytes in a long
+# run, more than the memory of a runner in CI holds. So the messages go
+# to a file, and a run that writes more than this fails.
+MESSAGES_LIMIT = 256 << 20
+
+
+def sim_messages(log: str, limit: int = MESSAGES_LIMIT) -> str:
+    """What the simulator wrote to stdout and stderr, from its file log, or
+    its size and its start if it is more than limit bytes."""
+    size = os.path.getsize(log)
+    with open(log, "rb") as f:
+        if size > limit:
+            start = f.read(2000).decode(errors="replace")
+            return f"the simulator wrote {size} bytes of messages, more than {limit}, from:\n" + start
+        return f.read().decode(errors="replace")
+
+
 def run_emulator(emu: str, binfile: str, opts: list[str]) -> str:
     """The trace and the output of "niceemu -t", and its exit status. A
     program may write any byte to the console, so the output is not
@@ -192,20 +213,21 @@ class Core:
         run_emulator's. generics are more -gNAME=VALUE options."""
         d = self.directory()
         trace = os.path.join(d, "core.out")
+        log = os.path.join(d, "sim.log")
         cmd = sim_command(self.sim, self.tool, self.build, "tb_core", [
             "-gG_CORE=" + self.core, "-gG_BIN_FILE=" + os.path.abspath(binfile),
             "-gG_TRACE_FILE=" + trace, *generics,
         ])
         if os.path.exists(trace):
             os.remove(trace)
-        with JOBSERVER.slot():
-            r = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        with JOBSERVER.slot(), open(log, "wb") as f:
+            r = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
         if not os.path.exists(trace):
-            return f"no trace from {self.sim}, exit {r.returncode}\n" + r.stdout + r.stderr
+            return f"no trace from {self.sim}, exit {r.returncode}\n" + sim_messages(log)
         with open(trace, errors="replace") as f:
             out = f.read()
-        if r.returncode not in (0, 2, 3):
-            out += r.stdout + r.stderr
+        if r.returncode not in (0, 2, 3) or os.path.getsize(log) > MESSAGES_LIMIT:
+            out += sim_messages(log)
         return out + f"exit {r.returncode}\n"
 
     def clean(self) -> None:
@@ -227,7 +249,9 @@ def difference(expected: str, got: str) -> str | None:
 def self_test(make: str) -> None:
     """The jobserver client against pipes with tokens in them and with
     none, a named pipe, descriptors that are not pipes, and make itself,
-    the program that make names, on hdl/Makefile's jobserver-probe."""
+    the program that make names, on hdl/Makefile's jobserver-probe, and
+    the reading of the simulator's messages."""
+    import pathlib
     import sys
     import tempfile
     import time
@@ -310,6 +334,19 @@ def self_test(make: str) -> None:
     out, status = probe("-n")
     assert out.endswith("test/core_runs.py --probe\n") and out.count("\n") == 1 and status == 0, out
     assert probe("-q") == ("", 1), probe("-q")
+
+    # The simulator's messages: all of a few, and of too many the size and
+    # the start, which make the run differ from the emulator's.
+    with tempfile.TemporaryDirectory() as d:
+        log = os.path.join(d, "sim.log")
+        pathlib.Path(log).write_bytes(b"** Warning: 0ms+0: metavalue\n")
+        assert sim_messages(log) == "** Warning: 0ms+0: metavalue\n", sim_messages(log)
+        assert sim_messages(log, 29) == "** Warning: 0ms+0: metavalue\n", sim_messages(log, 29)
+        pathlib.Path(log).write_bytes(b"** Warning: x\n" * 1000)
+        assert sim_messages(log, 14000) == "** Warning: x\n" * 1000
+        text = sim_messages(log, 13999)
+        assert text == "the simulator wrote 14000 bytes of messages, more than 13999, from:\n" + (
+            "** Warning: x\n" * 143)[:2000], text[:200]
     print("PASS core_runs.py --test")
 
 

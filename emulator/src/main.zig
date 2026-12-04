@@ -960,14 +960,19 @@ fn nowNs(io: std.Io) i96 {
 
 /// Finds the wait loops of a program under the window without a pace, so
 /// that the run loop sleeps in them rather than keep a host core busy
-/// (doc/DEVICES.md §1.6): two idle reads of the Cpu within `span` steps of
-/// each other mean one. The chunk then ends, and the window waits for an
-/// event, so a key still comes at once: up to `time_wait_ms` when the
-/// loop has read `TIME_LO` or the frame counter within `span` steps, as
-/// a wait on a counter must end on time, and up to `key_wait_ms` when it
-/// waits for a key alone. With `--step-time`, a loop that reads a counter
-/// does not sleep, as its time passes only with the steps. A program that
-/// polls seldom never sleeps.
+/// (doc/DEVICES.md §1.6): two console reads of the Cpu that find no byte
+/// within `span` steps of each other mean one, and so do two reads of
+/// `TIME_LO` or the frame counter within `time_span` steps. The chunk then
+/// ends, and the window waits for an event, so a key still comes at once:
+/// up to `time_wait_ms` when the loop has read `TIME_LO` or the frame
+/// counter within `span` steps, as a wait on a counter must end on time,
+/// and up to `key_wait_ms` when it waits for a key alone. The span of the
+/// counters is short, as a program may read them often in the course of
+/// its work, as an interpreter that calls a handler at each new frame
+/// reads the frame counter before each statement, while a loop that
+/// waits on one only compares and branches between two reads. With
+/// `--step-time`, a loop that reads a counter does not sleep, as its time
+/// passes only with the steps. A program that polls seldom never sleeps.
 const Idle = struct {
     /// Whether the rule applies: with the window, without a pace.
     on: bool,
@@ -977,12 +982,13 @@ const Idle = struct {
     /// counter, counted at the last step seen.
     idle_reads: u64 = 0,
     time_reads: u64 = 0,
-    /// The step count at the last idle read, and at the last read of
-    /// `TIME_LO` or the frame counter, if any.
-    at: ?u64 = null,
+    /// The step count at the last console read that found no byte, and
+    /// at the last read of `TIME_LO` or the frame counter, if any.
+    key_at: ?u64 = null,
     time_at: ?u64 = null,
 
     const span = 1000;
+    const time_span = 64;
     const time_wait_ms = 1;
     const key_wait_ms = 10;
 
@@ -991,22 +997,29 @@ const Idle = struct {
     /// the Cpu's.
     fn wait(self: *Idle, steps: u64, idle_reads: u64, time_reads: u64) u32 {
         if (!self.on or idle_reads == self.idle_reads) return 0;
+        // The reads of the step: of the counters, and of the console.
+        const timed = time_reads -% self.time_reads;
+        const keyed = (idle_reads -% self.idle_reads) -% timed;
         self.idle_reads = idle_reads;
-        if (time_reads != self.time_reads) {
-            self.time_reads = time_reads;
+        self.time_reads = time_reads;
+        var loop = false;
+        if (timed != 0) {
+            if (self.time_at) |t| loop = steps - t <= time_span;
             self.time_at = steps;
         }
-        defer self.at = steps;
-        const last = self.at orelse return 0;
-        if (steps - last > span) return 0;
-        const timed = if (self.time_at) |t| steps - t <= span else false;
-        if (timed) return if (self.step_time) 0 else time_wait_ms;
+        if (keyed != 0) {
+            if (self.key_at) |k| loop = loop or steps - k <= span;
+            self.key_at = steps;
+        }
+        if (!loop) return 0;
+        const counted = if (self.time_at) |t| steps - t <= span else false;
+        if (counted) return if (self.step_time) 0 else time_wait_ms;
         return key_wait_ms;
     }
 
     /// Forget the last idle reads, when the step count starts again.
     fn restart(self: *Idle) void {
-        self.at = null;
+        self.key_at = null;
         self.time_at = null;
     }
 };
@@ -1453,7 +1466,7 @@ test "a chunk is a millisecond of steps, or 65536 without a pace" {
     try std.testing.expectEqual(65536, chunkSteps(0));
 }
 
-test "two idle reads within 1000 steps of each other are a wait loop" {
+test "idle reads close together are a wait loop" {
     const expectEqual = std.testing.expectEqual;
     var idle: Idle = .{ .on = true };
     // Steps without an idle read are no wait, nor is the first idle read.
@@ -1463,29 +1476,42 @@ test "two idle reads within 1000 steps of each other are a wait loop" {
     // waits for a key alone.
     try expectEqual(10, idle.wait(6, 2, 0));
     try expectEqual(0, idle.wait(7, 2, 0));
-    // A program that polls every 100000 steps never waits, and the
-    // span counts from the last idle read, inclusive.
+    // A program that polls the console every 100000 steps never waits,
+    // and the span of 1000 counts from the last read, inclusive.
     try expectEqual(0, idle.wait(100_006, 3, 0));
     try expectEqual(0, idle.wait(201_007, 4, 0));
     try expectEqual(10, idle.wait(202_007, 5, 0));
     try expectEqual(0, idle.wait(400_000, 6, 0));
     // A step with several idle reads counts once.
     try expectEqual(10, idle.wait(400_002, 8, 0));
-    // A loop that reads TIME_LO waits 1 ms, also at its console reads,
-    // until the last read of TIME_LO is over 1000 steps back.
-    try expectEqual(1, idle.wait(400_005, 9, 1));
+    // A read of TIME_LO 3 steps after a console read is no wait, as a
+    // counter pairs only with a counter, but a loop that waits for a key
+    // and reads TIME_LO waits 1 ms at its console reads, until the last
+    // read of TIME_LO is over 1000 steps back.
+    try expectEqual(0, idle.wait(400_005, 9, 1));
     try expectEqual(1, idle.wait(400_009, 10, 1));
     try expectEqual(1, idle.wait(401_005, 11, 1));
     try expectEqual(10, idle.wait(401_006, 12, 1));
-    // The first idle read after a gap is no wait, but a read of TIME_LO
-    // then still times the next one.
-    try expectEqual(0, idle.wait(600_000, 13, 2));
-    try expectEqual(1, idle.wait(600_004, 14, 2));
+    // Two reads of the counters are a wait loop within 64 steps of each
+    // other, inclusive, and wait 1 ms.
+    try expectEqual(0, idle.wait(500_000, 13, 2));
+    try expectEqual(1, idle.wait(500_003, 14, 3));
+    try expectEqual(1, idle.wait(500_067, 15, 4));
+    // A program that reads a counter every 65 steps or more, as between
+    // pieces of work, does not wait, though it reads within 1000.
+    try expectEqual(0, idle.wait(500_132, 16, 5));
+    try expectEqual(0, idle.wait(500_332, 17, 6));
+    try expectEqual(0, idle.wait(500_532, 18, 7));
+    // Nor does one that reads a counter between two console reads over
+    // 1000 steps apart.
+    try expectEqual(0, idle.wait(600_000, 19, 7));
+    try expectEqual(0, idle.wait(600_500, 20, 8));
+    try expectEqual(0, idle.wait(601_001, 21, 8));
     // After a restart, the first idle read is no wait again, and the
-    // read of TIME_LO before it is forgotten.
+    // reads before it are forgotten, of TIME_LO too.
     idle.restart();
-    try expectEqual(0, idle.wait(3, 15, 2));
-    try expectEqual(10, idle.wait(4, 16, 2));
+    try expectEqual(0, idle.wait(3, 22, 8));
+    try expectEqual(10, idle.wait(4, 23, 8));
     // With --step-time, a loop that reads a counter does not sleep, but
     // one that waits for a key alone does.
     var stepped: Idle = .{ .on = true, .step_time = true };

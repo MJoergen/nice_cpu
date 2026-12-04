@@ -229,13 +229,15 @@ The emulator runs as fast as the host can, as without the window, and the
 microsecond counter keeps the host's time (DEVICES.md §1.6). While the
 program waits for a key or for a time, niceemu sleeps: a console read that
 finds no byte, a read of `TIME_LO`, and a read of the frame counter are
-idle reads, two of them within 1000 steps of each other mean a wait loop,
-and at each step of one the window waits for an event, up to 1 ms when
+idle reads, two console reads within 1000 steps of each other or two
+reads of the counters within 64 steps mean a wait loop, and at each step
+of one the window waits for an event, up to 1 ms when
 the loop has read `TIME_LO` or the frame counter within the last 1000
 steps and up to 10 ms when it waits for a key alone. A key still reaches
 the program at once, a wait on `TIME_LO` or the frame counter may end up
-to 1 ms late, and a program that polls less often than once in 1000 steps
-never sleeps. With `--step-time`, a loop that reads `TIME_LO` or the frame
+to 1 ms late, and a program that polls the console less often than once
+in 1000 steps, or a counter less often than once in 64, never sleeps, so
+one that reads a counter between pieces of work runs at full speed. With `--step-time`, a loop that reads `TIME_LO` or the frame
 counter does not sleep, as their time passes only with the steps. `--speed N` runs N steps a second instead, for a program
 that keeps time by counting steps: at `--speed 1000000`, one step per
 microsecond, a loop of P steps lasts P microseconds, and the cycle

@@ -78,6 +78,18 @@ loop            MOVE    R1, @TIME_LO
                 MOVE    R15, loop
 """
 
+# Reads TIME_LO between pieces of work, 204 steps a pass: a read, and
+# 100 passes of a 2-step loop, which counts its passes in R2.
+BUSY = """
+TIME_LO         .EQU    0xFFFFFF44
+loop            MOVE    R1, @TIME_LO
+                MOVE    R3, 100
+:               DEC[M]  R3, R3
+        ?!Z     JMPR    :-
+                ADD     R2, R2, 1
+                MOVE    R15, loop
+"""
+
 # Waits for 30 frames of the frame counter (DEVICES.md §1.11), and counts
 # its passes of the loop in R3.
 FRAMES = """
@@ -252,7 +264,8 @@ def test_close(tmp: str) -> None:
 
 def test_idle(tmp: str) -> None:
     """A program that polls the console or TIME_LO in a loop sleeps: two
-    idle reads within 1000 steps of each other end the chunk, and the
+    console reads within 1000 steps of each other, or two reads of
+    TIME_LO within 64, end the chunk, and the
     window waits for an event, up to 10 ms in a loop that waits for a key
     alone and up to 1 ms in one that reads TIME_LO. The close hook looks
     at every chunk end. The 4-step console loop reads at steps 0, 4, 8,
@@ -278,6 +291,23 @@ def test_idle(tmp: str) -> None:
         used = (after.ru_utime + after.ru_stime) - (before.ru_utime + before.ru_stime)
         if not 0.5 <= elapsed <= 5.0 or used > elapsed * 0.75:
             fail(f"{name} loop: {elapsed:.3f} s for a second of waits, {used:.3f} s of it host CPU")
+
+
+def test_busy(tmp: str) -> None:
+    """A program that reads TIME_LO between pieces of work does not sleep,
+    though it reads it within 1000 steps each time: two reads of a
+    counter mean a wait loop only within 64 steps of each other. Its 2000
+    reads in 408000 steps would wait some 2 s or more, a millisecond
+    each, and run in a small part of that."""
+    prog = assemble(tmp, "busy", BUSY)
+    t = time.monotonic()
+    p = start([prog], close_after=408000)
+    expect("closed in the busy loop", read_lines(p, 1)[0][:len("Stopped when the window was closed")],
+           "Stopped when the window was closed")
+    expect("exit status when closed in the busy loop", p.wait(timeout=10), 4)
+    elapsed = time.monotonic() - t
+    if elapsed > 1.0:
+        fail(f"busy loop: {elapsed:.3f} s for 408000 steps, which should not sleep")
 
 
 def test_frames(tmp: str) -> None:
@@ -548,6 +578,7 @@ def main() -> None:
         test_signal(tmp)
         test_close(tmp)
         test_idle(tmp)
+        test_busy(tmp)
         test_frames(tmp)
         test_skip(tmp)
         test_no_display(tmp)
@@ -556,7 +587,7 @@ def main() -> None:
         test_close_link(tmp)
         test_sound(tmp)
         test_player(tmp)
-    print("PASS window (16 tests)")
+    print("PASS window (17 tests)")
 
 
 if __name__ == "__main__":

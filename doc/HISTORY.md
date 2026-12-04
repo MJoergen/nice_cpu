@@ -709,6 +709,15 @@ host can, as without the window, and sleeps while a program polls the
 console or `TIME_LO` in a loop. `--speed N` keeps the pace for a program
 that keeps time by the timer or by counting steps.
 
+Until `V3.3`, any two idle reads within 1000 steps of each other meant a
+wait loop, reads of `TIME_LO` and the frame counter as well as console
+reads. A program that read a counter in the course of its work, as
+NiceMonMEGA65's BASIC reads the frame counter before each statement for
+`ON FRAME GOSUB`, then waited up to a millisecond at each read: 20000
+reads 204 steps apart took 35 s in the window, where 0.06 s without it.
+Since #236 two reads of the counters mean a wait loop only within 64
+steps of each other, and the console keeps its 1000.
+
 ## The runtime's vectors
 
 Until 2026-11-06, `lib.nasm` held `___wasm_trap_vector` and

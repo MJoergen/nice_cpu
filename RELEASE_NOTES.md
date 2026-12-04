@@ -95,6 +95,14 @@ with a change of other code.
   the deepest values than it did: `SIN` of 0 on a full stack drops
   three, where two. A program that leaves k values free sees no
   change.
+- **A program that reads a counter between pieces of work runs at full
+  speed in the window** (#236). Two reads of `TIME_LO` or the frame
+  counter mean a wait loop only within 64 steps of each other, where
+  1000, so such a program no longer waits up to 1 ms at each read: one
+  that read `TIME_LO` every 204 steps ran some 600 times slower in the
+  window than without it. A loop that waits on a counter with more than
+  64 steps a pass no longer sleeps, and keeps a host core busy while it
+  waits, as without the window. Console reads keep their 1000 steps.
 - **A watchdog may wait less.** The FPU's longest command, `TAN` of a
   huge argument, takes 4571 cycles, where 6108, and `DIGITS` 2603,
   where 3182. A pause and a step of the debug link wait that long.
@@ -131,6 +139,8 @@ with a change of other code.
 - HISTORY.md has the steps of the functions, the cycles of a step,
   and `DIV`, `SQRT`, and `FMOD` with one step in a cycle, as they were
   in `V3.2`, function by function, with the FPU's timing.
+- DEVICES.md §1.6 has the span of 64 steps for the reads of the
+  counters (#236).
 - DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
   rows of the screen and all 160×128 pixels of the chunky mode from its
   `V3.2` (#235).
@@ -178,6 +188,11 @@ with a change of other code.
   `fpu_vectors.py` has three directed lines for the limits of `HYPOT`,
   and `DEAD_WAYS`, the ways of a `JZ` that no operand takes. The probe
   `fpufunc` has the three values that `SIN` drops on a full stack.
+
+- Under `--window`, two reads of `TIME_LO` or the frame counter are a
+  wait loop only within 64 steps of each other, where 1000 (#236). The
+  unit tests of `Idle` and `test/window.py` have a program that reads
+  `TIME_LO` every 204 steps, which no longer sleeps.
 
 **Benchmarks**
 

@@ -113,6 +113,109 @@ pub const Queue = struct {
     }
 };
 
+/// An event of the file of `--keys`: at frame `frame` of the frame counter
+/// (doc/DEVICES.md §1.11), key `id` goes down or up.
+pub const Event = struct { frame: u32, id: u8, down: bool };
+
+/// The names of the keys that §14.1 asks of every keyboard, but the digits,
+/// whose IDs a file writes in hex. `A` to `Z` are apart.
+const names = [_]struct { name: []const u8, id: u8 }{
+    .{ .name = "RETURN", .id = 0x28 },
+    .{ .name = "ESC", .id = 0x29 },
+    .{ .name = "SPACE", .id = 0x2C },
+    .{ .name = "RIGHT", .id = 0x4F },
+    .{ .name = "LEFT", .id = 0x50 },
+    .{ .name = "DOWN", .id = 0x51 },
+    .{ .name = "UP", .id = 0x52 },
+    .{ .name = "LCTRL", .id = 0xE0 },
+    .{ .name = "LSHIFT", .id = 0xE1 },
+    .{ .name = "RSHIFT", .id = 0xE5 },
+};
+
+/// Why a line of a file of `--keys` is wrong, and which.
+pub const ParseError = struct {
+    line: usize = 0,
+    buf: [160]u8 = undefined,
+    len: usize = 0,
+
+    pub fn message(self: *const ParseError) []const u8 {
+        return self.buf[0..self.len];
+    }
+
+    fn set(self: *ParseError, line: usize, comptime fmt: []const u8, args: anytype) error{Parse} {
+        self.line = line;
+        self.len = if (std.fmt.bufPrint(&self.buf, fmt, args)) |m| m.len else |_| self.buf.len;
+        return error.Parse;
+    }
+};
+
+/// The ID of the key `s`: a name of `names` or a letter, in either case, or
+/// an ID in hex with `0x`.
+fn keyId(s: []const u8, line: usize, err: *ParseError) error{Parse}!u8 {
+    if (s.len > 2 and s[0] == '0' and (s[1] == 'x' or s[1] == 'X')) {
+        const v = std.fmt.parseInt(u32, s[2..], 16) catch
+            return err.set(line, "'{s}' is not a key ID in hex", .{s});
+        if (v > 0xFF) return err.set(line, "key ID '{s}' is above 0xFF", .{s});
+        return @intCast(v);
+    }
+    if (s.len == 1 and std.ascii.isAlphabetic(s[0])) return std.ascii.toUpper(s[0]) - 'A' + 0x04;
+    for (names) |n| {
+        if (std.ascii.eqlIgnoreCase(s, n.name)) return n.id;
+    }
+    if (std.ascii.isDigit(s[0])) return err.set(line, "a key ID is written in hex with 0x, not '{s}'", .{s});
+    return err.set(line, "unknown key '{s}'", .{s});
+}
+
+/// The events of a file of `--keys`: one a line, `frame key down|up`, and
+/// `#` to the end of a line a comment. The frames must not go down.
+pub fn parse(gpa: std.mem.Allocator, text: []const u8, err: *ParseError) error{ Parse, OutOfMemory }![]Event {
+    var events: std.ArrayList(Event) = .empty;
+    errdefer events.deinit(gpa);
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var line_no: usize = 0;
+    while (lines.next()) |raw| {
+        line_no += 1;
+        const code = if (std.mem.indexOfScalar(u8, raw, '#')) |i| raw[0..i] else raw;
+        var it = std.mem.tokenizeAny(u8, code, " \t\r");
+        const f = it.next() orelse continue;
+        const k = it.next() orelse return err.set(line_no, "expected 'frame key down|up', found only '{s}'", .{f});
+        const d = it.next() orelse return err.set(line_no, "expected down or up after '{s}'", .{k});
+        if (it.next()) |extra| return err.set(line_no, "unexpected '{s}' after '{s}'", .{ extra, d });
+        for (f) |ch| if (!std.ascii.isDigit(ch)) return err.set(line_no, "'{s}' is not a decimal frame", .{f});
+        const frame = std.fmt.parseInt(u32, f, 10) catch
+            return err.set(line_no, "frame '{s}' is larger than 4294967295", .{f});
+        const id = try keyId(k, line_no, err);
+        const down = if (std.ascii.eqlIgnoreCase(d, "down")) true else if (std.ascii.eqlIgnoreCase(d, "up")) false else return err.set(line_no, "expected down or up, not '{s}'", .{d});
+        if (events.items.len != 0) {
+            const last = events.items[events.items.len - 1].frame;
+            if (frame < last) return err.set(line_no, "frame {d} comes after frame {d}", .{ frame, last });
+        }
+        try events.append(gpa, .{ .frame = frame, .id = id, .down = down });
+    }
+    return events.toOwnedSlice(gpa);
+}
+
+/// The events of a file of `--keys`, applied to their own bitmap as the
+/// frames come.
+pub const Schedule = struct {
+    events: []const Event,
+    next: usize = 0,
+
+    /// Apply each event not yet applied whose frame the count `frame` has
+    /// reached, in the order of the file.
+    pub fn apply(self: *Schedule, held: *Held, frame: u64) void {
+        while (self.next < self.events.len and self.events[self.next].frame <= frame) : (self.next += 1) {
+            const e = self.events[self.next];
+            press(held, e.id, e.down);
+        }
+    }
+
+    /// The frame of the next event, or null when none is left.
+    pub fn due(self: *const Schedule) ?u32 {
+        return if (self.next < self.events.len) self.events[self.next].frame else null;
+    }
+};
+
 const testing = std.testing;
 
 test "a key down sets the bit of its ID, and a key up clears it (DEVICES §14)" {
@@ -219,4 +322,80 @@ test "a key that does not fit in the queue is dropped whole" {
     try testing.expectEqual(Input.Next{ .byte = 'x' }, in.next());
     q.push("z");
     try testing.expectEqual('z', q.buf[0]);
+}
+
+test "a file of --keys gives its events, by name or by ID (DEVICES §14.1)" {
+    var err: ParseError = .{};
+    // A line may end with CR LF.
+    const good =
+        \\# frame  key    down/up
+        \\4500     LEFT   down
+        \\4530     left   UP      # a comment
+        \\
+        \\4530     0x2D   Down
+        \\
+    ++ "4531     a      down\r\n" ++
+        \\4531     Z      up
+        \\
+    ;
+    const text = good ++ "9        x\n";
+    try testing.expectError(error.Parse, parse(testing.allocator, text, &err));
+    try testing.expectEqual(8, err.line);
+    try testing.expectEqualStrings("expected down or up after 'x'", err.message());
+    const ev = try parse(testing.allocator, good, &err);
+    defer testing.allocator.free(ev);
+    try testing.expectEqualSlices(Event, &.{
+        .{ .frame = 4500, .id = 0x50, .down = true },
+        .{ .frame = 4530, .id = 0x50, .down = false },
+        .{ .frame = 4530, .id = 0x2D, .down = true },
+        .{ .frame = 4531, .id = 0x04, .down = true },
+        .{ .frame = 4531, .id = 0x1D, .down = false },
+    }, ev);
+}
+
+test "the names of --keys give the IDs of §14.1's table" {
+    var err: ParseError = .{};
+    const cases = [_]struct { name: []const u8, id: u8 }{
+        .{ .name = "A", .id = 0x04 },     .{ .name = "Z", .id = 0x1D },      .{ .name = "RETURN", .id = 0x28 },
+        .{ .name = "ESC", .id = 0x29 },   .{ .name = "SPACE", .id = 0x2C },  .{ .name = "RIGHT", .id = 0x4F },
+        .{ .name = "LEFT", .id = 0x50 },  .{ .name = "DOWN", .id = 0x51 },   .{ .name = "UP", .id = 0x52 },
+        .{ .name = "lctrl", .id = 0xE0 }, .{ .name = "LShift", .id = 0xE1 }, .{ .name = "RSHIFT", .id = 0xE5 },
+        .{ .name = "0x1E", .id = 0x1E },  .{ .name = "0x27", .id = 0x27 },   .{ .name = "0XfF", .id = 0xFF },
+        .{ .name = "0x00", .id = 0x00 },
+    };
+    for (cases) |c| try testing.expectEqual(c.id, try keyId(c.name, 1, &err));
+    const bad = [_]struct { name: []const u8, msg: []const u8 }{
+        .{ .name = "4", .msg = "a key ID is written in hex with 0x, not '4'" },
+        .{ .name = "0x100", .msg = "key ID '0x100' is above 0xFF" },
+        .{ .name = "0xg", .msg = "'0xg' is not a key ID in hex" },
+        .{ .name = "F1", .msg = "unknown key 'F1'" },
+        .{ .name = "AA", .msg = "unknown key 'AA'" },
+    };
+    for (bad) |b| {
+        try testing.expectError(error.Parse, keyId(b.name, 3, &err));
+        try testing.expectEqualStrings(b.msg, err.message());
+    }
+}
+
+test "a schedule applies the events of each frame reached, in order" {
+    const ev = [_]Event{
+        .{ .frame = 2, .id = 0x50, .down = true },
+        .{ .frame = 5, .id = 0x50, .down = false },
+        .{ .frame = 5, .id = 0x04, .down = true },
+        .{ .frame = 9, .id = 0x04, .down = false },
+        .{ .frame = 9, .id = 0x04, .down = true },
+    };
+    var s: Schedule = .{ .events = &ev };
+    var held: Held = @splat(0);
+    s.apply(&held, 1);
+    try testing.expectEqual(0, held[2]);
+    try testing.expectEqual(2, s.due().?);
+    s.apply(&held, 2);
+    try testing.expectEqual(0x10000, held[2]);
+    // A jump over several frames applies them all, in the order of the
+    // file: 0x04 is up, then down again, at frame 9.
+    s.apply(&held, 100);
+    try testing.expectEqual(0, held[2]);
+    try testing.expectEqual(0x10, held[0]);
+    try testing.expectEqual(null, s.due());
 }

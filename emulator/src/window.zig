@@ -408,6 +408,35 @@ test "the keys that type no character, from SDL's keycodes" {
     try testing.expectEqual(null, key(c.SDLK_LSHIFT));
 }
 
+test "the keys of --keys stay when the window loses the focus (DEVICES §14.2)" {
+    _ = c.SDL_SetHintWithPriority(c.SDL_HINT_VIDEO_DRIVER, "dummy", c.SDL_HINT_OVERRIDE);
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    var w: Window = undefined;
+    try w.open(testing.allocator, false, frame.size_full, null);
+    defer w.close(testing.allocator);
+    // LEFT, 0x50, held by the file, and A, 0x04, and LEFT down in the
+    // window: a read returns both, ORed.
+    cpu.file_keys[2] = 0x10000;
+    var ev: c.SDL_Event = std.mem.zeroes(c.SDL_Event);
+    ev.type = c.SDL_EVENT_KEY_DOWN;
+    for ([_]c.SDL_Scancode{ c.SDL_SCANCODE_A, c.SDL_SCANCODE_LEFT }) |sc| {
+        ev.key.scancode = sc;
+        try testing.expect(w.handle(&cpu, &ev));
+    }
+    try testing.expectEqual(0x10, cpu.read(cpu_.keys_base));
+    try testing.expectEqual(0x10000, cpu.read(cpu_.keys_base + 2));
+    // LEFT up in the window: the file still holds it.
+    ev.type = c.SDL_EVENT_KEY_UP;
+    try testing.expect(w.handle(&cpu, &ev));
+    try testing.expectEqual(0x10000, cpu.read(cpu_.keys_base + 2));
+    // The loss of the focus clears the window's keys, and not the file's.
+    ev.type = c.SDL_EVENT_WINDOW_FOCUS_LOST;
+    try testing.expect(w.handle(&cpu, &ev));
+    try testing.expectEqual(0, cpu.read(cpu_.keys_base));
+    try testing.expectEqual(0x10000, cpu.read(cpu_.keys_base + 2));
+}
+
 test "Ctrl with a letter gives its control code, but not with Alt" {
     try testing.expectEqual(0x03, control(c.SDLK_C, c.SDL_KMOD_LCTRL));
     try testing.expectEqual(0x1A, control(c.SDLK_Z, c.SDL_KMOD_RCTRL | c.SDL_KMOD_LSHIFT));

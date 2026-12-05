@@ -98,6 +98,30 @@ CASES: List[Tuple[List[str], Optional[str], str]] = [
     (["BIN", "--symbols"], "00000000 0c000000", "niceemu: --symbols needs a value"),
     (["--symbols", "does-not-exist.sym", "BIN"], "00000000 0c000000",
      "niceemu: cannot read does-not-exist.sym: FileNotFound"),
+    (["BIN", "--keys"], "00000000 0c000000", "niceemu: --keys needs a value"),
+    (["--keys", "good.keys", "BIN"], "00000000 0c000000", "niceemu: --keys needs --step-time"),
+    (["--keys", "good.keys", "--step-time", "--no-keys", "BIN"], "00000000 0c000000",
+     "niceemu: --keys cannot be given with --no-keys"),
+    (["--keys", "good.keys", "--step-time", "--link", "0"], None, "niceemu: --keys cannot be given with --link"),
+    (["--keys", "does-not-exist.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "niceemu: cannot read does-not-exist.keys: FileNotFound"),
+    # main() makes the files of KEY_FILES.
+    (["--keys", "line.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "line.keys:2: error: expected down or up after 'LEFT'"),
+    (["--keys", "extra.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "extra.keys:1: error: unexpected 'now' after 'down'"),
+    (["--keys", "frame.keys", "--step-time", "BIN"], "00000000 0c000000", "frame.keys:1: error: '-5' is not a decimal frame"),
+    (["--keys", "bigframe.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "bigframe.keys:1: error: frame '4294967296' is larger than 4294967295"),
+    (["--keys", "name.keys", "--step-time", "BIN"], "00000000 0c000000", "name.keys:1: error: unknown key 'CRSR'"),
+    (["--keys", "digit.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "digit.keys:1: error: a key ID is written in hex with 0x, not '4'"),
+    (["--keys", "id.keys", "--step-time", "BIN"], "00000000 0c000000", "id.keys:1: error: key ID '0x100' is above 0xFF"),
+    (["--keys", "hexid.keys", "--step-time", "BIN"], "00000000 0c000000", "hexid.keys:1: error: '0xZ' is not a key ID in hex"),
+    (["--keys", "updown.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "updown.keys:1: error: expected down or up, not 'held'"),
+    (["--keys", "order.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "order.keys:3: error: frame 9 comes after frame 10"),
     # Loader
     (["BIN"], "", "BIN: error: no words to load"),
     (["BIN"], "\n  \n", "BIN: error: no words to load"),
@@ -127,6 +151,21 @@ ETH_FILES = {
     "count.eth": "-1: " + FRAME + "\n",
     "big.eth": "18446744073709551616: " + FRAME + "\n",
     "crlf.eth": "# A file with CR LF line ends\r\n" + FRAME + "\r\n",
+}
+
+# The --keys files of CASES, by name.
+KEY_FILES = {
+    "good.keys": "5 LEFT down\n",
+    "line.keys": "# a comment\n5 LEFT\n",
+    "extra.keys": "5 LEFT down now\n",
+    "frame.keys": "-5 LEFT down\n",
+    "bigframe.keys": "4294967296 LEFT down\n",
+    "name.keys": "5 CRSR down\n",
+    "digit.keys": "5 4 down\n",
+    "id.keys": "5 0x100 down\n",
+    "hexid.keys": "5 0xZ down\n",
+    "updown.keys": "5 A held\n",
+    "order.keys": "5 A down\n10 A up\n9 B down\n",
 }
 
 # Runs that succeed: (contents of the .bin file, arguments before it, exit
@@ -286,7 +325,7 @@ def main() -> None:
         for name, size in (("empty.img", 0), ("odd.img", 700)):
             with open(os.path.join(tmp, name), "wb") as f:
                 f.write(bytes(size))
-        for name, contents in ETH_FILES.items():
+        for name, contents in list(ETH_FILES.items()) + list(KEY_FILES.items()):
             with open(os.path.join(tmp, name), "w") as f:
                 f.write(contents)
         for args, text, expected in CASES:

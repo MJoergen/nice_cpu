@@ -1190,7 +1190,9 @@ A keyboard with one Ctrl gives 0xE0 for it. The IDs of the other keys are those 
 
 ### 14.2 The emulator
 
-With `--window`, the window keeps the bitmap from the key events of SDL, whose scancodes are the HID IDs. A key down sets the key's bit, and a key up clears it. A repeat of a key changes nothing, and a scancode above 0xFF has no bit. When the window loses the focus, it clears the bitmap, as it gets no key up for a key released then. The bitmap follows the keys also while the processor is held, paused, or halted, and a reset and the debug link's clear leave it. Without the window, no key is held.
+With `--window`, the window keeps the bitmap from the key events of SDL, whose scancodes are the HID IDs. A key down sets the key's bit, and a key up clears it. A repeat of a key changes nothing, and a scancode above 0xFF has no bit. When the window loses the focus, it clears the bitmap, as it gets no key up for a key released then. The bitmap follows the keys also while the processor is held, paused, or halted, and a reset and the debug link's clear leave it. Without the window, no key is held, but those of `--keys`.
+
+With `--step-time`, the option `--keys FILE` holds and releases keys at the frames of the frame counter (§1.11) that FILE names, so that a run that repeats can drive a program that reads the bitmap ([emulator README](../emulator/README.md#keys-held-down)). Before each step, the emulator applies every event whose frame the counter has reached, so a program that reads the count N and then the bitmap sees the events of frame N. The file's keys are a bitmap of their own, and a read returns it ORed with the window's, so the window's loss of the focus leaves them. An event sets or clears a bit only, and types nothing into the console.
 
 The emulator has the signature with and without the window. `--no-keys` makes the 9 words ordinary memory, for comparing traces with an FPGA core, whose simulation has no keyboard.
 

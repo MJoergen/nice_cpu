@@ -124,6 +124,7 @@ goes through these steps on a small program, and a
 | `--stack` | After the halt or the step limit, print the first value of R13, the lowest since, and the words between them (see Stack below). |
 | `--no-cycle-counter` | Make the cycle counter, the microsecond counter, the clock of the time of day, and the frame counter, `0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, and `0xFFFFFF10`, ordinary memory (see Performance counters and Frame counter below). |
 | `--no-fpu` | Make the floating-point unit, `0xFFFFFF88`–`0xFFFFFF8F`, ordinary memory, as on a system without one (see Floating-point unit below). |
+| `--keys FILE` | Hold and release the keys held down of DEVICES.md §14 at the frames of FILE (see Keys held down below). Needs `--step-time`. An error with `--no-keys` or `--link`. |
 | `--no-keys` | Make the keys held down and their signature, `0xFFFC0000`–`0xFFFC0008`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Keys held down below). |
 | `--no-sound` | Make the sound, `0xFFFFFF08`–`0xFFFFFF0F`, ordinary memory, as on a system without one (see Sound below). |
 | `--wav FILE` | Write the samples of the sound to FILE, a WAV file of 16-bit stereo at 55930 Hz, from the start to the halt, the step limit, or a signal that ends the run (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
@@ -520,12 +521,55 @@ the bitmap from SDL's key down and key up events, whose scancodes are
 those IDs: a repeat changes nothing, a scancode above 0xFF has no bit,
 and the window clears the bitmap when it loses the focus. The bitmap
 follows the keys while the processor is held, paused, or halted, and a
-reset and the link's clear keep it. Without the window, no key is held.
+reset and the link's clear keep it. Without the window, no key is held,
+but those of `--keys`.
 `--no-keys` makes the 9 words ordinary memory. `test/keys.nasm` checks
 the words, the ignored writes, and the reserved word after them, and
 `keys_mem` runs it again with `--no-keys`. The update of the bitmap
 from an event is a function of `src/keys.zig` with unit tests, as no
 key can be typed in `test/window.py`, which checks that none is held.
+
+`--keys FILE` holds and releases keys at chosen frames, so that a run
+that repeats can drive a program that reads the keys held down, for a
+probe or a picture of `--snap`. It needs `--step-time`, so that the
+frames are the same in each run, and is an error with `--no-keys` and
+with `--link`. FILE has one event a line, and `#` starts a comment to
+the end of a line:
+
+    # frame  key    down/up
+    4500     LEFT   down
+    4530     LEFT   up
+    4530     0x2D   down      # a key without a name, by its ID
+
+- **The frame** is a decimal number, a value of the frame counter of
+  `--step-time`, one each 16667 steps (DEVICES.md §1.11), which
+  `--no-cycle-counter` does not change. The frames must not go down
+  from one line to the next.
+- **The key** is a name or an ID. The names are those of the keys of
+  DEVICES.md §14.1 that are not digits: `A` to `Z`, `RETURN`, `ESC`,
+  `SPACE`, `RIGHT`, `LEFT`, `DOWN`, `UP`, `LCTRL`, `LSHIFT`, and
+  `RSHIFT`. An ID is in hex with `0x`, `0x00` to `0xFF`, so the digit
+  keys are `0x1E` to `0x27`. A number without `0x` is an error, as `4`
+  could be the key `4` or the ID 4, the key `A`.
+- **Names, `down`, and `up`** are taken in either case.
+- **When.** Before each step, niceemu applies every event whose frame
+  the counter has reached, in the order of the file. So a program that
+  reads the count N and then the keys sees the events of frame N, and
+  a skip of `TIME_SKIP` over several frames applies the events of all
+  of them before the next step.
+- **A bitmap of its own.** The file's keys are kept apart from the
+  window's, and a read returns both, ORed. When the window loses the
+  focus, it clears only its own.
+- **Bits only.** An event types nothing into the console, whose bytes
+  still come from `--input`.
+
+A bad line is an error before the run, with the file's name and the
+line's number. The events after the end of the run are not used.
+`test/keyhold.nasm` holds keys with `test/keyhold.keys` and reads the
+frames where it saw them, unit tests in `src/keys.zig` check the
+reader, the names, and the order of the events, one in `src/window.zig`
+that the window's loss of the focus leaves the file's keys, and
+`test/errors.py` the errors of a file and of the option.
 
 ### Floating-point unit
 

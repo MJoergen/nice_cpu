@@ -935,6 +935,10 @@ pub const Cpu = struct {
     /// The keys held down (DEVICES §14), which the window keeps, bit
     /// `n mod 32` of word `n / 32` for key n. A reset leaves them.
     keys: [key_words]u32,
+    /// The keys held down by the file of `--keys`, apart from the window's,
+    /// so that the window's loss of the focus leaves them. A read returns
+    /// both, ORed (DEVICES §14.2).
+    file_keys: [key_words]u32,
     /// When false, the keys and their signature are ordinary memory
     /// (`--no-keys`).
     keys_enabled: bool,
@@ -1008,6 +1012,7 @@ pub const Cpu = struct {
             .sound_us = 0,
             .frames = 0,
             .keys = @splat(0),
+            .file_keys = @splat(0),
             .keys_enabled = true,
             .window_frames = false,
             .perf = .{},
@@ -1142,7 +1147,7 @@ pub const Cpu = struct {
 
     /// A word of the keys, or their signature (DEVICES §14.1).
     fn keysRead(self: *const Cpu, i: u4) u32 {
-        return if (i < key_words) self.keys[i] else keys_signature;
+        return if (i < key_words) self.keys[i] | self.file_keys[i] else keys_signature;
     }
 
     /// The word of the sound that `addr` names, if it names one and the
@@ -1232,6 +1237,13 @@ pub const Cpu = struct {
     /// with the clock, which `--no-cycle-counter` turns into memory.
     fn frameDevice(self: *const Cpu, addr: u32) bool {
         return self.cycle_counter and addr == frame_addr;
+    }
+
+    /// The frames of the microsecond counter that `--step-time` counts, as
+    /// the frame counter reads them without the window's frames (DEVICES
+    /// §1.11), but not wrapped. `--no-cycle-counter` does not change it.
+    pub fn stepFrames(self: *const Cpu) u64 {
+        return self.perf.micros / frame_us;
     }
 
     /// The frame counter (DEVICES §1.11): the frames the window has drawn,
@@ -2373,6 +2385,16 @@ test "the keys held down are read-only, with their signature (DEVICES §14)" {
     cpu.keys[7] = 0x22;
     try testing.expectEqual(0x10000, cpu.read(keys_base + 2));
     try testing.expectEqual(0x22, cpu.peek(keys_base + 7));
+    // The keys of --keys are ORed with the window's (DEVICES §14.2).
+    cpu.file_keys[2] = 0x8;
+    cpu.file_keys[7] = 0x22;
+    try testing.expectEqual(0x10008, cpu.read(keys_base + 2));
+    try testing.expectEqual(0x22, cpu.peek(keys_base + 7));
+    cpu.keys = @splat(0);
+    try testing.expectEqual(0x8, cpu.read(keys_base + 2));
+    cpu.file_keys = @splat(0);
+    cpu.keys[2] = 0x10000;
+    cpu.keys[7] = 0x22;
     // A write is ignored, and writes no memory.
     try cpu.write(keys_base + 2, 0xFFFF_FFFF);
     try cpu.write(keys_base + 8, 0);

@@ -67,7 +67,9 @@ with a change of other code.
 
 niceemu writes the frame that its window would show to a PNG file at
 the end of a run with `--snap FILE`, also in the build without the
-window (#238).
+window (#238), and holds keys at chosen frames with `--keys FILE`
+(#239), so that a run that repeats can drive a game and take its
+picture.
 
 **Upgrade notes.**
 
@@ -153,7 +155,8 @@ window (#238).
 - DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
   rows of the screen and all 160×128 pixels of the chunky mode from its
   `V3.2` (#235).
-- DEVICES.md §1.3 and §13.2 name `--snap` (#238).
+- DEVICES.md §1.3 and §13.2 name `--snap` (#238), and §14.2 has the
+  keys of `--keys` (#239).
 
 **Assembler (`niceasm`, `nicedis`)**
 
@@ -219,6 +222,14 @@ window (#238).
   `test/snap.py` draws the frames of `test/snap.nasm` from its dumps by
   DEVICES.md, in the three modes, with sprites over the edges, the
   cursor, `-2004`, and `--invert-fg`, and compares every pixel.
+- `--keys FILE` holds and releases keys of the bitmap of DEVICES.md §14
+  at the frames that FILE names, one event a line: the frame, a key by
+  name or by ID in hex, and down or up (#239). It needs `--step-time`,
+  and is an error with `--no-keys` and `--link`. Before each step, the
+  events of the frames that the counter has reached are applied. The
+  file's keys are kept apart from the window's and ORed with them at a
+  read. The probe `keyhold` holds keys at frames 0, 3, and 5, and
+  `errors.py` has the errors of a file and of the option.
 
 **Benchmarks**
 

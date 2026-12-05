@@ -17,6 +17,7 @@ const eth = @import("eth.zig");
 const opm = @import("opm.zig");
 const pcm = @import("pcm.zig");
 const png = @import("png.zig");
+const keys_ = @import("keys.zig");
 const build_options = @import("build_options");
 const Window = if (build_options.window) @import("window.zig").Window else void;
 
@@ -89,6 +90,10 @@ const usage =
     \\      --no-screen-mode Make the screen's mode word, 0xFFFFFF87, the
     \\                       palette, and the sprites, 0xFFFD0000-0xFFFD7FFF,
     \\                       ordinary memory, for the same.
+    \\      --keys FILE      Hold and release keys of 0xFFFC0000-0xFFFC0007 at
+    \\                       the frames of FILE, one event a line: the frame,
+    \\                       the key, and down or up. Needs --step-time. Not
+    \\                       with --no-keys or --link.
     \\      --no-keys        Make the keys held down and their signature,
     \\                       0xFFFC0000-0xFFFC0008, ordinary memory, for the
     \\                       same.
@@ -143,6 +148,8 @@ const Options = struct {
     fpu: bool = true,
     sound: bool = true,
     keys: bool = true,
+    /// The file of --keys, or "" for none.
+    keys_file: []const u8 = "",
     /// The PNG file of --snap, or "" for none.
     snap: []const u8 = "",
     /// The WAV file of the sound's samples, or "" for none.
@@ -421,7 +428,7 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
-        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--snap", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed" }) |o| {
+        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--snap", "--keys", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed" }) |o| {
             if (std.mem.eql(u8, arg, o)) break true;
         } else false;
         const value = if (takes_value) blk: {
@@ -471,6 +478,8 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
             opts.pcm_wav = value;
         } else if (std.mem.eql(u8, arg, "--snap")) {
             opts.snap = value;
+        } else if (std.mem.eql(u8, arg, "--keys")) {
+            opts.keys_file = value;
         } else if (std.mem.eql(u8, arg, "--eth-udp")) {
             opts.eth_udp = try parseLink(arg, value);
         } else if (std.mem.eql(u8, arg, "--eth-peer")) {
@@ -514,6 +523,9 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     if (opts.wav.len != 0 and !opts.sound) return fail("--wav cannot be given with --no-sound", .{});
     if (opts.pcm_wav.len != 0 and (opts.link != null or opts.window)) return fail("--pcm-wav cannot be given with --link or --window", .{});
     if (opts.pcm_wav.len != 0 and !opts.sound) return fail("--pcm-wav cannot be given with --no-sound", .{});
+    if (opts.keys_file.len != 0 and !opts.step_time) return fail("--keys needs --step-time", .{});
+    if (opts.keys_file.len != 0 and !opts.keys) return fail("--keys cannot be given with --no-keys", .{});
+    if (opts.keys_file.len != 0 and opts.link != null) return fail("--keys cannot be given with --link", .{});
     if (opts.snap.len != 0 and (opts.link != null or opts.window)) return fail("--snap cannot be given with --link or --window", .{});
     if ((opts.eth_udp == null) != (opts.eth_peer == null)) return fail("--eth-udp and --eth-peer go together", .{});
     if (opts.window and !build_options.window) return fail("--window needs a build with -Dwindow (emulator/README.md)", .{});
@@ -863,6 +875,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     const eth_host = try arena.create(EthHost);
     try openEth(arena, io, opts, &cpu, eth_host);
     const syms: []const Symbol = if (opts.symbols.len != 0) try loadSymbols(arena, io, opts.symbols) else &.{};
+    var schedule: ?keys_.Schedule = if (opts.keys_file.len != 0) try loadKeys(arena, io, opts.keys_file) else null;
     if (opts.link) |addr| return serve(arena, io, opts, syms, &cpu, addr, eth_host);
 
     if (opts.trace) cpu.trace = out;
@@ -911,7 +924,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     in_r = InterruptibleReader.init(in_file.handle, &in_buf);
     catchSignals();
     if (comptime build_options.window) {
-        if (opts.window) return runWindow(arena, io, out, opts, syms, &cpu, if (opts.input_given) &in_r.interface else null, eth_host);
+        if (opts.window) return runWindow(arena, io, out, opts, syms, &cpu, if (opts.input_given) &in_r.interface else null, eth_host, if (schedule) |*s| s else null);
     }
     cpu.input = .fromReader(&in_r.interface);
     // A step is one instruction, or a wait step of a skip of `TIME_SKIP`
@@ -933,6 +946,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
             steps += k;
             continue;
         }
+        if (schedule) |*s| applyKeys(&cpu, s);
         try cpu.step();
         steps += 1;
     } else .ran;
@@ -946,6 +960,29 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     try finishWav(&cpu, .{ wav, pcm_wav });
     if (snap) |f| try f.write(arena, &cpu, opts);
     return report(out, opts, syms, &cpu, steps, stop);
+}
+
+/// Apply the events of --keys whose frame the frame counter of --step-time
+/// has reached, before a step (DEVICES §14.2).
+fn applyKeys(cpu: *Cpu, s: *keys_.Schedule) void {
+    const due = s.due() orelse return;
+    const now = cpu.stepFrames();
+    if (now >= due) s.apply(&cpu.file_keys, now);
+}
+
+/// The events of the file of --keys, or an error with the file's name and
+/// the line's number.
+fn loadKeys(arena: std.mem.Allocator, io: std.Io, path: []const u8) error{ Load, OutOfMemory }!keys_.Schedule {
+    const text = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(1 << 30)) catch |err| {
+        std.debug.print("niceemu: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+        return error.Load;
+    };
+    var err: keys_.ParseError = .{};
+    const events = keys_.parse(arena, text, &err) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Parse => return loadError(path, err.line, "{s}", .{err.message()}),
+    };
+    return .{ .events = events };
 }
 
 /// The samples up to the halt, the step limit, or a signal, and then the
@@ -1097,7 +1134,7 @@ fn windowOpen(win: *Window, cpu: *Cpu, opts: Options, wait_ms: u32, steps: u64) 
 /// `file`, if given, then the keys. After the halt or the step limit, the
 /// report is printed, and the window stays until it is closed. Closing it
 /// before ends the run.
-fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Options, syms: []const Symbol, cpu: *Cpu, file: ?*std.Io.Reader, eth_host: *EthHost) !u8 {
+fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Options, syms: []const Symbol, cpu: *Cpu, file: ?*std.Io.Reader, eth_host: *EthHost, schedule: ?*keys_.Schedule) !u8 {
     var win: Window = undefined;
     win.open(arena, opts.invert_fg, opts.screen_size, file) catch return error.Load;
     defer win.close(arena);
@@ -1126,6 +1163,7 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
                 steps += k;
                 continue;
             }
+            if (schedule) |s| applyKeys(cpu, s);
             try cpu.step();
             steps += 1;
             wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);

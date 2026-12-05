@@ -1,0 +1,5 @@
+# The keys of keyhold.nasm: frame, key, and down or up.
+0       LSHIFT  down
+3       LEFT    down
+5       left    UP      # a name in any case
+5       0x2D    down

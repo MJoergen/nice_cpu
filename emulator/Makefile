@@ -194,6 +194,7 @@ programs:
 	@rm -f test/*.out
 	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/link.py
 	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/wav.py
+	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/snap.py
 	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/udp.py
 	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/tap.py
 
@@ -311,7 +312,7 @@ opmcheck:
 # Needs mypy (pip install mypy).
 typecheck:
 	$(PYTHON) -m mypy --strict test/errors.py test/link.py test/udp.py test/tap.py test/window.py test/fpu_model.py test/fpu_model_test.py test/fpu_vectors.py test/fpu_seq.py \
-	  test/opm_tables.py test/opm_model.py test/opm_model_test.py test/opm_vectors.py test/opm_ymfm.py test/wav.py \
+	  test/opm_tables.py test/opm_model.py test/opm_model_test.py test/opm_vectors.py test/opm_ymfm.py test/wav.py test/snap.py \
 	  tools/nicetap.py font/gen_font.py
 
 clean:

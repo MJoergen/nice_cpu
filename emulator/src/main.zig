@@ -16,6 +16,7 @@ const frame = @import("frame.zig");
 const eth = @import("eth.zig");
 const opm = @import("opm.zig");
 const pcm = @import("pcm.zig");
+const png = @import("png.zig");
 const build_options = @import("build_options");
 const Window = if (build_options.window) @import("window.zig").Window else void;
 
@@ -40,7 +41,12 @@ const usage =
     \\      --color          Like --screen, with the colors as ANSI escapes,
     \\                       and the pixels of the 160x128 and 320x256 modes,
     \\                       without the sprites.
-    \\      --invert-fg      With --color, invert the foreground, as the 2004 IDE does.
+    \\      --invert-fg      With --color, invert the foreground, as the 2004 IDE does,
+    \\                       and the same with --snap.
+    \\      --snap FILE      After the halt or the step limit, write the frame
+    \\                       that the window would show to FILE as a PNG, with
+    \\                       the font, the cursor, and the sprites. Not with
+    \\                       --link or --window.
     \\  -2004                Put the screen at 0x400, as the 2004 emulator does,
     \\                       with 25 rows, and 100 rows of pixels.
     \\  -d, --dump ADDR:N    Print N memory words from ADDR. May be repeated.
@@ -137,6 +143,8 @@ const Options = struct {
     fpu: bool = true,
     sound: bool = true,
     keys: bool = true,
+    /// The PNG file of --snap, or "" for none.
+    snap: []const u8 = "",
     /// The WAV file of the sound's samples, or "" for none.
     wav: []const u8 = "",
     /// The WAV file of the sample player's samples, or "" for none.
@@ -413,7 +421,7 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
-        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed" }) |o| {
+        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--snap", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed" }) |o| {
             if (std.mem.eql(u8, arg, o)) break true;
         } else false;
         const value = if (takes_value) blk: {
@@ -461,6 +469,8 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
             opts.wav = value;
         } else if (std.mem.eql(u8, arg, "--pcm-wav")) {
             opts.pcm_wav = value;
+        } else if (std.mem.eql(u8, arg, "--snap")) {
+            opts.snap = value;
         } else if (std.mem.eql(u8, arg, "--eth-udp")) {
             opts.eth_udp = try parseLink(arg, value);
         } else if (std.mem.eql(u8, arg, "--eth-peer")) {
@@ -504,6 +514,7 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     if (opts.wav.len != 0 and !opts.sound) return fail("--wav cannot be given with --no-sound", .{});
     if (opts.pcm_wav.len != 0 and (opts.link != null or opts.window)) return fail("--pcm-wav cannot be given with --link or --window", .{});
     if (opts.pcm_wav.len != 0 and !opts.sound) return fail("--pcm-wav cannot be given with --no-sound", .{});
+    if (opts.snap.len != 0 and (opts.link != null or opts.window)) return fail("--snap cannot be given with --link or --window", .{});
     if ((opts.eth_udp == null) != (opts.eth_peer == null)) return fail("--eth-udp and --eth-peer go together", .{});
     if (opts.window and !build_options.window) return fail("--window needs a build with -Dwindow (emulator/README.md)", .{});
     if (opts.path.len == 0 and opts.link == null) return fail("no program given\n\n{s}", .{usage});
@@ -651,6 +662,46 @@ const WavFile = struct {
         try self.w.interface.flush();
         self.file.close(self.io);
         if (self.rate_changed) std.debug.print("niceemu: {s}: the rate changed after the first sample, and the file states {d} Hz\n", .{ self.path, self.rate });
+    }
+};
+
+/// The file of --snap, made at the start of the run, so that a path that
+/// cannot be written fails before it, and written at its end.
+const SnapFile = struct {
+    io: std.Io,
+    path: []const u8,
+    file: std.Io.File,
+
+    fn open(arena: std.mem.Allocator, io: std.Io, path: []const u8) error{ Load, OutOfMemory }!*SnapFile {
+        const file = std.Io.Dir.cwd().createFile(io, path, .{}) catch |err| {
+            std.debug.print("niceemu: cannot write {s}: {s}\n", .{ path, @errorName(err) });
+            return error.Load;
+        };
+        const self = try arena.create(SnapFile);
+        self.* = .{ .io = io, .path = path, .file = file };
+        return self;
+    }
+
+    /// Write the frame of the screen of `cpu` as the window would show it
+    /// (doc/DEVICES.md §1.3), the cursor drawn whatever its blink, as a
+    /// PNG of 1280 pixels by the lines of the screen's rows.
+    fn write(self: *SnapFile, arena: std.mem.Allocator, cpu: *const Cpu, opts: Options) error{ Load, OutOfMemory }!void {
+        var f = try frame.Frame.init(arena, opts.invert_fg);
+        defer f.deinit(arena);
+        _ = f.drawScreen(cpu, opts.screen_base, opts.screen_size, true);
+        var buf: [64 * 1024]u8 = undefined;
+        var w = self.file.writer(self.io, &buf);
+        png.write(arena, &w.interface, f.shownPixels(), frame.width, opts.screen_size.height()) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.WriteFailed => return self.failed(w.err),
+        };
+        w.interface.flush() catch return self.failed(w.err);
+        self.file.close(self.io);
+    }
+
+    fn failed(self: *SnapFile, err: ?anyerror) error{Load} {
+        std.debug.print("niceemu: cannot write {s}: {s}\n", .{ self.path, if (err) |e| @errorName(e) else "WriteFailed" });
+        return error.Load;
     }
 };
 
@@ -827,6 +878,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     if (wav) |f| cpu.sound.sink = .{ .ctx = f, .put_fn = WavFile.put };
     const pcm_wav: ?*WavFile = if (opts.pcm_wav.len != 0) try WavFile.open(arena, io, opts.pcm_wav, pcm.max_rate) else null;
     if (pcm_wav) |f| cpu.pcm.sink = .{ .ctx = f, .put_fn = WavFile.putPcm };
+    const snap: ?*SnapFile = if (opts.snap.len != 0) try SnapFile.open(arena, io, opts.snap) else null;
     // The clock counts from here, as a board's from its reset. A halt
     // stops it, the step limit does not (doc/DEVICES.md §3).
     var clock: Clock = .{ .io = io };
@@ -892,6 +944,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
         dieOfSignal(out, sig);
     }
     try finishWav(&cpu, .{ wav, pcm_wav });
+    if (snap) |f| try f.write(arena, &cpu, opts);
     return report(out, opts, syms, &cpu, steps, stop);
 }
 
@@ -1535,6 +1588,7 @@ test {
     _ = @import("link.zig");
     _ = @import("frame.zig");
     _ = @import("keys.zig");
+    _ = @import("png.zig");
     // Its tests need no display: the key mapping opens no window, and
     // the window's size opens one on SDL's dummy video driver.
     if (@import("build_options").window) {

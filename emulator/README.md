@@ -108,7 +108,8 @@ goes through these steps on a small program, and a
 | `-t`, `--trace` | Print one line per instruction (see below). |
 | `-s`, `--screen` | After halting, print the 80×32 character screen, or 80×25 with `-2004`, or only the size of the chunky mode or the bitmap mode (DEVICES.md §1.10, §1.12). |
 | `--color` | Like `--screen`, with the colors of each word as 24-bit ANSI escapes (see below). |
-| `--invert-fg` | Like `--color`, with the foreground inverted, as in the 2004 IDE. |
+| `--invert-fg` | Like `--color`, with the foreground inverted, as in the 2004 IDE, and the same in the frame of `--snap`. |
+| `--snap FILE` | After the halt or the step limit, write the frame that the window would show to FILE as a PNG, with the font, the cursor, and the sprites (see Snapshots below). An error with `--link` or `--window`. |
 | `-2004` | Put the screen at `0x400`, as the 2004 emulator does, with 25 rows, and 100 rows of pixels. The window of `--window` is then 1280×800. |
 | `-d`, `--dump ADDR:N` | After halting, print N memory words from ADDR. May be repeated. |
 | `-n`, `--max-steps N` | Stop after N steps. There is no limit by default, so a program that never halts runs until it is killed. |
@@ -330,6 +331,30 @@ a change of it.
 `make window-test` runs these unit tests with `DISPLAY` and
 `WAYLAND_DISPLAY` unset, so that a test that needs a display fails there
 as it does in CI.
+
+## Snapshots
+
+`--snap FILE` writes the frame of the window (DEVICES.md §1.3) at the
+end of the run to FILE, as a PNG of 1280×1024 pixels, or 1280×800 with
+`-2004`: the screen in the mode that the mode word selects, with the
+font that the font base selects, the cursor, and the sprites while bit
+8 of the mode word shows them. The cursor is drawn whatever its blink.
+`--invert-fg` inverts the foreground, as in the window. The end of the
+run is the halt or the step limit, where `--screen` prints, so `-n N`
+chooses the moment:
+
+    niceemu -n 5000000 --snap shot.png game.bin
+
+It needs no window, so the build without one has it too. niceemu makes
+FILE at the start, so that a FILE that cannot be written is an error
+before the run, and writes it after the run; a signal that ends the run
+leaves it empty. The exit status is that of the run, or 1 when FILE
+cannot be written. A frame takes some 25 ms to write, and some 50 KB
+for a screen of text.
+
+The PNG is 8-bit RGB, not interlaced, with every line of filter 0, its
+pixels in one IDAT chunk deflated by Zig's compressor at its fastest
+level (`src/png.zig`), so a test reads it with zlib alone.
 
 ## Program files
 
@@ -903,7 +928,13 @@ palette, and a sprite's words over the link, that a clear makes them
 a write of the keys held down or of their signature is ignored, that a
 clear keeps the signature, and that `--no-keys` makes them memory.
 Then `test/wav.py` checks the files of `--wav` and `--pcm-wav` (Sound
-above), and `test/udp.py` checks the frames over the socket of `--eth-udp`
+above), and `test/snap.py` the PNG of `--snap` (Snapshots above): it
+runs `test/snap.nasm`, which leaves a screen of blanks and the blocks
+of DEVICES.md §1.8 in many colors, the chunky mode, or the bitmap mode
+with a palette, with the cursor and with sprites partly off the edges,
+draws the frame from the run's dumps by DEVICES.md, with `-2004` and
+`--invert-fg` too, and compares every pixel, and it checks the errors
+of `--snap`. Then `test/udp.py` checks the frames over the socket of `--eth-udp`
 (Ethernet frames above), and `test/tap.py` the same through
 `tools/nicetap.py` and a TAP device (A real network above).
 Then `test/errors.py` checks the error messages and exit statuses of the

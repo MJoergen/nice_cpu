@@ -65,6 +65,10 @@ eight benchmark programs take 0.2 to 1.6% fewer cycles on the
 pipelined core by the cycle model, and their cycles no longer move
 with a change of other code.
 
+niceemu writes the frame that its window would show to a PNG file at
+the end of a run with `--snap FILE`, also in the build without the
+window (#238).
+
 **Upgrade notes.**
 
 - **Programs are larger by the padding of `.ALIGN 2`** (#234). A
@@ -149,6 +153,7 @@ with a change of other code.
 - DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
   rows of the screen and all 160×128 pixels of the chunky mode from its
   `V3.2` (#235).
+- DEVICES.md §1.3 and §13.2 name `--snap` (#238).
 
 **Assembler (`niceasm`, `nicedis`)**
 
@@ -204,6 +209,16 @@ with a change of other code.
   The unit tests check the silence for a buffer of 2048 samples at
   55930 Hz. `test_sound` of `test/window.py` failed at times, when the
   first redraw held the samples back.
+- `--snap FILE` writes the frame that the window would show, with the
+  font, the cursor, and the sprites, to FILE as a PNG at the end of the
+  run, the halt or the step limit, in the build without the window too
+  (#238). `-n N` chooses the moment, as for `--screen`. It is an error
+  with `--link` and `--window`. A frame takes some 25 ms to write.
+  `src/png.zig` writes the PNG with Zig's deflate, and `frame.zig` now
+  draws the screen from the memory for the window and the file alike.
+  `test/snap.py` draws the frames of `test/snap.nasm` from its dumps by
+  DEVICES.md, in the three modes, with sprites over the edges, the
+  cursor, `-2004`, and `--invert-fg`, and compares every pixel.
 
 **Benchmarks**
 

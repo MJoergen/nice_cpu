@@ -1,0 +1,95 @@
+; A screen for test/snap.py, which draws its frame from the memory that
+; this program leaves, by doc/DEVICES.md, and compares it with the PNG of
+; --snap. Three bytes of the console choose what it shows: the mode, '0'
+; to '2' (§1.10), then '1' to show the sprites (§13.2), and then the
+; cursor's state (§1.4), such as '`', 0x60, shown and blinking, or 'p',
+; 0x70, small too.
+;
+; Word i of the screen is i * 0x9E3779B1, with the character in bits 7..0
+; replaced by entry i mod 8 of CHARS, codes whose glyphs §1.8 defines:
+; blanks, and the blocks 0x80, 0x84, 0x88, and 0x8C. All 20480 words are
+; written, at 0x400 for -2004 and at 0xFFFF0000, so that both runs show
+; them; the program runs from 0x6000, after them. Entry v of the palette
+; (§1.12) is v * 0x00A3C5E7, word j of the sprites' palettes j *
+; 0x01B7D3F5, and word k of their bitmaps k * 0x2F1E3D4D (§13.1). The
+; cursor is at column 79, row 24, the last row of -2004.
+;
+; The sprites, as (x, y) of the grid: 0 at (-8, -5) with bitmap 0, off
+; the top left; 1 at (-4, -3) with bitmap 1, behind 0; 2 at (620, 500)
+; with bitmap 127, off the bottom right; 3 at (300, 390) with bitmap 2,
+; partly below the 400 rows of -2004; 4 at (100, 100), not shown; and
+; 127 at (600, 10) with bitmap 5.
+CONSOLE         .EQU    0xFFFFFF00
+CURSOR          .EQU    0xFFFFFF80
+MODE            .EQU    0xFFFFFF87
+SPRITES         .EQU    0xFFFD0000
+SPR_PAL         .EQU    0xFFFD1000
+PALETTE         .EQU    0xFFFD2000
+SPR_BMP         .EQU    0xFFFD4000
+                JMP     start
+
+                .ORG    0x6000
+start           MOVE    R1, 0x400
+                MOVE    R6, 2           ; the two screens
+fill            MOVE    R2, 0           ; i * 0x9E3779B1
+                MOVE    R3, 0           ; i
+                MOVE    R5, 20480
+:               AND     R4, R3, 7
+                MOVE    R4, @CHARS[R4]
+                AND     R7, R2, 0xFFFFFF00
+                OR      @R1++, R7, R4
+                ADD     R2, R2, 0x9E3779B1
+                ADD     R3, R3, 1
+                SUB[M]  R5, R5, 1
+        ?!Z     JMP     :-
+                MOVE    R1, 0xFFFF0000
+                SUB[M]  R6, R6, 1
+        ?!Z     JMP     fill
+
+                MOVE    R1, PALETTE
+                MOVE    R2, 0
+                MOVE    R5, 256
+:               MOVE    @R1++, R2
+                ADD     R2, R2, 0x00A3C5E7
+                SUB[M]  R5, R5, 1
+        ?!Z     JMP     :-
+                MOVE    R1, SPR_PAL
+                MOVE    R2, 0
+                MOVE    R5, 2048
+:               MOVE    @R1++, R2
+                ADD     R2, R2, 0x01B7D3F5
+                SUB[M]  R5, R5, 1
+        ?!Z     JMP     :-
+                MOVE    R1, SPR_BMP
+                MOVE    R2, 0
+                MOVE    R5, 16384
+:               MOVE    @R1++, R2
+                ADD     R2, R2, 0x2F1E3D4D
+                SUB[M]  R5, R5, 1
+        ?!Z     JMP     :-
+
+                MOVE    @SPRITES, 0xFFFBFFF8  ; 0 at (-8, -5)
+                MOVE    @SPRITES+1, 0x80000000
+                MOVE    @SPRITES+2, 0xFFFDFFFC  ; 1 at (-4, -3)
+                MOVE    @SPRITES+3, 0x80000001
+                MOVE    @SPRITES+4, 0x01F4026C  ; 2 at (620, 500)
+                MOVE    @SPRITES+5, 0x8000007F
+                MOVE    @SPRITES+6, 0x0186012C  ; 3 at (300, 390)
+                MOVE    @SPRITES+7, 0x80000002
+                MOVE    @SPRITES+8, 0x00640064  ; 4 at (100, 100)
+                MOVE    @SPRITES+9, 3   ; not shown
+                MOVE    @SPRITES+254, 0x000A0258  ; 127 at (600, 10)
+                MOVE    @SPRITES+255, 0x80000005
+
+                MOVE    @CURSOR+1, 79
+                MOVE    @CURSOR+2, 24
+                MOVE    R1, @CONSOLE
+                SUB     R1, R1, 0x130   ; the mode
+                CMP     @CONSOLE, 0x131  ; '1': the sprites
+        ?Z      OR      R1, R1, 0x100
+                MOVE    @MODE, R1
+                MOVE    R2, @CONSOLE
+                AND     @CURSOR, R2, 0xFF
+                HALT
+
+CHARS           .DAT    0x00, 0x80, 0x88, 0x84, 0x8C, 0x7F, 0x88, 0x9A

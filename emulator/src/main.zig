@@ -48,6 +48,11 @@ const usage =
     \\                       that the window would show to FILE as a PNG, with
     \\                       the font, the cursor, and the sprites. Not with
     \\                       --link or --window.
+    \\      --frames DIR     Write each frame of a run with --step-time to
+    \\                       DIR/NNNNNN.png, as --snap does, file N at the
+    \\                       step where the frame counter counts from N to
+    \\                       N + 1. Makes DIR if it is missing. Not with
+    \\                       --link or --window.
     \\  -2004                Put the screen at 0x400, as the 2004 emulator does,
     \\                       with 25 rows, and 100 rows of pixels.
     \\  -d, --dump ADDR:N    Print N memory words from ADDR. May be repeated.
@@ -150,6 +155,8 @@ const Options = struct {
     keys: bool = true,
     /// The file of --keys, or "" for none.
     keys_file: []const u8 = "",
+    /// The directory of --frames, or "" for none.
+    frames_dir: []const u8 = "",
     /// The PNG file of --snap, or "" for none.
     snap: []const u8 = "",
     /// The WAV file of the sound's samples, or "" for none.
@@ -428,7 +435,7 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
-        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--snap", "--keys", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed" }) |o| {
+        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--snap", "--frames", "--keys", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed" }) |o| {
             if (std.mem.eql(u8, arg, o)) break true;
         } else false;
         const value = if (takes_value) blk: {
@@ -478,6 +485,8 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
             opts.pcm_wav = value;
         } else if (std.mem.eql(u8, arg, "--snap")) {
             opts.snap = value;
+        } else if (std.mem.eql(u8, arg, "--frames")) {
+            opts.frames_dir = value;
         } else if (std.mem.eql(u8, arg, "--keys")) {
             opts.keys_file = value;
         } else if (std.mem.eql(u8, arg, "--eth-udp")) {
@@ -526,6 +535,8 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     if (opts.keys_file.len != 0 and !opts.step_time) return fail("--keys needs --step-time", .{});
     if (opts.keys_file.len != 0 and !opts.keys) return fail("--keys cannot be given with --no-keys", .{});
     if (opts.keys_file.len != 0 and opts.link != null) return fail("--keys cannot be given with --link", .{});
+    if (opts.frames_dir.len != 0 and (opts.link != null or opts.window)) return fail("--frames cannot be given with --link or --window", .{});
+    if (opts.frames_dir.len != 0 and !opts.step_time) return fail("--frames needs --step-time", .{});
     if (opts.snap.len != 0 and (opts.link != null or opts.window)) return fail("--snap cannot be given with --link or --window", .{});
     if ((opts.eth_udp == null) != (opts.eth_peer == null)) return fail("--eth-udp and --eth-peer go together", .{});
     if (opts.window and !build_options.window) return fail("--window needs a build with -Dwindow (emulator/README.md)", .{});
@@ -717,6 +728,69 @@ const SnapFile = struct {
     }
 };
 
+/// The directory of --frames: a PNG of each frame of a run with
+/// --step-time, file N at the step where the frame counter counts from N
+/// to N + 1 (doc/DEVICES.md §1.11).
+const FramesDir = struct {
+    io: std.Io,
+    path: []const u8,
+    dir: std.Io.Dir,
+    opts: Options,
+    frame: frame.Frame,
+    /// The files written, and so the number of the next.
+    written: u64 = 0,
+    /// The PNG of the last file, written again while the frame does not
+    /// change.
+    png: std.Io.Writer.Allocating,
+
+    fn open(arena: std.mem.Allocator, io: std.Io, opts: Options) error{ Load, OutOfMemory }!*FramesDir {
+        const path = opts.frames_dir;
+        const cwd = std.Io.Dir.cwd();
+        cwd.createDirPath(io, path) catch |err| {
+            std.debug.print("niceemu: cannot make {s}: {s}\n", .{ path, @errorName(err) });
+            return error.Load;
+        };
+        const dir = cwd.openDir(io, path, .{}) catch |err| {
+            std.debug.print("niceemu: cannot make {s}: {s}\n", .{ path, @errorName(err) });
+            return error.Load;
+        };
+        const self = try arena.create(FramesDir);
+        self.* = .{
+            .io = io,
+            .path = path,
+            .dir = dir,
+            .opts = opts,
+            .frame = try frame.Frame.init(arena, opts.invert_fg),
+            .png = .init(arena),
+        };
+        return self;
+    }
+
+    /// Write the files of the frames that the counter has counted since
+    /// the last call, each with the screen as it is now. A blinking cursor
+    /// is on in the frames whose number divided by 15 is even, 250 ms on
+    /// and 250 ms off, as in the window.
+    fn catchUp(self: *FramesDir, arena: std.mem.Allocator, cpu: *const Cpu) error{ Load, OutOfMemory }!void {
+        const now = cpu.stepFrames();
+        while (self.written < now) : (self.written += 1) {
+            const blink_on = self.written / 15 % 2 == 0;
+            const changed = self.frame.drawScreen(cpu, self.opts.screen_base, self.opts.screen_size, blink_on);
+            if (changed or self.written == 0) {
+                self.png.clearRetainingCapacity();
+                png.write(arena, &self.png.writer, self.frame.shownPixels(), frame.width, self.opts.screen_size.height()) catch |err| switch (err) {
+                    error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+                };
+            }
+            var name_buf: [32]u8 = undefined;
+            const name = std.fmt.bufPrint(&name_buf, "{d:0>6}.png", .{self.written}) catch unreachable;
+            self.dir.writeFile(self.io, .{ .sub_path = name, .data = self.png.written() }) catch |err| {
+                std.debug.print("niceemu: cannot write {s}/{s}: {s}\n", .{ self.path, name, @errorName(err) });
+                return error.Load;
+            };
+        }
+    }
+};
+
 /// The host's side of the Ethernet frames (doc/DEVICES.md §7): the file of
 /// --eth-out, and the UDP socket of --eth-udp with its peer.
 const EthHost = struct {
@@ -892,6 +966,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     const pcm_wav: ?*WavFile = if (opts.pcm_wav.len != 0) try WavFile.open(arena, io, opts.pcm_wav, pcm.max_rate) else null;
     if (pcm_wav) |f| cpu.pcm.sink = .{ .ctx = f, .put_fn = WavFile.putPcm };
     const snap: ?*SnapFile = if (opts.snap.len != 0) try SnapFile.open(arena, io, opts.snap) else null;
+    const frames: ?*FramesDir = if (opts.frames_dir.len != 0) try FramesDir.open(arena, io, opts) else null;
     // The clock counts from here, as a board's from its reset. A halt
     // stops it, the step limit does not (doc/DEVICES.md §3).
     var clock: Clock = .{ .io = io };
@@ -947,6 +1022,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
             continue;
         }
         if (schedule) |*s| applyKeys(&cpu, s);
+        if (frames) |f| try f.catchUp(arena, &cpu);
         try cpu.step();
         steps += 1;
     } else .ran;
@@ -958,6 +1034,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
         dieOfSignal(out, sig);
     }
     try finishWav(&cpu, .{ wav, pcm_wav });
+    if (frames) |f| try f.catchUp(arena, &cpu);
     if (snap) |f| try f.write(arena, &cpu, opts);
     return report(out, opts, syms, &cpu, steps, stop);
 }

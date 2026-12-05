@@ -109,7 +109,8 @@ goes through these steps on a small program, and a
 | `-s`, `--screen` | After halting, print the 80×32 character screen, or 80×25 with `-2004`, or only the size of the chunky mode or the bitmap mode (DEVICES.md §1.10, §1.12). |
 | `--color` | Like `--screen`, with the colors of each word as 24-bit ANSI escapes (see below). |
 | `--invert-fg` | Like `--color`, with the foreground inverted, as in the 2004 IDE, and the same in the frame of `--snap`. |
-| `--snap FILE` | After the halt or the step limit, write the frame that the window would show to FILE as a PNG, with the font, the cursor, and the sprites (see Snapshots below). An error with `--link` or `--window`. |
+| `--snap FILE` | After the halt or the step limit, write the frame that the window would show to FILE as a PNG, with the font, the cursor, and the sprites (see Snapshots and video below). An error with `--link` or `--window`. |
+| `--frames DIR` | Write every frame of a run with `--step-time` to `DIR/NNNNNN.png`, as `--snap` writes one, and make DIR if it is missing (see Snapshots and video below). An error without `--step-time`, and with `--link` or `--window`. |
 | `-2004` | Put the screen at `0x400`, as the 2004 emulator does, with 25 rows, and 100 rows of pixels. The window of `--window` is then 1280×800. |
 | `-d`, `--dump ADDR:N` | After halting, print N memory words from ADDR. May be repeated. |
 | `-n`, `--max-steps N` | Stop after N steps. There is no limit by default, so a program that never halts runs until it is killed. |
@@ -333,7 +334,7 @@ a change of it.
 `WAYLAND_DISPLAY` unset, so that a test that needs a display fails there
 as it does in CI.
 
-## Snapshots
+## Snapshots and video
 
 `--snap FILE` writes the frame of the window (DEVICES.md §1.3) at the
 end of the run to FILE, as a PNG of 1280×1024 pixels, or 1280×800 with
@@ -352,6 +353,34 @@ before the run, and writes it after the run; a signal that ends the run
 leaves it empty. The exit status is that of the run, or 1 when FILE
 cannot be written. A frame takes some 25 ms to write, and some 50 KB
 for a screen of text.
+
+`--frames DIR` writes every frame of a run with `--step-time`, each as
+`--snap` writes one, to `DIR/NNNNNN.png`, six digits or more. File N is
+the screen at the step where the frame counter (DEVICES.md §1.11)
+counts from N to N + 1, so the first file is `000000.png`, and the
+files are as many as the counter reads at the end of the run. A skip
+of `TIME_SKIP` over several counts writes a file for each. A blinking
+cursor is on in the files whose number divided by 15 is even, 250 ms on
+and 250 ms off, as in the window. niceemu makes DIR if it is missing.
+It needs `--step-time`, as without it the frame counter is the host's
+clock, and the run would not repeat. A frame whose screen changed takes
+some 20 ms to write, so a run of 600 frames, 10 s of the machine's
+time, takes some 12 s of the host's. One that did not change since the
+file before is written again from the same PNG, at once.
+
+The frames and the sound of `--wav` of one run with `--step-time` both
+follow the microsecond counter, so they stay in step, and ffmpeg joins
+them into a video:
+
+    niceemu --step-time -n 60000000 --frames run --wav run.wav game.bin
+    ffmpeg -framerate 1000000/16667 -i run/%06d.png -i run.wav \
+      -c:v libx264 -pix_fmt yuv420p out.mp4
+
+The rate is 1000000/16667, as the counter counts each 16667 µs; a plain
+60 drifts by 1.2 ms a minute. Under `--step-time` the machine runs a
+million steps a second, where a board runs some 35 to 70 times as
+many, so a game that fits its frame on a board may take several frames
+here, and its video shows it slower, with its music at the right tempo.
 
 The PNG is 8-bit RGB, not interlaced, with every line of filter 0, its
 pixels in one IDAT chunk deflated by Zig's compressor at its fastest
@@ -972,13 +1001,17 @@ palette, and a sprite's words over the link, that a clear makes them
 a write of the keys held down or of their signature is ignored, that a
 clear keeps the signature, and that `--no-keys` makes them memory.
 Then `test/wav.py` checks the files of `--wav` and `--pcm-wav` (Sound
-above), and `test/snap.py` the PNG of `--snap` (Snapshots above): it
+above), and `test/snap.py` the PNG of `--snap` (Snapshots and video
+above): it
 runs `test/snap.nasm`, which leaves a screen of blanks and the blocks
 of DEVICES.md §1.8 in many colors, the chunky mode, or the bitmap mode
 with a palette, with the cursor and with sprites partly off the edges,
 draws the frame from the run's dumps by DEVICES.md, with `-2004` and
-`--invert-fg` too, and compares every pixel, and it checks the errors
-of `--snap`. Then `test/udp.py` checks the frames over the socket of `--eth-udp`
+`--invert-fg` too, and compares every pixel. It runs a program with
+`--frames` that writes a block at a known step and shows a blinking
+cursor, and checks the number of files, the file from which the block
+shows, and the blink, and it checks the errors of `--snap` and
+`--frames`. Then `test/udp.py` checks the frames over the socket of `--eth-udp`
 (Ethernet frames above), and `test/tap.py` the same through
 `tools/nicetap.py` and a TAP device (A real network above).
 Then `test/errors.py` checks the error messages and exit statuses of the

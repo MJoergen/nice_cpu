@@ -67,9 +67,10 @@ with a change of other code.
 
 niceemu writes the frame that its window would show to a PNG file at
 the end of a run with `--snap FILE`, also in the build without the
-window (#238), and holds keys at chosen frames with `--keys FILE`
-(#239), so that a run that repeats can drive a game and take its
-picture.
+window, and every frame of a run with `--frames DIR`, which ffmpeg
+joins with the sound of `--wav` into a video (#238). It holds keys at
+chosen frames with `--keys FILE` (#239), so that a run that repeats
+can drive a game and take its picture.
 
 **Upgrade notes.**
 
@@ -155,7 +156,8 @@ picture.
 - DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
   rows of the screen and all 160×128 pixels of the chunky mode from its
   `V3.2` (#235).
-- DEVICES.md §1.3 and §13.2 name `--snap` (#238), and §14.2 has the
+- DEVICES.md §1.3 and §13.2 name `--snap` and `--frames` (#238), and
+  §14.2 has the
   keys of `--keys` (#239).
 
 **Assembler (`niceasm`, `nicedis`)**
@@ -222,6 +224,16 @@ picture.
   `test/snap.py` draws the frames of `test/snap.nasm` from its dumps by
   DEVICES.md, in the three modes, with sprites over the edges, the
   cursor, `-2004`, and `--invert-fg`, and compares every pixel.
+- `--frames DIR` writes every frame of a run with `--step-time` to
+  `DIR/NNNNNN.png`, file N at the step where the frame counter counts
+  from N to N + 1, a blinking cursor on in the files whose number
+  divided by 15 is even (#238). It makes DIR if it is missing, and is
+  an error without `--step-time` and with `--link` and `--window`. The
+  frames and the samples of `--wav` follow the same microseconds, and
+  the README has the command of ffmpeg that joins them into a video. A
+  frame whose screen changed takes some 20 ms to write. `test/snap.py`
+  checks the number of files, the file where a write shows, and the
+  blink.
 - `--keys FILE` holds and releases keys of the bitmap of DEVICES.md §14
   at the frames that FILE names, one event a line: the frame, a key by
   name or by ID in hex, and down or up (#239). It needs `--step-time`,

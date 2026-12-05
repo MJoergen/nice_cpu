@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test niceemu --snap (emulator/README.md, Snapshots).
+"""Test niceemu --snap (emulator/README.md, Snapshots and video).
 
 test/snap.nasm leaves a screen whose every pixel follows from
 doc/DEVICES.md: the text of §1.1 in blank glyphs and the blocks of §1.8,
@@ -10,7 +10,15 @@ draws the frame from the dump by those sections, 1280×1024, or 1280×800
 with -2004, and compares every pixel with the PNG, which it reads with
 zlib alone. The cursor is drawn whatever its blink.
 
-Then the usage errors of --snap.
+--frames DIR: a program shows a blinking cursor on a blue cell, and
+writes a white block into the cell beside it at a known step, with
+TIME_SKIP between, under --step-time. File N is the screen at the step
+where the frame counter counts from N to N + 1, so the files are as
+many as the counter reads at the halt, the block shows from the file of
+the frame of its write on, and the cursor is on in the files whose
+number divided by 15 is even.
+
+Then the usage errors of --snap and --frames.
 """
 
 from __future__ import annotations
@@ -213,10 +221,78 @@ CASES = [
 ]
 
 
-def errors(tmp: str, binary: str) -> List[str]:
-    """The usage errors of --snap: each status 1 with its message."""
+# The program of --frames, and the steps of its two writes and of its
+# HALT, five instructions of 3 words and the HALT: the blue cell and
+# the cursor at steps 0 and 1, a skip of
+# SKIP_1 wait steps from step 3, the white block at step 3 + SKIP_1, a
+# skip of SKIP_2 from the step after the next, and the HALT after it.
+SKIP_1 = 666666
+SKIP_2 = 133333
+BLOCK_STEP = 3 + SKIP_1
+HALT_STEP = BLOCK_STEP + 2 + SKIP_2
+FRAME_US = 16667
+FRAMES_PROGRAM = f"""
+                MOVE    @0xFFFF0000, 0x00F00000
+                MOVE    @0xFFFFFF80, 0x60
+                MOVE    @0xFFFFFF5F, {SKIP_1}
+                MOVE    @0xFFFF0001, 0x000FFF88
+                MOVE    @0xFFFFFF5F, {SKIP_2}
+                HALT
+"""
+
+
+def check_frames(tmp: str) -> List[str]:
+    """--frames: the number of files, the block from the right file on,
+    and the blink of the cursor."""
+    src = os.path.join(tmp, "frames.nasm")
+    binary = os.path.join(tmp, "frames.bin")
+    with open(src, "w") as f:
+        f.write(FRAMES_PROGRAM)
+    subprocess.run([sys.executable, NICEASM, "-o", binary, src], check=True)
+    out = os.path.join(tmp, "frames", "sub")
+    p = subprocess.run([NICEEMU, "--step-time", "--frames", out, "-d", "0xffffff10:1", binary], capture_output=True, text=True)
+    if p.returncode != 0:
+        return [f"exit status {p.returncode}: {p.stderr.strip()}"]
+    steps = HALT_STEP + 1
+    count = steps // FRAME_US
     fails = []
+    if f"Halted (HALT) after {steps} steps, PC=00000010" not in p.stdout.splitlines():
+        fails.append(f"not the run of {steps} steps:\n{p.stdout}")
+    if f"ffffff10: {count:08x}" not in p.stdout.splitlines():
+        fails.append(f"the frame counter does not read {count}:\n{p.stdout}")
+    names = sorted(os.listdir(out))
+    if names != [f"{n:06d}.png" for n in range(count)]:
+        return fails + [f"files {names[:3]}...{names[-3:]}, not 000000.png to {count - 1:06d}.png"]
+    black, blue, white = b"\x00\x00\x00", b"\x00\x00\xff", b"\xff\xff\xff"
+    first_block = BLOCK_STEP // FRAME_US
+    for n, name in enumerate(names):
+        width, height, lines = read_png(os.path.join(out, name))
+        if (width, height) != (WIDTH, 1024):
+            fails.append(f"{name} is {width}x{height}")
+            continue
+        cursor = lines[0][0:3]
+        want_cursor = black if n // 15 % 2 == 0 else blue
+        if cursor != want_cursor:
+            fails.append(f"{name}: the cursor's cell is {cursor.hex()}, not {want_cursor.hex()}")
+        block = lines[0][3 * 16 : 3 * 16 + 3]
+        want_block = white if n >= first_block else black
+        if block != want_block:
+            fails.append(f"{name}: the block's cell is {block.hex()}, not {want_block.hex()}")
+    return fails
+
+
+def errors(tmp: str, binary: str) -> List[str]:
+    """The usage errors of --snap and --frames: each status 1 with its
+    message."""
+    fails = []
+    afile = os.path.join(tmp, "afile")
+    with open(afile, "w") as f:
+        f.write("x")
     checks = [
+        (["--frames", tmp, "--step-time", "--link", "0"], "niceemu: --frames cannot be given with --link or --window\n"),
+        (["--frames", tmp, "--step-time", "--window"], "niceemu: --frames cannot be given with --link or --window\n"),
+        (["--frames", tmp], "niceemu: --frames needs --step-time\n"),
+        (["--frames", os.path.join(afile, "d"), "--step-time"], f"niceemu: cannot make {os.path.join(afile, 'd')}: NotDir\n"),
         (["--snap", os.path.join(tmp, "x.png"), "--link", "0"], "niceemu: --snap cannot be given with --link or --window\n"),
         (["--snap", os.path.join(tmp, "x.png"), "--window"], "niceemu: --snap cannot be given with --link or --window\n"),
         (["--snap", os.path.join(tmp, "no", "x.png")], f"niceemu: cannot write {os.path.join(tmp, 'no', 'x.png')}: FileNotFound\n"),
@@ -244,6 +320,12 @@ def main() -> int:
         for err in errors(tmp, binary):
             print(f"FAIL snap error {err}")
             fails += 1
+        errs = check_frames(tmp)
+        for err in errs:
+            print(f"FAIL frames {err}")
+        fails += len(errs)
+        if not errs:
+            print("PASS frames")
         if not fails:
             print("PASS snap errors")
     return 1 if fails else 0

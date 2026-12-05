@@ -241,6 +241,47 @@ pub const Frame = struct {
         return if (self.sprites_on) self.composed else self.pixels;
     }
 
+    /// Draw the screen at `base` in the memory of `cpu` as the window shows
+    /// it: the cells or the pixels that changed, as the mode word selects
+    /// (doc/DEVICES.md §1.10, §1.12), with the font that the font base
+    /// selects and the cursor in text, and the sprites over them when its
+    /// bit 8 is set (§13). Only the rows of `size` are read; the frame after
+    /// them stays black. Returns whether the pixels shown changed.
+    pub fn drawScreen(self: *Frame, cpu: *const Cpu, base: u32, size: Size, blink_on: bool) bool {
+        const changed = self.drawMode(cpu, base, size, blink_on);
+        var sp: Sprites = undefined;
+        const on = cpu_.spritesShown(cpu.peek(cpu_.screen_mode));
+        if (on) Sprites.of(cpu, &sp);
+        return self.drawSprites(changed, if (on) &sp else null, size.height());
+    }
+
+    /// Draw the frame under the sprites in the mode of the mode word, and
+    /// return whether it changed.
+    fn drawMode(self: *Frame, cpu: *const Cpu, base: u32, size: Size, blink_on: bool) bool {
+        const mode = cpu_.modeOf(cpu.peek(cpu_.screen_mode));
+        if (mode == cpu_.mode_chunky) {
+            var px: [pixels]u32 = @splat(0);
+            cpu.mem.peekWords(base, px[0 .. size.pixel_rows * pixel_cols]);
+            return self.drawPixels(&px);
+        }
+        if (mode == cpu_.mode_bitmap) {
+            var px: [pixels]u32 = @splat(0);
+            cpu.mem.peekWords(base, px[0 .. size.bitmap_rows * bitmap_row_words]);
+            var pal: [cpu_.palette_words]u32 = undefined;
+            cpu.mem.peekWords(cpu_.palette, &pal);
+            return self.drawBitmap(&px, &pal);
+        }
+        var glyphs: Glyphs = undefined;
+        var words: [cells]u32 = @splat(0);
+        for (words[0 .. size.rows * cols], 0..) |*w, i| w.* = cpu.peek(base +% @as(u32, @intCast(i)));
+        const cursor: Cursor = .{
+            .state = cpu.peek(cursor_base),
+            .col = cpu.peek(cursor_base + 1),
+            .row = cpu.peek(cursor_base + 2),
+        };
+        return self.draw(&words, fontOf(cpu, &glyphs), cursor, blink_on);
+    }
+
     /// Draw the sprites `sp` over the frame, or none when null, and return
     /// whether the pixels shown changed. `changed` tells that the frame
     /// under them did. Only the first `lines` of the frame are drawn, half

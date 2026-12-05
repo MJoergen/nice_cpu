@@ -286,47 +286,14 @@ pub const Window = struct {
         return true;
     }
 
-    /// Draw the cells or the pixels that changed, as the mode word selects
-    /// (doc/DEVICES.md §1.10, §1.12), the sprites over them when its bit 8
-    /// is set (§13), and show the frame.
+    /// Draw the screen at `base` as frame.zig does, and show the frame.
     fn redraw(self: *Window, cpu: *const Cpu, base: u32, blink_on: bool) void {
-        const changed = self.drawn(cpu, base, blink_on);
-        var sp: frame.Sprites = undefined;
-        const on = cpu_.spritesShown(cpu.peek(cpu_.screen_mode));
-        if (on) frame.Sprites.of(cpu, &sp);
-        if (self.frame.drawSprites(changed, if (on) &sp else null, self.size.height())) {
+        if (self.frame.drawScreen(cpu, base, self.size, blink_on)) {
             _ = c.SDL_UpdateTexture(self.texture, null, self.frame.shownPixels().ptr, frame.width * 4);
         }
         _ = c.SDL_RenderClear(self.renderer);
         _ = c.SDL_RenderTexture(self.renderer, self.texture, null, null);
         _ = c.SDL_RenderPresent(self.renderer);
-    }
-
-    /// Draw the frame, and return whether it changed. The rows after those
-    /// of the size are drawn black, below the texture.
-    fn drawn(self: *Window, cpu: *const Cpu, base: u32, blink_on: bool) bool {
-        const mode = cpu_.modeOf(cpu.peek(cpu_.screen_mode));
-        if (mode == cpu_.mode_chunky) {
-            var px: [frame.pixels]u32 = @splat(0);
-            cpu.mem.peekWords(base, px[0 .. self.size.pixel_rows * frame.pixel_cols]);
-            return self.frame.drawPixels(&px);
-        }
-        if (mode == cpu_.mode_bitmap) {
-            var px: [frame.pixels]u32 = @splat(0);
-            cpu.mem.peekWords(base, px[0 .. self.size.bitmap_rows * frame.bitmap_row_words]);
-            var pal: [cpu_.palette_words]u32 = undefined;
-            cpu.mem.peekWords(cpu_.palette, &pal);
-            return self.frame.drawBitmap(&px, &pal);
-        }
-        var glyphs: frame.Glyphs = undefined;
-        var words: [frame.cells]u32 = @splat(0);
-        for (words[0 .. self.size.rows * frame.cols], 0..) |*w, i| w.* = cpu.peek(base +% @as(u32, @intCast(i)));
-        const cursor: frame.Cursor = .{
-            .state = cpu.peek(frame.cursor_base),
-            .col = cpu.peek(frame.cursor_base + 1),
-            .row = cpu.peek(frame.cursor_base + 2),
-        };
-        return self.frame.draw(&words, frame.fontOf(cpu, &glyphs), cursor, blink_on);
     }
 };
 

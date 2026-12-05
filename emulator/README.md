@@ -133,6 +133,7 @@ goes through these steps on a small program, and a
 | `--no-font` | Make the font RAM and the character ROM, `0xFFFE0000`–`0xFFFE3FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Window below). |
 | `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, and the sprites' words in `0xFFFD0000`–`0xFFFD7FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12, §13). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2, and the sprites with bit 8 set. |
 | `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters, Frame counter, and Skipping time below). |
+| `--step-rate N` | Like `--step-time`, at N steps a second: the microsecond counter reads C·10⁶ / N after C steps, rounded down, and what follows it, the frame counter, the clock, and the sound's samples, follows the rate with it, and a write of M to `TIME_SKIP` skips the wait steps of M microseconds (see Step rate below). `--step-time` alone is `--step-rate 1000000`. N must be more than 0. |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
 | `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
 | `--link [ADDR:]PORT` | Serve the debug link on PORT of ADDR, `127.0.0.1` if no ADDR is given, instead of running the program once (see Debug link below). ADDR is an IPv4 address, or an IPv6 one in brackets, such as `[::1]`. With PORT 0, pick a free port and print `link: port N` on stderr. The program file is optional. `--input` is an error with it. |
@@ -381,6 +382,7 @@ The rate is 1000000/16667, as the counter counts each 16667 µs; a plain
 million steps a second, where a board runs some 35 to 70 times as
 many, so a game that fits its frame on a board may take several frames
 here, and its video shows it slower, with its music at the right tempo.
+`--step-rate` gives the board's rate (Step rate below).
 
 The PNG is 8-bit RGB, not interlaced, with every line of filter 0, its
 pixels in one IDAT chunk deflated by Zig's compressor at its fastest
@@ -499,15 +501,19 @@ the same count each time. The cycle counter and the microsecond counter
 have no fixed ratio: a program that divides one by the other gets the
 host's rate of steps, which varies. `--step-time` makes the counter count
 one microsecond per step instead, for tests whose output is worked out by
-hand. Both counters then also count the microseconds that a write to a
+hand, and `--step-rate N` C·10⁶ / N after C steps (Step rate below).
+Both counters then also count the microseconds that a write to a
 full FIFO of the sound or of its sample player waits (Sound below),
-which are no steps.
+which are no steps: the cycle counter as the cycles that the rate takes
+for them.
 
 A read of a low word takes a snapshot of
 its counter, and a read of the high word returns the snapshot's high word.
 `--dump` shows the low words and the snapshots without taking a snapshot.
 Writes are ignored, but for `TIME_SKIP` with `--step-time` (below). `test/perf.nasm` checks the instruction counter, and
-`test/time.nasm` the microsecond counter, both with `--step-time`.
+`test/time.nasm` the microsecond counter, both with `--step-time`, and
+`test/steprate.nasm` the microsecond counter, the frame counter, the
+clock, and a skip at 1500000 and at 3000000 steps a second.
 
 The event counters, at `0xFFFFFF4A`–`0xFFFFFF51`, count the data reads,
 the stores, the skipped instructions, and the jumps, as every FPGA core
@@ -533,7 +539,8 @@ The frame counter at `0xFFFFFF10` counts the frames of the display
 frame is drawn, about 60 times a second. Without the window, it counts
 the time of the microsecond counter: a read returns that time divided by
 16667, so it counts once each 16667 µs, and with `--step-time` once each
-16667 steps, with or without the window. niceemu works the count out at
+16667 steps, with or without the window, or with `--step-rate N` once
+each 16667 of the microseconds that N steps a second count. niceemu works the count out at
 the read, with no work in each step. A read of it is an idle read, as
 one of `TIME_LO` is (Window above). A write is ignored, and `--dump` shows
 the count. `test/frames.nasm` checks it with `--step-time`, and with
@@ -655,8 +662,9 @@ host's clock of the time of day plus an offset, which a write of
 `CLOCK_USEC` sets so that the clock reads the time written (DEVICES.md
 §10). "Set" is 1 from the start. The clock runs on while the processor
 is held, paused, or halted, and a start over the link leaves it. With
-`--step-time` it counts one microsecond per step instead, a wait step
-included, from 0 with "set" 0. `test/clock.nasm` checks its reads, its
+`--step-time` it counts the microseconds of the microsecond counter
+instead, one per step, a wait step included, or those of `--step-rate`,
+from 0 with "set" 0. `test/clock.nasm` checks its reads, its
 writes, and its wrap with `--step-time`, and again with
 `--no-cycle-counter`, where its words are memory. `test/clockhost.nasm`
 checks it on the host's clock.
@@ -668,7 +676,7 @@ DEVICES.md §12, in `src/opm.zig`, which computes what the model,
 `test/opm_model.py`, computes, and its FIFO of 64 writes. It computes
 its samples when the program reads or writes its words, and at the end
 of the run, for the time since it last did: the microseconds of the
-steps with `--step-time`, a skip's included, or else the host's time,
+steps with `--step-time` or `--step-rate`, a skip's included, or else the host's time,
 which runs on while the processor is held, paused, or halted. So with
 `--step-time` the samples of a run are the same each time, and they end
 at the halt. Without `--wav` and a window that plays them, nobody takes
@@ -677,8 +685,9 @@ computes none: one write of the FIFO takes effect in each sample's
 time, as with them, and a long run or a long skip costs the host no
 time for the sound. A write to a full FIFO waits for the next sample: with
 `--step-time`, the step of the write counts the microseconds of the
-wait in the cycle counter, the microsecond counter, and the clock, as
-the wait steps of a skip, but not as steps of the run; without it, the
+wait in the microsecond counter and the clock, and their cycles at the
+rate in the cycle counter, as the wait steps of a skip, but not as
+steps of the run; without it, the
 emulator waits the host's time. A read changes nothing, and `--dump` and
 the debug link bring the sound no further: they show the status as of
 the program's last read or write of its words, or of the end of the
@@ -911,7 +920,9 @@ words before the bad byte, at most N.
 ## Skipping time
 
 With `--step-time`, a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skips N
-wait steps after the step of the write (DEVICES.md §3). Each is a step:
+wait steps after the step of the write (DEVICES.md §3), and with
+`--step-rate R` the wait steps of N microseconds at R steps a second,
+N·R / 10⁶, rounded up. Each is a step:
 the cycle counter counts it, and so do the microsecond counter and the
 clock, but the instruction counter and the event counters do not, and
 `-n` counts it as a step. niceemu counts the wait steps at once, up to
@@ -923,6 +934,57 @@ of a skip with the next step (DEBUG.md §6). The probe `test/skip.nasm`
 shows these rules, and `make test` runs it three more times: `skip_off`
 without `--step-time`, `skip_limit` with a step limit that cuts its first
 skip short, and `skip_mem` with `--no-cycle-counter`.
+
+## Step rate
+
+With `--step-time`, niceemu counts a microsecond for each step, a
+machine of a million steps a second. A board runs some 35 to 70 times
+as many, so a program that fits its frame on a board takes several
+frames there: a game whose simulation moves by one frame each pass of
+its loop plays slower, while its music keeps its tempo, as the samples
+follow the microseconds. `--step-rate N` counts the time at N steps a
+second instead. The model is a board with a clock of N Hz on which
+every step takes one cycle:
+
+- The cycle counter counts one each step, as with `--step-time`, and
+  the microsecond counter reads C·10⁶ / N after C cycles, rounded down,
+  as the FPGA implementation's follows its clock (DEVICES.md §3).
+- What follows the microseconds follows the rate with them: the frame
+  counter, once each 16667 µs, the clock of the time of day, and the
+  samples of the sound and of its sample player.
+- A write of M to `TIME_SKIP` skips the wait steps of M microseconds,
+  M·N / 10⁶, rounded up, which the cycle counter and the step limit
+  count.
+- A wait at a full FIFO of the sound or of its sample player counts the
+  cycles of its microseconds, N / 10⁶ for each.
+- `-n` counts steps, so a run of T seconds takes N·T steps.
+- `--speed` stays apart: with the window, `--step-rate N --speed N` runs
+  in real time.
+- `--step-rate` implies `--step-time`, so every rule that names
+  `--step-time` holds for it, and `--step-time` alone is
+  `--step-rate 1000000`.
+
+No one rate is right for every program, as the cycles of a step depend
+on the program. For a program that runs on a board, the rate is the
+board's clock times its instruction counter over its cycle counter
+(DEVICES.md §3). For the pipelined core at 100 MHz:
+
+| Program | Cycles a step | Rate |
+|---|---|---|
+| `bench.bin` (the cycle model's estimate) | 1.41 | 71000000 |
+| [nice_tennis](https://github.com/MJoergen/nice_tennis) in BASIC (2.5 ms for 90,000 steps) | 2.8 | 36000000 |
+
+So a video of a game (Snapshots and video above) is made at the rate of
+the board:
+
+    niceemu --step-rate 36000000 -n 2160000000 --frames run --wav run.wav game.bin
+
+`test/steprate.nasm` reads the microsecond counter, the frame counter,
+and the clock at 1500000 and at 3000000 steps a second, and skips at
+each; `test/wav.py` checks the samples of the sound and of the sample
+player at 2500003; unit tests in `src/cpu.zig` check the count, the
+skip, and the wait at a full FIFO at a rate; and `test/errors.py` checks
+a rate of 0 and one that is no number.
 
 ## Trace format
 

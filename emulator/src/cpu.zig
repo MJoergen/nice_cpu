@@ -388,10 +388,14 @@ pub const Perf = struct {
     /// clock cycles.
     cycles: u64 = 0,
     cycles_snap: u64 = 0,
-    /// One microsecond per step, when the Cpu has no `clock`. With one,
-    /// a read of `TIME_LO` sets it from the clock.
+    /// The microseconds of the steps, when the Cpu has no `clock`: after C
+    /// cycles at `Cpu.step_rate` N, C·10⁶ / N, rounded down. With one, a
+    /// read of `TIME_LO` sets it from the clock.
     micros: u64 = 0,
     micros_snap: u64 = 0,
+    /// C·10⁶ mod N, the part of a microsecond that the cycles have counted
+    /// toward the next.
+    micros_part: u64 = 0,
     instrs: u64 = 0,
     instrs_snap: u64 = 0,
     /// The events: data reads, stores, skipped instructions, and jumps. A
@@ -610,6 +614,10 @@ fn perfWord(addr: u32) ?u6 {
 /// The frame counter (DEVICES §1.11), at the first of the words kept for
 /// video.
 pub const frame_addr: u32 = io_base + 0x10;
+
+/// The steps a second of `--step-time` without `--step-rate`, one a
+/// microsecond (DEVICES §3).
+pub const default_step_rate: u64 = 1_000_000;
 
 /// The microseconds of a frame, when the frame counter counts them.
 pub const frame_us = 16667;
@@ -886,7 +894,11 @@ pub const Cpu = struct {
     /// The wait steps that a write of `TIME_SKIP` left to count, without a
     /// clock (`--step-time`, DEVICES §3). Not hidden state of §1.4: a
     /// board has no such write.
-    time_skip: u32,
+    time_skip: u64,
+    /// The steps a second of the steps' time, without a clock: the
+    /// microsecond counter counts 10⁶ / `step_rate` a step (`--step-rate`,
+    /// DEVICES §3).
+    step_rate: u64,
 
     /// When set, `step` writes one line per instruction here.
     trace: ?*std.Io.Writer,
@@ -995,6 +1007,7 @@ pub const Cpu = struct {
             .mem = .init(gpa),
             .halt_reason = .none,
             .time_skip = 0,
+            .step_rate = default_step_rate,
             .trace = null,
             .last_write = null,
             .read_count = 0,
@@ -1101,12 +1114,39 @@ pub const Cpu = struct {
         self.sound_us = now;
     }
 
-    /// With the steps' time, `k` microseconds of wait steps, as those of a
-    /// skip of `TIME_SKIP` (§3).
+    /// Count `k` cycles of the steps' time in the microsecond counter, and
+    /// in the clock of the time of day: at `step_rate` N, the counter reads
+    /// C·10⁶ / N after C cycles, rounded down (DEVICES §3).
+    fn countMicros(self: *Cpu, k: u64) void {
+        if (self.step_rate == default_step_rate) {
+            self.perf.micros +%= k;
+            self.tod.tick(k);
+            return;
+        }
+        const t = @as(u128, self.perf.micros_part) + @as(u128, k) * std.time.us_per_s;
+        const us: u64 = @intCast(t / self.step_rate);
+        self.perf.micros_part = @intCast(t % self.step_rate);
+        self.perf.micros +%= us;
+        self.tod.tick(us);
+    }
+
+    /// The wait steps of a write of M to `TIME_SKIP`: those of M
+    /// microseconds at `step_rate`, M·N / 10⁶, rounded up (DEVICES §3).
+    pub fn skipSteps(self: *const Cpu, m: u32) u64 {
+        const n = @as(u128, m) * self.step_rate;
+        return @intCast((n + std.time.us_per_s - 1) / std.time.us_per_s);
+    }
+
+    /// With the steps' time, wait cycles until the microsecond counter has
+    /// counted `k` more, as those of a skip of `TIME_SKIP` (§3): k at a
+    /// rate of 10⁶, and k·N / 10⁶ at a rate N, less what the counter has
+    /// counted toward the next.
     fn waitSteps(self: *Cpu, k: u64) void {
-        self.perf.cycles +%= k;
-        self.perf.micros +%= k;
-        self.tod.tick(k);
+        if (k == 0) return;
+        const need = @as(u128, k) * self.step_rate - self.perf.micros_part;
+        const c: u64 = @intCast((need + std.time.us_per_s - 1) / std.time.us_per_s);
+        self.perf.cycles +%= c;
+        self.countMicros(c);
     }
 
     /// A write to the sound's FIFO when it is full waits for the next
@@ -1324,7 +1364,7 @@ pub const Cpu = struct {
         } else if (self.perfDevice(addr)) |i| {
             // The counters cannot be written. Without a clock, a write of
             // `TIME_SKIP` skips wait steps (DEVICES §3).
-            if (i == time_skip_word and self.clock == null) self.time_skip = value;
+            if (i == time_skip_word and self.clock == null) self.time_skip = self.skipSteps(value);
         } else if (sdWord(addr)) |i| {
             self.sd.write(i, value);
         } else if (netWord(addr)) |i| {
@@ -1356,10 +1396,10 @@ pub const Cpu = struct {
             self.perf.cycles +%= 1;
             if (self.clock) |c| {
                 if (self.halted()) c.stop();
+                self.tod.tick(1);
             } else {
-                self.perf.micros +%= 1;
+                self.countMicros(1);
             }
-            self.tod.tick(1);
         }
         const before = self.regs;
         self.last_write = null;
@@ -1403,7 +1443,7 @@ pub const Cpu = struct {
     /// reads.
     pub const Saved = struct {
         regs: [16]u32,
-        time_skip: u32,
+        time_skip: u64,
         read_count: u32,
         perf: Perf,
         tod: Tod,
@@ -1440,8 +1480,7 @@ pub const Cpu = struct {
         const k = @min(n, self.time_skip);
         self.time_skip -= @intCast(k);
         self.perf.cycles +%= k;
-        if (self.clock == null) self.perf.micros +%= k;
-        self.tod.tick(k);
+        if (self.clock == null) self.countMicros(k) else self.tod.tick(k);
     }
 
     /// A data read of an instruction, which the data read counter counts
@@ -3401,6 +3440,64 @@ test "the sound's FIFO fills, a sample takes a write, and a reset empties it" {
     cpu.reset();
     try testing.expectEqual(0x2151_0000, cpu.read(status));
     try testing.expectEqual(0, cpu.sound.opm.regs[0x0F]);
+}
+
+test "at a rate, the microseconds follow the cycles, and TIME_SKIP counts microseconds (DEVICES §3)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    // 1500000 steps a second: C cycles read C / 1.5 microseconds.
+    cpu.step_rate = 1_500_000;
+    cpu.countMicros(1);
+    try testing.expectEqual(0, cpu.perf.micros);
+    cpu.countMicros(1);
+    try testing.expectEqual(1, cpu.perf.micros);
+    cpu.countMicros(3);
+    try testing.expectEqual(3, cpu.perf.micros);
+    try testing.expectEqual(500_000, cpu.perf.micros_part);
+    // One count of many cycles gives what as many counts of one give.
+    cpu.countMicros(3_000_000);
+    try testing.expectEqual(3 + 2_000_000, cpu.perf.micros);
+    try testing.expectEqual(3 + 2_000_000, cpu.tod.peek(0) + 2 * std.time.us_per_s);
+    // M microseconds of TIME_SKIP are M * 1.5 wait steps, rounded up.
+    try testing.expectEqual(15, cpu.skipSteps(10));
+    try testing.expectEqual(25001, cpu.skipSteps(16667));
+    try testing.expectEqual(6442450943, cpu.skipSteps(0xFFFF_FFFF));
+    try cpu.write(perf_base + time_skip_word, 7);
+    try testing.expectEqual(11, cpu.time_skip);
+    // A rate below a step a microsecond: 500000 counts 2 each.
+    cpu.step_rate = 500_000;
+    cpu.perf = .{};
+    cpu.countMicros(3);
+    try testing.expectEqual(6, cpu.perf.micros);
+    try testing.expectEqual(4, cpu.skipSteps(7));
+    // At the default rate, M steps.
+    cpu.step_rate = default_step_rate;
+    try testing.expectEqual(0xFFFF_FFFF, cpu.skipSteps(0xFFFF_FFFF));
+}
+
+test "at a rate, a wait at a full FIFO counts its microseconds in cycles (DEVICES §12.3)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    cpu.step_rate = 3_000_000;
+    const data = pcm_zig.base;
+    for (0..pcm_zig.depth) |i| try cpu.write(data, @intCast(i));
+    // At 48000 Hz, a write waits 21 microseconds for the first sample, 63
+    // cycles at 3 cycles a microsecond.
+    try cpu.write(pcm_zig.base + 1, 48000);
+    try cpu.write(data, 0xBEEF);
+    try testing.expectEqual(21, cpu.perf.micros);
+    try testing.expectEqual(63, cpu.perf.cycles);
+    // With a part of a microsecond counted, the wait counts the rest: 2
+    // cycles more reach 21.67 microseconds, and the next sample, at the
+    // microsecond 42, the first with 42 * 48000 of 2000000 or more, is 21
+    // microseconds after 21, 63 cycles, less the 2 counted.
+    cpu.perf.cycles += 2;
+    cpu.countMicros(2);
+    try testing.expectEqual(21, cpu.perf.micros);
+    try cpu.write(data, 0xBEEF);
+    try testing.expectEqual(42, cpu.perf.micros);
+    try testing.expectEqual(63 + 2 + 61, cpu.perf.cycles);
+    try testing.expectEqual(0, cpu.perf.micros_part);
 }
 
 test "with --no-sound, the sound's words are ordinary memory" {

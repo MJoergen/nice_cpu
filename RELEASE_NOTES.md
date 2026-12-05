@@ -70,7 +70,9 @@ the end of a run with `--snap FILE`, also in the build without the
 window, and every frame of a run with `--frames DIR`, which ffmpeg
 joins with the sound of `--wav` into a video (#238). It holds keys at
 chosen frames with `--keys FILE` (#239), so that a run that repeats
-can drive a game and take its picture.
+can drive a game and take its picture, and counts the time of the
+steps at the rate of a board with `--step-rate N` (#241), so that a
+game fits its frame as on the board.
 
 **Upgrade notes.**
 
@@ -156,6 +158,8 @@ can drive a game and take its picture.
 - DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
   rows of the screen and all 160×128 pixels of the chunky mode from its
   `V3.2` (#235).
+- DEVICES.md §3, §1.11, §10, §12.3, and §12.7 have the microseconds of
+  `--step-rate`, and §3 a write of `TIME_SKIP` in microseconds (#241).
 - DEVICES.md §1.3 and §13.2 name `--snap` and `--frames` (#238), and
   §14.2 has the
   keys of `--keys` (#239).
@@ -234,6 +238,19 @@ can drive a game and take its picture.
   frame whose screen changed takes some 20 ms to write. `test/snap.py`
   checks the number of files, the file where a write shows, and the
   blink.
+- `--step-rate N` counts the time of the steps at N steps a second,
+  as a board with a clock of N Hz on which every step takes one cycle
+  (#241). After C steps the microsecond counter reads C·10⁶ / N,
+  rounded down, and the frame counter, the clock, and the samples of
+  the sound and of the sample player follow it. A write of M to
+  `TIME_SKIP` skips the wait steps of M microseconds, M·N / 10⁶ rounded
+  up, and a wait at a full FIFO counts N / 10⁶ cycles a microsecond.
+  `--step-time` alone is `--step-rate 1000000`, so every run with it
+  counts as before. `--speed` stays apart. The README has the rates of
+  `bench.bin` and of nice_tennis on the pipelined core at 100 MHz, 71
+  and 36 million. The probe `steprate` runs at 1500000 and 3000000,
+  `test/wav.py` checks the samples at 2500003, and unit tests check the
+  count, the skip, and the wait.
 - `--keys FILE` holds and releases keys of the bitmap of DEVICES.md §14
   at the frames that FILE names, one event a line: the frame, a key by
   name or by ID in hex, and down or up (#239). It needs `--step-time`,

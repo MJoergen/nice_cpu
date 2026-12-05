@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap sprites short shortfar sound pcm frames keys keyhold
+  fpu fpustack fpudec fpufunc chunky bitmap sprites short shortfar sound pcm frames keys keyhold steprate
 OPTS_dest    = -d 0x200:1 -d 0x211:1 -d 0x221:1
 OPTS_selfmod = -d 4:1
 OPTS_addr    = -d 0:1 -d 0x1fffff:1
@@ -51,6 +51,9 @@ OPTS_skip_off   = --max-steps 4 -d 0x200:3
 OPTS_skip_limit = --step-time --max-steps 50 -d 0x200:3
 OPTS_skip_mem   = --step-time --no-cycle-counter
 OPTS_frames   = --step-time -d 0x200:5 -d 0xffffff10:2
+# The counters at 1500000 steps a second, and steprate3 at 3000000.
+OPTS_steprate = --step-rate 1500000 -d 0x200:5 -d 0xffffff44:1 -d 0xffffff10:1 -d 0xffffff46:1
+OPTS_steprate3 = --step-rate 3000000 -d 0x200:5 -d 0xffffff44:1 -d 0xffffff10:1 -d 0xffffff46:1
 # The keys of test/keyhold.keys, held and released at their frames.
 OPTS_keyhold  = --step-time --keys test/keyhold.keys
 # frames again, with --no-cycle-counter, where the frame counter is memory.
@@ -183,6 +186,7 @@ programs:
 	$(call check,skip_limit,test/skip.bin)
 	$(call check,skip_mem,test/skip.bin)
 	$(call check,frames_mem,test/frames.bin)
+	$(call check,steprate3,test/steprate.bin)
 	$(call check,stack_none,$(ASM)/count.bin)
 	$(call check,chunky_screen,test/chunky.bin)
 	$(call check,chunky_screen2004,test/chunky.bin)

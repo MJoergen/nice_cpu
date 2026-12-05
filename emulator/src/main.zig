@@ -1,7 +1,8 @@
 //! niceemu: runs a NICE program in the `.bin` format of doc/ISA.md §10.4.
 
 const std = @import("std");
-const Cpu = @import("cpu.zig").Cpu;
+const cpu_ = @import("cpu.zig");
+const Cpu = cpu_.Cpu;
 const Clock = @import("cpu.zig").Clock;
 const Image = @import("cpu.zig").Image;
 const sector_bytes = @import("cpu.zig").sector_bytes;
@@ -108,6 +109,11 @@ const usage =
     \\                       one frame per 16667 steps at 0xFFFFFF10, also
     \\                       with --window, and skip N wait steps at a write
     \\                       of N to 0xFFFFFF5F, TIME_SKIP.
+    \\      --step-rate N    Like --step-time, at N steps a second: the
+    \\                       microsecond counter reads C*1000000/N after C
+    \\                       steps, and a write of M to TIME_SKIP skips the
+    \\                       steps of M microseconds. --step-time alone is
+    \\                       --step-rate 1000000.
     \\      --link [ADDR:]PORT  Serve the debug link of doc/DEBUG.md on PORT of
     \\                       ADDR (default 127.0.0.1), or on a free port for 0,
     \\                       until a signal. ADDR is an IPv4 address, or an IPv6
@@ -165,8 +171,10 @@ const Options = struct {
     pcm_wav: []const u8 = "",
     fonts: bool = true,
     screen_mode_word: bool = true,
-    /// Count one microsecond per step rather than the host's time.
+    /// Count the time of the steps rather than the host's.
     step_time: bool = false,
+    /// The steps a second of the steps' time (`--step-rate`).
+    step_rate: u64 = cpu_.default_step_rate,
     /// The console input file, or "-" for stdin.
     input: []const u8 = "-",
     /// Whether --input was given, as the window reads stdin only then.
@@ -435,7 +443,7 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
-        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--snap", "--frames", "--keys", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed" }) |o| {
+        const takes_value = for ([_][]const u8{ "-d", "--dump", "-n", "--max-steps", "-i", "--input", "--sd0", "--sd1", "--eth-in", "--eth-out", "--wav", "--pcm-wav", "--snap", "--frames", "--keys", "--eth-udp", "--eth-peer", "--symbols", "--link", "--speed", "--step-rate" }) |o| {
             if (std.mem.eql(u8, arg, o)) break true;
         } else false;
         const value = if (takes_value) blk: {
@@ -517,6 +525,10 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
         } else if (std.mem.eql(u8, arg, "--no-screen-mode")) {
             opts.screen_mode_word = false;
         } else if (std.mem.eql(u8, arg, "--step-time")) {
+            opts.step_time = true;
+        } else if (std.mem.eql(u8, arg, "--step-rate")) {
+            opts.step_rate = try parseNumber(u64, arg, value);
+            if (opts.step_rate == 0) return fail("--step-rate must be more than 0", .{});
             opts.step_time = true;
         } else if (arg.len > 1 and arg[0] == '-') {
             return fail("unknown option '{s}'\n\n{s}", .{ arg, usage });
@@ -927,6 +939,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     }
 
     var cpu = Cpu.init(arena);
+    cpu.step_rate = opts.step_rate;
     if (opts.path.len != 0) {
         const text = std.Io.Dir.cwd().readFileAlloc(io, opts.path, arena, .limited(1 << 30)) catch |err| {
             std.debug.print("niceemu: cannot read {s}: {s}\n", .{ opts.path, @errorName(err) });

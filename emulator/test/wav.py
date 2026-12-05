@@ -66,7 +66,16 @@ PCM_RATE = 8000
 PCM_SKIP = 20000
 SIGNAL_AFTER = 1.0
 
+# The rate of --step-rate of the second run of each check, whose steps
+# fall within the microseconds, and whose skips round up.
+RATE = 2500003
+
 failures: List[str] = []
+
+
+def rate_args(rate: int) -> List[str]:
+    """--step-time, or --step-rate at another rate."""
+    return ["--step-time"] if rate == 1000000 else ["--step-rate", str(rate)]
 
 
 def program() -> str:
@@ -128,38 +137,49 @@ def pcm_program(change: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
-def pcm_expected() -> List[Tuple[int, int]]:
+def micros(step: int, rate: int) -> int:
+    """The microseconds after `step` steps at `rate` steps a second, as
+    --step-rate counts them (DEVICES.md §3)."""
+    return step * 1000000 // rate
+
+
+def skip_steps(m: int, rate: int) -> int:
+    """The wait steps of a write of m to TIME_SKIP at `rate`."""
+    return -(-m * rate // 1000000)
+
+
+def pcm_expected(rate: int) -> List[Tuple[int, int]]:
     start = PCM_COUNT  # the step of the rate's write
-    end = start + 1 + 1 + PCM_SKIP + 1  # after the skip's step, its waits, and the HALT
-    played = (end - start) * PCM_RATE // 1000000
+    end = start + 1 + 1 + skip_steps(PCM_SKIP, rate) + 1  # after the skip's step, its waits, and the HALT
+    played = (micros(end, rate) - micros(start, rate)) * PCM_RATE // 1000000
     fifo = [pcm_sample(i) for i in range(PCM_COUNT)]
     return (fifo + [(0, 0)] * played)[:played]
 
 
 def check_pcm(tmp: str) -> None:
-    for change in (False, True):
+    for change, rate in ((False, 1000000), (True, 1000000), (False, RATE)):
         src = os.path.join(tmp, f"pcm{int(change)}.nasm")
         with open(src, "w") as f:
             f.write(pcm_program(change))
         subprocess.run([sys.executable, NICEASM, src], check=True)
         wav = os.path.join(tmp, "pcm.wav")
-        r = run(["--step-time", "--pcm-wav", wav, src[:-5] + ".bin"])
+        r = run([*rate_args(rate), "--pcm-wav", wav, src[:-5] + ".bin"])
         warned = "the rate changed after the first sample, and the file states 8000 Hz" in r.stderr
         if r.returncode != 0 or warned != change:
-            failures.append(f"--pcm-wav, rate changed {change}: exit {r.returncode}, {r.stderr.strip()!r}")
+            failures.append(f"--pcm-wav, rate changed {change}, {rate} steps a second: exit {r.returncode}, {r.stderr.strip()!r}")
             continue
         if change:
             continue
         header, got = read_wav(wav)
-        want = pcm_expected()
+        want = pcm_expected(rate)
         check_header(header, len(want), PCM_RATE)
         if len(want) <= PCM_COUNT:
             failures.append(f"the player's test has no underrun: {len(want)} samples")
         if len(got) != len(want):
-            failures.append(f"--pcm-wav: {len(got)} samples, not {len(want)}")
+            failures.append(f"--pcm-wav at {rate}: {len(got)} samples, not {len(want)}")
         for n, (g, w) in enumerate(zip(got, want)):
             if g != w:
-                failures.append(f"--pcm-wav: sample {n} is {g}, not {w}")
+                failures.append(f"--pcm-wav at {rate}: sample {n} is {g}, not {w}")
                 break
     bin_path = os.path.join(tmp, "pcm0.bin")
     for args, msg in (
@@ -176,21 +196,23 @@ def due(us: int) -> int:
     return us * 3579545 // 64000000
 
 
-def expected() -> List[Tuple[int, int]]:
-    # The steps, a microsecond each, and their writes.
-    times: List[Tuple[int, int]] = [(m, w) for m, w in enumerate(WRITES)]
+def expected(rate: int) -> List[Tuple[int, int]]:
+    # The steps, and their writes, at the microseconds of their steps.
+    steps: List[Tuple[int, int]] = [(m, w) for m, w in enumerate(WRITES)]
     m = len(WRITES)  # the TIME_SKIP of SKIP_ON
-    m += 1 + SKIP_ON
-    reset = m  # the write of OPM_STATUS
+    m += 1 + skip_steps(SKIP_ON, rate)
+    reset_step = m  # the write of OPM_STATUS
     m += 1
     for w in RESET_WRITES:
-        times.append((m, w))
+        steps.append((m, w))
         m += 1
-    m += 1 + SKIP_RESET  # the TIME_SKIP of SKIP_RESET
-    times.append((m, 0x0800))
+    m += 1 + skip_steps(SKIP_RESET, rate)  # the TIME_SKIP of SKIP_RESET
+    steps.append((m, 0x0800))
     m += 1  # the TIME_SKIP of SKIP_OFF
-    m += 1 + SKIP_OFF
-    end = m + 1  # the HALT
+    m += 1 + skip_steps(SKIP_OFF, rate)
+    end = micros(m + 1, rate)  # the HALT
+    times = [(micros(t, rate), w) for t, w in steps]
+    reset = micros(reset_step, rate)
     # The reset starts the sample clock anew: the samples after it are
     # counted from its microsecond, after those before it.
     before = due(reset)
@@ -275,23 +297,24 @@ def main() -> int:
             f.write(program())
         subprocess.run([sys.executable, NICEASM, src], check=True)
         wav = os.path.join(tmp, "play.wav")
-        r = run(["--step-time", "--wav", wav, os.path.join(tmp, "play.bin")])
-        if r.returncode != 0:
-            failures.append(f"the run exits {r.returncode}: {r.stderr}")
-        else:
+        for rate in (1000000, RATE):
+            r = run([*rate_args(rate), "--wav", wav, os.path.join(tmp, "play.bin")])
+            if r.returncode != 0:
+                failures.append(f"the run at {rate} exits {r.returncode}: {r.stderr}")
+                continue
             header, got = read_wav(wav)
-            want = expected()
+            want = expected(rate)
             check_header(header, len(want))
             if len(got) != len(want):
-                failures.append(f"{len(got)} samples, not {len(want)}")
+                failures.append(f"at {rate}: {len(got)} samples, not {len(want)}")
             for n, (g, w) in enumerate(zip(got, want)):
                 if g != w:
-                    failures.append(f"sample {n} is {g}, not {w}")
+                    failures.append(f"at {rate}: sample {n} is {g}, not {w}")
                     break
             if max(left for left, _ in got) != 8160:
-                failures.append("the note does not sound at its full level")
+                failures.append(f"at {rate}: the note does not sound at its full level")
             if any(s != (0, 0) for s in got[-500:]):
-                failures.append("the note does not end after the key off")
+                failures.append(f"at {rate}: the note does not end after the key off")
         bin_path = os.path.join(tmp, "play.bin")
         for args, msg in (
             (["--wav", wav, "--no-sound", bin_path], "--wav cannot be given with --no-sound"),

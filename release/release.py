@@ -43,6 +43,7 @@ OLD_TAG_PATTERN = re.compile(r"^RC(\d+)$")
 CI_YML = ROOT / ".github" / "workflows" / "ci.yml"
 NOTES_FILE = ROOT / "RELEASE_NOTES.md"
 ZON_FILE = ROOT / "emulator" / "build.zig.zon"
+EMU_README = ROOT / "emulator" / "README.md"
 
 # The cores that make slow must have run on.
 CORES = ["pipeline", "multicycle"]
@@ -578,10 +579,26 @@ def version_is_tags(version: Optional[str], name: str) -> bool:
     return m is not None and version == f"{int(m.group(1))}.{int(m.group(2))}.0"
 
 
+def readme_tags(text: str) -> list[str]:
+    """The tags in the names of a release's files that a README gives, as
+    niceemu-V1.2-x86_64-linux.tar.gz and "The files of V1.2 are", each
+    once, in order."""
+    found: list[str] = []
+    for m in re.finditer(r"\bniceemu(?:-window)?-(V\d+\.\d+)-|\bfiles\s+of\s+(V\d+\.\d+)\s+are\b", text):
+        tag = m.group(1) or m.group(2)
+        if tag not in found:
+            found.append(tag)
+    return found
+
+
 def check_version(name: str) -> None:
     version = zon_version(ZON_FILE.read_text())
     if not version_is_tags(version, name):
         raise Failure(f"emulator/build.zig.zon has version {version}, not that of {name} (RELEASE.md step 2.9)")
+    others = [t for t in readme_tags(EMU_README.read_text()) if t != name]
+    if others:
+        raise Failure(f"emulator/README.md names the files of {', '.join(others)}, not those of {name} "
+                      f"(RELEASE.md step 2.9)")
 
 
 def cmd_section(a: argparse.Namespace) -> int:

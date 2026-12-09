@@ -98,9 +98,13 @@ tools. Item 2 is by hand.
    `none yet` until NiceMonMEGA65 follows (step 7).
 9. The version in `emulator/build.zig.zon` is the new tag's: `1.2.0` for
    `V1.2`. It names the release the build is from, and the files of the
-   release. `release.py tag` and the release workflow refuse a tag it does
-   not match. Set it before `release.py check`, as a change to it after
-   the stamp makes the stamp stale.
+   release. The Download section of
+   [emulator/README.md](../emulator/README.md#download), which each
+   archive holds, names those files with the new tag too. `release.py
+   tag` and the release workflow refuse a tag that either does not
+   match, and `make -C release test` fails when the two differ. Set both
+   before `release.py check`, as a change to them after the stamp makes
+   the stamp stale.
 
 ## 3. Quick checks
 

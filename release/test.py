@@ -209,6 +209,28 @@ def test_version() -> None:
     check(not release.version_is_tags(None, "V1.2"), "no version")
     check(not release.version_is_tags("0.0.6", "RC06"), "a release candidate has no version")
     check(release.zon_version(release.ZON_FILE.read_text()) is not None, "the real build.zig.zon has a version")
+    readme = ("Each release from V1.2 on has niceemu. The files\nof V3.1 are:\n\n"
+              "| `niceemu-V3.1-x86_64-linux.tar.gz` | Without the window. |\n"
+              "| `niceemu-window-V3.2-x86_64-linux.tar.gz` | With it. |\n\n"
+              "    $ tar xzf niceemu-V3.1-x86_64-linux.tar.gz\n")
+    check(release.readme_tags(readme) == ["V3.1", "V3.2"], f"the tags of a README's files: {release.readme_tags(readme)}")
+    check(release.readme_tags("niceemu from V1.2 on, and niceemu-window") == [], "no file is no tag")
+    with mock.patch.object(release, "ZON_FILE") as zon_file, mock.patch.object(release, "EMU_README") as emu_readme:
+        zon_file.read_text.return_value = '.version = "3.2.0",'
+        emu_readme.read_text.return_value = readme
+        for name, want in (("V3.1", "version 3.2.0, not that of V3.1"), ("V3.2", "the files of V3.1, not those of V3.2")):
+            try:
+                release.check_version(name)
+                check(False, f"check_version({name}) passes")
+            except release.Failure as e:
+                check(want in str(e), f"check_version({name}): {e}")
+        emu_readme.read_text.return_value = readme.replace("V3.1", "V3.2")
+        release.check_version("V3.2")
+    # The tree: the README names the files of the version that build.zig.zon has
+    real = release.zon_version(release.ZON_FILE.read_text()) or ""
+    tags = release.readme_tags(release.EMU_README.read_text())
+    check(len(tags) == 1 and release.version_is_tags(real, tags[0]),
+          f"emulator/README.md names the files of {tags}, and build.zig.zon has {real}")
 
 
 def test_stamp_covers() -> None:

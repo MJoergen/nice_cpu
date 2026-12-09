@@ -23,12 +23,14 @@ Each command stops at the first failure and exits with status 1.
 | `figures` | Runs `make -C bench cycles`, and checks that [bench/README.md](../bench/README.md) quotes the summary line and the total of `bench.bin`, and the cycles of `float` and `float_inline` on the pipelined core, from the logs that `make slow` leaves in `hdl/build/`, or skips them where there is no log. The other programs are not checked. |
 | `ci` | Finds the push runs of `ci.yml` on `HEAD`, and checks that every job of the file, each `programs` job among them, succeeded in one of them. A failed job fails the check at once. `--wait` polls until the jobs finish. `--repo` names the GitHub repository if `origin` is not it. |
 | `notes` | Prints a draft of the section of [RELEASE_NOTES.md](../RELEASE_NOTES.md) for the next tag: the Zig version, the benchmark cycles against the last tag, the changes to `hdl/src` and `doc/DEVICES.md`, and the commit subjects since the last tag. |
-| `tag` | Refuses unless the version in `emulator/build.zig.zon` is the tag's (`1.2.0` for `V1.2`), the tree is clean, the stamp is for `HEAD` and not partial (`--allow-partial` accepts a partial one), RELEASE_NOTES.md has a section for the tag, and CI passed. Shows the section, asks, creates an annotated tag with the section as its message. The name is the next minor version, `V1.0` after the release candidates, unless given; a given name must be `Vmajor.minor` and come after the last tag ([RELEASE.md](RELEASE.md#version-names)), and asks again before pushing it. |
-| `section` | Prints the section of [RELEASE_NOTES.md](../RELEASE_NOTES.md) of the tag NAME, its heading without `##` on the first line. Refuses unless the version in `emulator/build.zig.zon` is the tag's, and the section exists. [release.yml](../.github/workflows/release.yml) makes the release's title and text of it. |
+| `tag` | Refuses unless the version in `emulator/build.zig.zon` is the tag's (`1.2.0` for `V1.2`), the files that [emulator/README.md](../emulator/README.md#download) names are the tag's, the tree is clean, the stamp is for `HEAD` and not partial (`--allow-partial` accepts a partial one), RELEASE_NOTES.md has a section for the tag, and CI passed. Shows the section, asks, creates an annotated tag with the section as its message. The name is the next minor version, `V1.0` after the release candidates, unless given; a given name must be `Vmajor.minor` and come after the last tag ([RELEASE.md](RELEASE.md#version-names)), and asks again before pushing it. |
+| `section` | Prints the section of [RELEASE_NOTES.md](../RELEASE_NOTES.md) of the tag NAME, its heading without `##` on the first line. Refuses unless the version in `emulator/build.zig.zon` and the files that emulator/README.md names are the tag's, and the section exists. [release.yml](../.github/workflows/release.yml) makes the release's title and text of it. |
 
 The stamp is what makes "do not go on while one fails" hold: a new commit
 makes it stale, and `tag` will not use it, unless the commits since the stamp changed
 only RELEASE_NOTES.md. `release/build/` is not committed.
 
 `make test` and `make typecheck` in this directory test the parts of
-`release.py` that need no repository, tools, or network.
+`release.py` that need no repository, tools, or network. `make test`
+also fails when emulator/README.md names the files of another release
+than the version of `emulator/build.zig.zon`.

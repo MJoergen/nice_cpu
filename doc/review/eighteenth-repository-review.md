@@ -66,6 +66,8 @@ emulator/README.md lines 14, 18, 19, 28, and 29: "The files of V3.1 are:", `nice
 
 **Fix:** `V3.3` in the five places, and the README in step 2.9. Or no number: "The files of a release `Vx.y` are `niceemu-Vx.y-x86_64-linux.tar.gz`", which no release has to follow.
 
+**Resolved.** The README names the files of `V3.3` in its five places. So that no release has to remember it, `check_version()` of `release.py`, which `tag` and `section` call, refuses a tag when the README names the files of another one, and `make -C release test` fails when the README's files and the version of `build.zig.zon` differ: it failed on the tree with `3.3.0` and the files of `V3.1`. RELEASE.md step 2.9 names the section, and release/README.md the check.
+
 ### 1.5 #236 and #237 are closed without a milestone
 
 The milestone `V3.3` has 6 closed issues and none open. #236 (the span of 64 steps) and #237 (the silence ahead of the sound) were closed on 2026-12-04 by commits of this branch, and the notes cite both, but neither is in the milestone.

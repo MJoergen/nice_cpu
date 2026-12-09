@@ -340,8 +340,8 @@ R15. Those take it in the cycle of the ACK. So no path runs from the
 data bus through the ALU, the shifter, a store, or a jump in one cycle
 ([review/pipeline-timing.md](review/pipeline-timing.md), Read data).
 Any other micro-operation that reads memory waits a cycle, unless PREPARE
-issued its read early enough. That is 7% of the cycles of the translated
-benchmark and 12% of the hand-written one's.
+issued its read early enough. That is 7.5% of the cycles of the translated
+benchmark and 12.1% of the hand-written one's.
 
 A data read directly after a store is 0.8% of the translated benchmark's
 instructions and 9% of the hand-written one's (§5.6). So rule 3 matters:
@@ -360,7 +360,7 @@ cycles in the translated program, 0.003% of its cycles, all for their
 condition. In the hand-written program they waited 269 cycles, 0.02% of
 its cycles, for their condition too, and none for an older
 micro-operation. Its
-other 52002 waits, 4.1%, were behind a jump that was taken, so the read was
+other 48002 waits, 3.9%, were behind a jump that was taken, so the read was
 on the wrong path and was dropped. So a speculative read could save at most
 0.02%. It would need a change to ISA §8.2, a compare against the I/O range
 in PREPARE, and a way to cancel a read on the bus at a flush. Data reads

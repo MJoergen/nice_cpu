@@ -90,6 +90,8 @@ Lines 362 and 363: "Its other 52002 waits, 4.1%, were behind a jump that was tak
 
 **Fix:** "48002 waits, 3.9%", and "7.5%".
 
+**Resolved.** MICROARCH.md §5 has "48002 waits, 3.9%", as the core prints and bench/README.md quotes, and the read wait is "7.5% of the cycles of the translated benchmark and 12.1% of the hand-written one's": 180100 of 2397851, and 150388 of 1246685, in `make -C bench cycles`.
+
 ### 2.3 hdl/README.md: `make test` takes "5 minutes in GHDL on 20 CPUs (2026-11-22)"
 
 Line 77. The last `make test` of `hdl/` in the main tree, on the head, alone on the machine, ran from 18:00:35 to 18:08:19 by the times of its files: 7.7 minutes. Its last log is that of the wide run of `tb_fpu_unit`, 1.7 minutes after the one before it. That run takes 373 s in GHDL where `V3.2`'s takes 163 s, and the small run 280 s where 211 s, timed on a loaded machine: the sweeps of the shifts and the products, and the `MULERR` after each `MUL`, are the difference.

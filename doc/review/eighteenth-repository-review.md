@@ -329,6 +329,8 @@ ABI.md line 118 has the rule, as a rule of "a routine written in assembly". Arou
 
 **Fix:** in README.md, "write the frame that the window would show to a PNG file, at the end of a run or for every frame of it, and hold keys at chosen frames, so that a run that repeats gives a picture or a video of a game"; in TOOLCHAIN.md, "the PNG files of the screen's frames, and the Ethernet frames sent", and the keys file among what it reads.
 
+**Resolved.** README.md has the PNG files and the keys held at chosen frames among what niceemu can do. The row of niceemu in TOOLCHAIN.md reads, for its devices, "the console's input, SD card images, Ethernet frames, and the keys of `--keys`", and writes "the PNG files of the screen's frames, and the Ethernet frames sent". The table also has the row of `nicefmt` that §3.7 missed.
+
 ### 4.4 `--frames`: a directory with files, a file that cannot be written, and a signal
 
 emulator/README.md line 365 says "niceemu makes DIR if it is missing." It says for `--snap` what a file that cannot be written and a signal do, and for `--frames` neither. All three were run:

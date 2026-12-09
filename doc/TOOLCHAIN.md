@@ -8,7 +8,8 @@ is joined into every program. Each follows one part of
 |---|---|---|---|---|---|
 | `niceasm`, the assembler | [assembler/niceasm.py](../assembler/niceasm.py) | Python 3, standard library only | `.nasm` | `.bin`, and `.sym` with `--symbols` | ISA.md §10 |
 | `nicedis`, the disassembler | [assembler/nicedis.py](../assembler/nicedis.py) | Python 3, standard library only | `.bin` and `.sym` | `.nasm` | ISA.md §10 |
-| `niceemu`, the emulator | [emulator/](../emulator/) | Zig 0.17 | `.bin` and `.sym` | Console output, the registers, memory dumps, a trace, the WAV files of the sound, and the frames sent | ISA.md §1–8, DEVICES.md, DEBUG.md |
+| `nicefmt`, the layout checker | [assembler/nicefmt.py](../assembler/nicefmt.py) | Python 3, standard library only | `.nasm` | The first line of each file that is not in the column layout, or with `--write` the file laid out | CONTRIBUTING.md, the assembler's README |
+| `niceemu`, the emulator | [emulator/](../emulator/) | Zig 0.17 | `.bin` and `.sym`, and for its devices the console's input, SD card images, Ethernet frames, and the keys of `--keys` | Console output, the registers, memory dumps, a trace, the WAV files of the sound, the PNG files of the screen's frames, and the Ethernet frames sent | ISA.md §1–8, DEVICES.md, DEBUG.md |
 | `nicetap`, the TAP bridge | [emulator/tools/nicetap.py](../emulator/tools/nicetap.py) | Python 3, standard library only | Frames from a TAP device and niceemu's UDP socket | The same frames, the other way | DEVICES.md §7 |
 | `nicedbg`, the debugger | [debugger/nicedbg.py](../debugger/nicedbg.py) | Python 3, standard library only | `.bin` and `.sym` | Commands to a system on the debug link | DEBUG.md |
 | The runtime library | [runtime/](../runtime/) | NICE assembly | | | ABI.md and WASM.md |
@@ -120,7 +121,7 @@ programs can use the small C library in
 functions, `malloc`, the `math.h` functions, and a few more. It is compiled to wasm with the
 program, so it is not one of the joined files.
 
-**Host tools.** Python 3 runs `niceasm`, `nicedis`, `nicedbg`, `nicetap`, `nicewasm`, and the test scripts.
+**Host tools.** Python 3 runs `niceasm`, `nicedis`, `nicefmt`, `nicedbg`, `nicetap`, `nicewasm`, and the test scripts.
 Nothing beyond the standard library is needed, and `make typecheck` checks
 the Python with `mypy --strict` if mypy is installed. Zig 0.17 builds
 `niceemu` and compiles the Zig test modules. clang with the wasm32 target,

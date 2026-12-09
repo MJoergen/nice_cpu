@@ -65,6 +65,9 @@ It can:
   host can, and play the sound there (a build with `-Dwindow`);
 - write the samples of the sound, and those of its sample player, to
   WAV files;
+- write the frame that the window would show to a PNG file, at the end
+  of a run or for every frame of it, and hold keys at chosen frames, so
+  that a run that repeats gives a picture or a video of a game;
 - stop at a step limit;
 - give a program Ethernet frames from a file or a UDP socket, and send
   its frames to a file or a peer;

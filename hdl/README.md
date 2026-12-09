@@ -74,7 +74,7 @@ GHDL 6.0.0-dev and GHDL 4.1.0 (mcode backend). CI installs 4.1.0, the
 
 | Target | What it runs | Takes |
 |---|---|---|
-| `make test` | The synthesis check, the unit tests, `tb_trace`, and the test programs on both cores, each run compared with the emulator ([What the tests check](#what-the-tests-check)). | 5 minutes in GHDL on 20 CPUs (2026-11-22) |
+| `make test` | The synthesis check, the unit tests, `tb_trace`, and the test programs on both cores, each run compared with the emulator ([What the tests check](#what-the-tests-check)). | 7 minutes in GHDL on 20 CPUs (2026-12-09), as long as the wide run of `tb_fpu_unit`, its longest run, takes |
 | `make lint` | vsg on every VHDL file, with the rules of CODING_STYLE.md. | seconds |
 | `make formal` | The SymbiYosys jobs of `formal/` ([The formal checks](#the-formal-checks)). | 28 minutes on 20 CPUs at the release check of `V2.1` (2026-11-11), most of it the debug link's `cover`, and 31 in CI (2026-11-14); the FPU's `prove_stack` runs beside it, 12 minutes alone (2026-11-14) |
 | `make timing` | Vivado on the pipelined core alone, out of context, with `UNIT=fpu` on the FPU, with `UNIT=opm` on the sound, or with `UNIT=pcm` on its sample player ([Timing](#timing)). | 3 minutes, 2 for the sound or the player |

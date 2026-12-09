@@ -102,6 +102,8 @@ Line 77. The last `make test` of `hdl/` in the main tree, on the head, alone on 
 
 **Fix:** "8 minutes in GHDL on 20 CPUs (2026-12-09), bound by the wide run of `tb_fpu_unit`", with the figure of one more run on an idle machine.
 
+**Resolved.** hdl/README.md says "7 minutes in GHDL on 20 CPUs (2026-12-09), as long as the wide run of `tb_fpu_unit`, its longest run, takes". `make -C hdl test` in a fresh copy of the tree, on the idle machine, took 424 s, from 19:46:29 to 19:53:33: the wide run started in the first seconds and was the last to end, 2 minutes after the small run and 2.6 after the last share of `tb_fpu`.
+
 ### 2.4 bench/README.md: "#164 lists ways to make it faster"
 
 Lines 623 to 625, after the cycles of an `ADD` and a `MUL`: "Issue #164 lists ways to make it faster." #164 was closed on 2026-12-09, its last comment ends "Left open here: Nothing", and its ways are this release.

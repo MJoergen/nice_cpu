@@ -353,6 +353,8 @@ The last two comments of #164, and the messages of a604f89 and d8ddce8, name it:
 
 **Fix:** the two sentences after the FPU's table in hdl/README.md.
 
+**Resolved.** hdl/README.md has a paragraph after the FPU's table, from the reports of the 14 runs of `make timing-spread UNIT=fpu` in both flows: the subtraction of `ADD` and `SUB`, from `acc_r` through 15 carry blocks to the enable of `res_r`, is the worst path of 4, with 0.255, 0.890, and 0.926 ns in the `default` flow, and the one to look at first, and the others end at X in 6 runs, at the stack's RAM in 2, and at another register in 2.
+
 ### 4.6 hdl/test: the third run of `tb_fpu_unit`, and what `core_runs.py` tests of itself
 
 - hdl/test/README.md line 15, of `fpu_unit_vectors.py`: "every operation on every operand or pair of a format of 8 bits, or with `--wide`, random operands of binary64." The header of `tb_fpu_unit.vhd` says "at a small width and at the FPU's". Since ce2649c there is a third run, `--odd`, of `DIV`, `FMOD`, and `SQRT` on a format whose precision is odd, 197376 lines, and since a604f89 and d8ddce8 the wide run ends with every distance of each shift and the products, 6871 and 6134 lines. hdl/README.md and the header of the generator have all of it.

@@ -366,6 +366,16 @@ follow each change of the stack, and the stack's RAM is read only at
 addresses from registers. doc/HISTORY.md has the figures of the FPU
 before each of these.
 
+The worst path differs from run to run. In these 14 runs it is the
+subtraction of `ADD` and `SUB` in the arithmetic unit in 4, from the
+accumulator `acc_r` through 15 carry blocks to the enable of the
+result's register `res_r`: in 3 of the `default` flow, with 0.255,
+0.890, and 0.926 ns, and in 1 of the `timing` flow. It is the path to
+look at first if the FPU's timing gets tight (#164). In 6 runs the worst
+path ends at X, from the ROM of the steps, the command's number, or the
+state, in 2 at the write data of the stack's RAM, and in 2 at another
+register of the FPU.
+
 What a system may add to the core's ports, from `make timing` at 2026-11-25
 (`timing` and `default` flows, one run each, so each figure may be off by a
 nanosecond, as above). The slack is the time left to the system at

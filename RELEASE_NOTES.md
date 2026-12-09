@@ -246,11 +246,12 @@ game fits its frame as on the board.
   blink.
 - `--step-rate N` counts the time of the steps at N steps a second,
   as a board with a clock of N Hz on which every step takes one cycle
-  (#241). After C steps the microsecond counter reads C·10⁶ / N,
-  rounded down, and the frame counter, the clock, and the samples of
-  the sound and of the sample player follow it. A write of M to
-  `TIME_SKIP` skips the wait steps of M microseconds, M·N / 10⁶ rounded
-  up, and a wait at a full FIFO counts N / 10⁶ cycles a microsecond.
+  (#241). N is from 1 to 4294967295. After C steps the microsecond
+  counter reads C·10⁶ / N, rounded down, and the frame counter, the
+  clock, and the samples of the sound and of the sample player follow
+  it. A write of M to `TIME_SKIP` skips the wait steps of M
+  microseconds, M·N / 10⁶ rounded up, and a wait at a full FIFO counts
+  N / 10⁶ cycles a microsecond.
   `--step-time` alone is `--step-rate 1000000`, so every run with it
   counts as before. `--speed` stays apart. The README has the rates of
   `bench.bin` and of nice_tennis on the pipelined core at 100 MHz, 71
@@ -283,7 +284,8 @@ game fits its frame as on the board.
   and 88.9 with `--trust-alignment --byte-windows`, where 88.6. On the
   multi-cycle core `bench.c` takes 17770110 cycles, where 17741994.
 - `hand.nasm` and `simple.nasm` have `.ALIGN 2` by the rule of the
-  runtime. `make words` counts the padding.
+  runtime. `make words` counts the padding, and the words of 0 of a
+  `.BLK`.
 
 **FPGA cores (`hdl/`)**
 

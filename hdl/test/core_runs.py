@@ -156,19 +156,45 @@ def sim_command(sim: str, tool: str, build: str, unit: str, generics: list[str])
 # in some cycles, which the devices' memories warn of: the longest
 # program writes some 90 MB of that. A warning in every cycle, such as of
 # a comparison with a register that holds 'U', writes gigabytes in a long
-# run, more than the memory of a runner in CI holds. So the messages go
-# to a file, and a run that writes more than this fails.
+# run, more than the memory of a runner in CI holds, or its disk. So the
+# messages go to a file, and a run that writes more than this is stopped
+# there, and fails.
 MESSAGES_LIMIT = 256 << 20
+
+# The most that run_logged reads of the messages at once, and so the most
+# that a file of them is over its limit.
+MESSAGES_CHUNK = 1 << 16
+
+
+def run_logged(cmd: list[str], cwd: str, log: str, limit: int = MESSAGES_LIMIT) -> int:
+    """Run cmd in cwd, with what it writes to stdout and stderr in the file
+    log, and return its exit status. It is killed once it has written more
+    than limit bytes, so that the file stays within a chunk of the limit,
+    and the status is then that of the kill."""
+    # Without a buffer, a read returns what the pipe holds, up to a chunk.
+    with open(log, "wb") as f, subprocess.Popen(
+            cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            bufsize=0) as p:
+        assert p.stdout is not None
+        size = 0
+        while chunk := p.stdout.read(MESSAGES_CHUNK):
+            f.write(chunk)
+            size += len(chunk)
+            if size > limit:
+                p.kill()
+                break
+    return p.returncode
 
 
 def sim_messages(log: str, limit: int = MESSAGES_LIMIT) -> str:
     """What the simulator wrote to stdout and stderr, from its file log, or
-    its size and its start if it is more than limit bytes."""
+    its size and its start if it is more than limit bytes, where
+    run_logged stopped it."""
     size = os.path.getsize(log)
     with open(log, "rb") as f:
         if size > limit:
             start = f.read(2000).decode(errors="replace")
-            return f"the simulator wrote {size} bytes of messages, more than {limit}, from:\n" + start
+            return f"the simulator was stopped at {size} bytes of messages, more than {limit}. They start:\n" + start
         return f.read().decode(errors="replace")
 
 
@@ -220,15 +246,15 @@ class Core:
         ])
         if os.path.exists(trace):
             os.remove(trace)
-        with JOBSERVER.slot(), open(log, "wb") as f:
-            r = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+        with JOBSERVER.slot():
+            status = run_logged(cmd, d, log)
         if not os.path.exists(trace):
-            return f"no trace from {self.sim}, exit {r.returncode}\n" + sim_messages(log)
+            return f"no trace from {self.sim}, exit {status}\n" + sim_messages(log)
         with open(trace, errors="replace") as f:
             out = f.read()
-        if r.returncode not in (0, 2, 3) or os.path.getsize(log) > MESSAGES_LIMIT:
+        if status not in (0, 2, 3) or os.path.getsize(log) > MESSAGES_LIMIT:
             out += sim_messages(log)
-        return out + f"exit {r.returncode}\n"
+        return out + f"exit {status}\n"
 
     def clean(self) -> None:
         shutil.rmtree(self.root, ignore_errors=True)
@@ -250,8 +276,9 @@ def self_test(make: str) -> None:
     """The jobserver client against pipes with tokens in them and with
     none, a named pipe, descriptors that are not pipes, and make itself,
     the program that make names, on hdl/Makefile's jobserver-probe, and
-    the reading of the simulator's messages."""
+    the writing and the reading of the simulator's messages."""
     import pathlib
+    import signal
     import sys
     import tempfile
     import time
@@ -345,7 +372,25 @@ def self_test(make: str) -> None:
         pathlib.Path(log).write_bytes(b"** Warning: x\n" * 1000)
         assert sim_messages(log, 14000) == "** Warning: x\n" * 1000
         text = sim_messages(log, 13999)
-        assert text == "the simulator wrote 14000 bytes of messages, more than 13999, from:\n" + (
+        assert text == "the simulator was stopped at 14000 bytes of messages, more than 13999. They start:\n" + (
+            "** Warning: x\n" * 143)[:2000], text[:200]
+
+        # A program that ends is left to end: its stdout and stderr are in
+        # the file, in the order written, and its status is its own. It
+        # runs in the directory given.
+        ends = "import os, sys; print(os.getcwd(), flush=True); sys.stderr.write('two\\n'); sys.exit(3)"
+        assert run_logged([sys.executable, "-c", ends], d, log, 14000) == 3
+        assert sim_messages(log) == os.path.realpath(d) + "\ntwo\n", sim_messages(log)
+        # One that writes 14 MB is killed once it is past the limit of
+        # 14000 bytes: its status is that of the kill, not the 0 it would
+        # end with, and the file is within a chunk of the limit.
+        noisy = "import sys\nfor i in range(1000000): sys.stdout.write('** Warning: x\\n')"
+        status = run_logged([sys.executable, "-c", noisy], d, log, 14000)
+        size = os.path.getsize(log)
+        assert status == -signal.SIGKILL, status
+        assert 14000 < size <= 14000 + MESSAGES_CHUNK, size
+        text = sim_messages(log, 14000)
+        assert text == f"the simulator was stopped at {size} bytes of messages, more than 14000. They start:\n" + (
             "** Warning: x\n" * 143)[:2000], text[:200]
     print("PASS core_runs.py --test")
 

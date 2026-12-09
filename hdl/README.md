@@ -1608,9 +1608,10 @@ memory with `--no-keys`, as `tb_core` has no keyboard.
 with the emulator's. `--sim` picks GHDL or nvc. `--stall PERCENT` sets `G_STALL` of the memory, and
 `--core` picks the core (`make programs`). A run also fails if the
 simulator writes more than 256 MB of messages, as a warning in every
-cycle does: the messages go to a file, and the failure shows their size
-and their start. The pipelined core's longest program writes some 90 MB
-of warnings of metavalues on the bus.
+cycle does: the messages go to a file, the simulator is stopped once
+they pass the limit, and the failure shows their size and their start.
+The pipelined core's longest program writes some 90 MB of warnings of
+metavalues on the bus.
 
 `make random` runs more random programs, with the seeds, step count, and
 stall rate given as variables:

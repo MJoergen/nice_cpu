@@ -78,6 +78,8 @@ Lines 919 and 920, of the sample player's longest hold, 100000 cycles: "it is th
 
 **Fix:** "27 times".
 
+**Resolved.** hdl/README.md says "27 times": 100000 cycles against the 3694 of `TAN` in its own table.
+
 ### 2.2 MICROARCH.md §5: the dropped reads of `hand.nasm` are `V3.2`'s
 
 Lines 362 and 363: "Its other 52002 waits, 4.1%, were behind a jump that was taken". The pipelined core prints for `hand.nasm`, and bench/README.md line 189 quotes:

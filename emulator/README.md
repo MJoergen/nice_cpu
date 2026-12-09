@@ -366,7 +366,12 @@ counts from N to N + 1, so the first file is `000000.png`, and the
 files are as many as the counter reads at the end of the run. A skip
 of `TIME_SKIP` over several counts writes a file for each. A blinking
 cursor is on in the files whose number divided by 15 is even, 250 ms on
-and 250 ms off, as in the window. niceemu makes DIR if it is missing.
+and 250 ms off, as in the window. niceemu makes DIR if it is missing,
+and removes nothing from one that is there: the files of an earlier,
+longer run stay after the new ones, so give each run a DIR of its own.
+A file that cannot be written ends the run there, with status 1 and no
+report. A signal that ends the run leaves the files written so far,
+each whole.
 It needs `--step-time`, as without it the frame counter is the host's
 clock, and the run would not repeat. A frame whose screen changed takes
 some 20 ms to write, so a run of 600 frames, 10 s of the machine's

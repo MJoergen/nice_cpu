@@ -345,6 +345,8 @@ emulator/README.md line 365 says "niceemu makes DIR if it is missing." It says f
 
 **Fix:** "niceemu makes DIR if it is missing, and removes nothing from one that is there: the files of an earlier, longer run stay after the new ones, so give each run a DIR of its own. A file that cannot be written ends the run there with status 1 and no report. A signal that ends the run leaves the files written so far, each whole." Whether niceemu should refuse a DIR that holds files is the user's to decide.
 
+**Resolved.** The README says the three: that niceemu removes nothing from a DIR that is there, so that each run gets a DIR of its own, that a file that cannot be written ends the run there with status 1 and no report, and that a signal leaves whole files. Whether niceemu should refuse a DIR that holds frames is issue #242, labeled `question`, with no milestone.
+
 ### 4.5 The FPU's worst path is in no document
 
 The last two comments of #164, and the messages of a604f89 and d8ddce8, name it: the subtraction of `ADD` and `SUB`, from the accumulator through 15 carry blocks to the enable of the result's register, "the path to look at first if the FPU's timing gets tight". In `make timing-spread UNIT=fpu` of today it is the worst path of 3 of the 7 runs of the `default` flow, with 0.255, 0.890, and 0.926 ns, and of the single run of the `timing` flow, with 0.874 ns. hdl/README.md, under "Timing", has the slacks and no path, and neither HISTORY.md nor decisions.md has it.

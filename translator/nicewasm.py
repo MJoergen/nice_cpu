@@ -965,8 +965,8 @@ STATEMENT = re.compile(r" {8}(\?\S+)? *([.A-Z][\w\[\]]*)(?: +([^;]*?))? *(?:;.*)
 def align_targets(lines: List[str], entries: Set[str]) -> List[str]:
     """The output with .ALIGN 2 (ISA.md §10.3) before the labels that a
     jump reaches more often than falling through does, so that they are at
-    even addresses, which the pipelined core reaches with no lost cycle
-    (doc/MICROARCH.md §3). Those are the entries, the labels of functions
+    even addresses, which the pipelined core never reaches later than odd
+    ones, and often a cycle sooner (doc/MICROARCH.md §3). Those are the entries, the labels of functions
     and routines in entries and those of a br_table's table of addresses,
     when nothing falls into them, and the labels that a JMPR jumps back
     to, the heads of loops. Nothing falls into a label when the statement

@@ -185,6 +185,8 @@ With the three words first, the even address gains nothing, and a cycle a round 
 
 **Fix:** in ISA.md, "which a pipelined core never reaches later after a jump than an odd one, and often a cycle sooner, as where the code there starts with an instruction of two words". ABI.md and the notes: "which cost the pipelined core no cycle for their parity".
 
+**Resolved.** ISA.md §10.3 says that a pipelined core "never fetches" an even address "later after a jump than an odd one, and often a cycle sooner", and ABI.md, the notes, and the docstring of `align_targets` in `nicewasm.py`, which had the same words, say the same. MICROARCH.md §3 has the rule with its formula.
+
 ### 2.11 decisions.md: two figures that the release moved
 
 - Line 292, of the C library split by function (#67): "saves 2578 words with `iprintf` in place of `printf` (runtime/README.md)". runtime/README.md line 439 now says 2592, and `make -C bench words` gives 6100 and 3508.

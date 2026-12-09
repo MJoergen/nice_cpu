@@ -535,7 +535,7 @@ Strings may be quoted with `'` or `"`.
 
 The value of `.ORG`, and the count of `.BLK`, `.RES`, and `.ALIGN`, may use only symbols defined on earlier lines, so that it is the same in each pass of the assembler.
 
-`.ALIGN 2` puts the next instruction at an even address, which a pipelined core fetches with no lost cycle after a jump ([MICROARCH.md §3](MICROARCH.md#3-pipeline)). It stands on a line of its own before the label, as in the runtime ([runtime/ABI.md](../runtime/ABI.md)):
+`.ALIGN 2` puts the next instruction at an even address, which a pipelined core never fetches later after a jump than an odd one, and often a cycle sooner ([MICROARCH.md §3](MICROARCH.md#3-pipeline)). It stands on a line of its own before the label, as in the runtime ([runtime/ABI.md](../runtime/ABI.md)):
 
                     .ALIGN  2
     ___adddf3

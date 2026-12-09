@@ -62,9 +62,10 @@ the cycles for operands whose exponents are far apart, 1066 at most,
 where 2115. The debug link stays version `0x10`.
 
 The entries of routines and the heads of loops are at even addresses
-(#234), which the pipelined core reaches with no lost cycle. The
-assembler has the directive `.ALIGN n`, and the runtime, nicewasm, and
-the hand-written benchmarks put `.ALIGN 2` before each label that
+(#234), which the pipelined core never reaches later than odd ones,
+and often a cycle sooner. The assembler has the directive `.ALIGN n`,
+and the runtime, nicewasm, and the hand-written benchmarks put
+`.ALIGN 2` before each label that
 nothing falls into and each label that a `JMPR` jumps back to. The
 eight benchmark programs take 0.2 to 1.6% fewer cycles on the
 pipelined core by the cycle model, and their cycles no longer move

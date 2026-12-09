@@ -285,11 +285,11 @@ proposed again. The open items are the
   so that a program is joined only with the functions it uses. On the
   wasm path, `wasm-ld` already takes only the functions of `libc.a`
   that a program uses. The files joined whole are the hand-written
-  runtime: `lib.nasm` (107 words), `muldiv_mpu.nasm` (128), and
-  `float_fpu.nasm` (400, only if the program calls it), so a split
+  runtime: `lib.nasm` (279 words), `muldiv_mpu.nasm` (141), and
+  `float_fpu.nasm` (487, only if the program calls it), so a split
   would save a few hundred words at most, about 1% of the board's
   monitor. The full split needed #66. A program that prints no floats
-  saves 2578 words with `iprintf` in place of `printf` (runtime/README.md).
+  saves 2592 words with `iprintf` in place of `printf` (runtime/README.md).
 - **A step counter on the debug link** (#147), so that a host can tell
   that a step ran when both its `k` and its `p` were lost. The cycle
   counter already tells it: it counts every step, and stops at the pause
@@ -388,7 +388,7 @@ proposed again. The open items are the
   emulator's FPU, CoreMark took 5.7% more cycles and Dhrystone 0.8% more,
   with 2 cycles of the FPU for each, and a faster FPU removes neither
   access. A multiply would also wait behind a long command, up to some
-  6100 cycles for `TAN` of a huge argument, where the math unit takes 3
+  3700 cycles for `TAN` of a huge argument, where the math unit takes 3
   to 33, and a system would need the whole FPU, more LUTs than the
   pipelined core, for a hardware multiply. Moving only the square root
   and the bit counts to the FPU keeps the two 64-bit dividers, the

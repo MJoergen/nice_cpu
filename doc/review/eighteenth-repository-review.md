@@ -194,6 +194,8 @@ With the three words first, the even address gains nothing, and a cycle a round 
 
 **Fix:** 2592, and "some 3700 cycles". Or each entry names the release its figures are of, so that no release has to follow.
 
+**Resolved.** decisions.md says 2592 words, as runtime/README.md does, and "some 3700 cycles". The sizes of the three runtime files in the entry of #67 (§3.7) are right too: 279, 141, and 487 words.
+
 ## 3. Older errors
 
 None of these is of this release. §3.1, §3.4, and part of §3.3 are what `V3.2` left, which had no review of its documents.

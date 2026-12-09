@@ -249,6 +249,8 @@ So the idea was dropped on a saving twice what it was, and by chance the entry's
 
 **Fix:** "some 11% of a function's cycles, from 9% for `ASIN` and `HYPOT` to 12% for `SIN`, on typical arguments: some 58 cycles of a `SIN` of 500, and 172 of a `POW` of 1630."
 
+**Resolved.** The entry says "some 11% of a function's cycles, from 9% for `ASIN` and `HYPOT` to 12% for `SIN`, on typical arguments: some 58 cycles of a `SIN` of 500, and 172 of a `POW` of 1630". Its last reason named one worst path of the FPU, from the command's number to X. The reports of `make timing-spread UNIT=fpu` have that path as the worst of 2 of the 7 runs of the default flow, and the path from the ROM of the steps to X as the worst of 1, and of 3 in the timing flow, so the entry names both.
+
 ### 3.4 Three lists of devices lack the sprites and the keys held down
 
 `V3.2` added DEVICES.md §13 and §14. These lists did not follow:

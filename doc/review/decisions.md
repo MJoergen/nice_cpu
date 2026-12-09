@@ -396,15 +396,15 @@ proposed again. The open items are the
   multiplication need the float library.
 - **`K` and `PICK` of the FPU's steps in one cycle** (#164), in place of
   two. They are half the steps that a function runs, and the change
-  would save some 13% of a function's cycles, from 11% for `ASIN` to
-  15% for `SIN`, on typical arguments: some 130 cycles of a `SIN` of
-  870, and 350 of a `POW` of 2500. No benchmark calls a function, so
-  none would gain. `K` needs the ROM of the steps to read two steps
+  would save some 11% of a function's cycles, from 9% for `ASIN` and
+  `HYPOT` to 12% for `SIN`, on typical arguments: some 58 cycles of a
+  `SIN` of 500, and 172 of a `POW` of 1630. No benchmark calls a
+  function, so none would gain. `K` needs the ROM of the steps to read two steps
   ahead, or the ROM of the constants addressed by the other's output,
   and a taken jump would then lose two steps. `PICK` puts the ROM's
   output, through a subtraction, on the read address of the stack and
-  into X, next to the FPU's worst path, from the command's number to
-  X.
+  into X, where the FPU's worst paths of several runs end, from the
+  command's number and from the ROM of the steps.
 - **A busy flag of the sound that a program polls** before each write
   (#209), as on the chip and the Commander X16. The FIFO of 64 writes
   spaces them as the chip's busy time does, one in a sample, and a full

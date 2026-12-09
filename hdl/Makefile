@@ -56,7 +56,8 @@ $(UNITS:%=run/unit/%): run/unit/%:
 # emulator/test/fpu_model.py: small, every operation on every operand or
 # pair of a format of 8 bits; wide, random operands of binary64,
 # FPU_UNIT_WIDE of each operation, from the seed FPU_UNIT_SEED, and then
-# every distance of each shift of the unit at that width; and odd,
+# every distance of each shift of the unit at that width, and the
+# products that take each bit of a product alone; and odd,
 # DIV, FMOD, and SQRT on every operand or pair of a format of 8 bits
 # whose precision is odd, as binary64's is, which decides where DIV and
 # SQRT take a step more, and with DIV's the divisor of FMOD.
@@ -67,7 +68,7 @@ OPTS_FPU_UNIT_small =
 OPTS_FPU_UNIT_wide  = --wide $(FPU_UNIT_WIDE) --seed $(FPU_UNIT_SEED)
 OPTS_FPU_UNIT_odd   = --odd
 GENERICS_FPU_UNIT_small =
-GENERICS_FPU_UNIT_wide  = -gG_EBITS=11 -gG_FBITS=52 -gG_SEBITS=8 -gG_SFBITS=23 -gG_CHUNK=17
+GENERICS_FPU_UNIT_wide  = -gG_EBITS=11 -gG_FBITS=52 -gG_SEBITS=8 -gG_SFBITS=23 -gG_CHUNK=27
 GENERICS_FPU_UNIT_odd   = -gG_EBITS=3 -gG_FBITS=4 -gG_SEBITS=3 -gG_SFBITS=2
 
 $(FPU_UNIT_RUNS:%=run/fpu_unit/%): run/fpu_unit/%:

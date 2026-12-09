@@ -843,7 +843,7 @@ system built from them must follow these rules:
   forever.
 - **Bus decoder.** The data bus decoder keeps the ACKs in order when
   requests to different slaves are in flight, since the FPU holds an ACK
-  for up to some 4000 cycles while a command runs (DEVICES §11.5), the
+  for up to some 3700 cycles while a command runs (DEVICES §11.5), the
   math unit for up to 65, the sound for up to 1788, and its sample
   player for up to 100000 (DEVICES §12): a request to one slave waits while a
   request to another is still owed its ACK. `hdl/src/wb_dmux.vhd` does this, and the
@@ -905,7 +905,7 @@ system built from them must follow these rules:
   which empties its stack and ends a command (DEBUG.md §6). It takes each
   request into a register and acknowledges it two cycles after it is
   accepted at the earliest. While a command runs it holds every request
-  but a read of `FPU_CMD`, for up to some 4000 cycles (DEVICES §11.5),
+  but a read of `FPU_CMD`, for up to some 3700 cycles (DEVICES §11.5),
   so a pause and a single step wait that long, and a
   watchdog of the system must allow for it. Its arithmetic unit,
   `hdl/src/fpu_unit.vhd`, is inside it

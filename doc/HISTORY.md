@@ -1439,8 +1439,8 @@ to 23 cycles for exponents 0 to 63 bits apart, 18.5 in the mean, where
 14 now at each distance. On a few values each, `ITOF` and `FTOI` took
 16 to 20, where 13 and 12, `TRUNC`, `FLOOR`, and `NEAREST` 21 to 29,
 where 18, `GETEXP` 20, where 14, `SCALE2` 29, where 22, and `ISQRT` 60
-to 66, where 55. `MUL`, `DIV`, `SQRT`, `XMUL`, and `FMOD` took what
-they take now.
+to 66, where 55. `DIV`, `SQRT`, and `FMOD` took what they take now, and
+`MUL` and `XMUL` what they took after it, 18 and some 30.
 
 A call took these cycles, on the operands of the tables above:
 
@@ -1481,4 +1481,55 @@ seven runs of `make timing-spread UNIT=fpu` left 0.289, 1.187, and
 1.319 ns, their least, median, and most, in the `default` flow, and
 0.404, 0.794, and 0.952 ns in the `timing` flow, and 4 and 0 of the 7
 met the budget. The FPU took 11055 LUTs and 2976 registers, where 11035
-and 2977 now.
+and 2977 after it.
+
+## Products of 17 bits in the FPU
+
+Until 2026-12-09, the FPU's arithmetic unit multiplied by 17 bits of an
+operand at a time (#164), the width of a DSP block's smaller input:
+four products for the 53 bits of a significand, in 3 DSP blocks. It
+formed the first product in the first cycle of the state that
+multiplies, from a copy of the operand that it shifted down, and added
+each product in the cycle after, five cycles for the four. `MUL` took
+12 cycles in the unit and 18 from its request to the ACK of the read of
+`FPU_STATUS`, where 9 and 15 now, a step of `MUL` in a function 13,
+where 10, `XMUL` some 30 from its request, where some 27, and `DIGITS`
+of 15 digits of 0.1 245, where 227.
+
+A call took these cycles, on the operands of the tables above:
+
+| Function | Before | After | |
+|---|---|---|---|
+| `SIN` | 541 | 501 | −7% |
+| `COS` | 543 | 503 | −7% |
+| `TAN` | 738 | 681 | −8% |
+| `ASIN` | 510 | 469 | −8% |
+| `ACOS` | 477 | 439 | −8% |
+| `ATAN` | 479 | 437 | −9% |
+| `ATAN2` | 700 | 658 | −6% |
+| `LN` | 501 | 463 | −8% |
+| `LOG2` | 648 | 595 | −8% |
+| `LOG10` | 691 | 633 | −8% |
+| `EXP` | 455 | 425 | −6% |
+| `POW2` | 608 | 575 | −5% |
+| `POW` | 1741 | 1627 | −7% |
+| `HYPOT` | 208 | 199 | −4% |
+
+The most cycles of each in `tb_fpu` were 30 for `MUL`, 53 for `XMUL`,
+885 for `SCALE10`, 2366 for `DIGITS`, 3634 for `SIN`, 3676 for `COS`,
+3931 for `TAN`, 668 for `ASIN`, 569 for `ACOS`, 556 for `ATAN`, 797 for
+`ATAN2`, 559 for `LN`, 680 for `LOG2`, 722 for `LOG10`, 495 for `EXP`,
+612 for `POW2`, 1836 for `POW`, and 339 for `HYPOT`. `float.c` took
+507701 cycles on the pipelined core, and 270513 with `--inline-fpu`,
+and `pipecycles.py` counted 12 cycles for a command of the FPU, which
+gave 507098 and 257180. The small run of `tb_fpu_unit` multiplied 3
+bits at a time, two steps for a product, and the wide run had no lines
+for the multiplier beside its random operands.
+
+With those products, `make timing UNIT=fpu` left +0.919 ns on the FPU's
+own paths in the `default` flow and +0.798 ns in the `timing` flow. The
+seven runs of `make timing-spread UNIT=fpu` left 0.919, 1.014, and
+1.398 ns, their least, median, and most, in the `default` flow, and
+0.707, 0.831, and 1.024 ns in the `timing` flow, and 4 and 1 of the 7
+met the budget. The FPU took 11035 LUTs, 2977 registers, and 5 DSPs,
+where 11029, 2949, and 8 now.

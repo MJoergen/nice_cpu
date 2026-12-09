@@ -3,12 +3,13 @@
 --
 -- THEORY OF OPERATION
 -- By default the unit has 4 bits of exponent and 3 of fraction, and a
--- short format of 3 and 2, and multiplies 3 bits at a time, so that a
--- product takes two steps. test/fpu_unit_vectors.py writes each operation
--- on every operand, or every pair of operands, with the result and the
--- flags of the model emulator/test/fpu_model.py, to the file G_VECTORS.
--- With the generics of the FPU, binary64, binary32, and 17 bits, it
--- writes random operands instead, with --wide. This replays each
+-- short format of 3 and 2, and multiplies 1 bit at a time, so that a
+-- product takes four steps, with a shift of B between them, which the
+-- two steps of the FPU do not need. test/fpu_unit_vectors.py writes each
+-- operation on every operand, or every pair of operands, with the result
+-- and the flags of the model emulator/test/fpu_model.py, to the file
+-- G_VECTORS. With the generics of the FPU, binary64, binary32, and 27
+-- bits, it writes random operands instead, with --wide. This replays each
 -- line: it starts the operation, waits for DONE, and compares the result
 -- and the flags. A MULERR line that follows a MUL line of the same
 -- operands starts with KEEP, as XMUL of the FPU does, so that the unit
@@ -33,7 +34,7 @@ entity tb_fpu_unit is
       G_FBITS   : natural := 3;
       G_SEBITS  : natural := 3;
       G_SFBITS  : natural := 2;
-      G_CHUNK   : natural := 3
+      G_CHUNK   : natural := 1
    );
 end entity tb_fpu_unit;
 

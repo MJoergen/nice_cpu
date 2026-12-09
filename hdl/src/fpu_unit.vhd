@@ -48,8 +48,12 @@
 --   larger, or subtract it.
 -- * MUL multiplies the significands G_CHUNK bits of B at a time, a product
 --   of P by G_CHUNK bits in each cycle, registered before it is added, so
---   that synthesis can map it to DSP blocks. Of the 2P bits of the product,
---   the top N go to ACC and the rest to the sticky bit.
+--   that synthesis can map it to DSP blocks. Every cycle forms the product
+--   of A and the low G_CHUNK bits of B, so the first one is ready when the
+--   operation starts to add, and B is shifted down for the next. In the
+--   FPU G_CHUNK is 27, two products for the 53 bits of binary64. Of the 2P
+--   bits of the product, the top N go to ACC and the rest to the sticky
+--   bit.
 -- * MULERR is SCALE10's fma(A, B, -p), where p is the product rounded. If
 --   the exact product is in the normal range, p drops its low P bits, and
 --   the error is those bits, or their distance to the next unit if p was
@@ -104,7 +108,7 @@ entity fpu_unit is
       G_FBITS  : natural := 52;
       G_SEBITS : natural := 8;
       G_SFBITS : natural := 23;
-      G_CHUNK  : natural := 17
+      G_CHUNK  : natural := 27
    );
    port (
       clk_i    : in  std_logic;
@@ -456,13 +460,13 @@ architecture synthesis of fpu_unit is
    signal zerr_r   : std_logic;
    signal prod_s_r : std_logic;
 
-   -- The multiplier: the step, the product of the step before, the high
-   -- part of the sum so far, and the bits below it.
+   -- The multiplier: the step, the product of A and the low chunk of B,
+   -- formed in every cycle, the high part of the sum so far, and the bits
+   -- below it.
    signal cnt_r : integer range 0 to 2 ** C_EW;
    signal pp_r  : unsigned(C_P + G_CHUNK - 1 downto 0);
    signal hi_r  : unsigned(C_P - 1 downto 0);
    signal lo_r  : unsigned(G_CHUNK * C_NCH - 1 downto 0);
-   signal mbs_r : t_sig;
 
    -- The rounding of ACC, formed in every cycle from ACC, E, the grid,
    -- and the mode, for ROUND_ST in the next: the bits kept, the guard and
@@ -592,6 +596,12 @@ begin
 
          div_v  := shift_left(resize(mb_r, C_P + 4), C_DIV_PAD);
          div3_r <= div_v + shift_left(div_v, 1);
+
+         -- The product of A and the low chunk of B, formed here for
+         -- MUL_ST, which adds it in the next cycle: DISPATCH_ST and MUL_ST
+         -- shift B down by a chunk, so the product of chunk 0 is that of
+         -- the cycle of DISPATCH_ST.
+         pp_r <= ma_r * resize(mb_r, G_CHUNK);
 
          -- The two steps of a cycle of DIV_ST and FMOD_ST, formed here for
          -- both. A step gives a bit of 1 and leaves 2(R - D) if the
@@ -982,8 +992,8 @@ begin
                         -- HI and LO hold the product of these operands.
                         state_r <= MUL_FIN_ST;
                      else
-                        cnt_r   <= 0;
-                        mbs_r   <= mb_r;
+                        cnt_r   <= 1;
+                        mb_r    <= shift_right(mb_r, G_CHUNK);
                         hi_r    <= (others => '0');
                         lo_r    <= (others => '0');
                         state_r <= MUL_ST;
@@ -1110,21 +1120,16 @@ begin
                   state_r <= NORM_ST;
                end if;
 
-            -- MUL: in step i, the product of A and chunk i of B, from the
-            -- low end, is registered, and the product of step i - 1 is
-            -- added to the sum.
+            -- MUL: step i, from 1, adds the product of A and chunk i - 1 of
+            -- B, from the low end, to the sum, and the product of chunk i
+            -- is registered beside it.
             when MUL_ST =>
                -- The chunks of B are shifted down, rather than chosen by the
                -- step, so that the multiplier's input is a register.
-               if cnt_r < C_NCH then
-                  pp_r  <= ma_r * resize(mbs_r, G_CHUNK);
-                  mbs_r <= shift_right(mbs_r, G_CHUNK);
-               end if;
-               if cnt_r > 0 then
-                  t_v  := ('0' & resize(hi_r, C_P + G_CHUNK)) + ('0' & pp_r);
-                  hi_r <= resize(shift_right(t_v, G_CHUNK), C_P);
-                  lo_r <= t_v(G_CHUNK - 1 downto 0) & lo_r(lo_r'high downto G_CHUNK);
-               end if;
+               mb_r <= shift_right(mb_r, G_CHUNK);
+               t_v  := ('0' & resize(hi_r, C_P + G_CHUNK)) + ('0' & pp_r);
+               hi_r <= resize(shift_right(t_v, G_CHUNK), C_P);
+               lo_r <= t_v(G_CHUNK - 1 downto 0) & lo_r(lo_r'high downto G_CHUNK);
                if cnt_r = C_NCH then
                   state_r <= MUL_FIN_ST;
                end if;

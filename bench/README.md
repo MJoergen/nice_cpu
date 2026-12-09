@@ -328,7 +328,7 @@ MICROARCH.md §3 to §5:
 - the FPU of DEVICES.md §11, `hdl/src/fpu.vhd`, by averages: a command
   keeps it busy for a cycle if it is a stack command, `--fpu-long`
   cycles (42) for `DIV`, `SQRT`, `ISQRT`, `FMOD`, `SCALE10`, and
-  `DIGITS`, and `--fpu-op` cycles (12) for the others. The FPU takes
+  `DIGITS`, and `--fpu-op` cycles (11) for the others. The FPU takes
   each access into a register and serves it in the next cycle at the
   earliest, with its ACK in the cycle after; every access but a read of
   `CMD` is served once the command ends. One access more is taken while
@@ -610,15 +610,15 @@ from the emulator:
 On the pipelined core, `make core CORE_PROGRAMS=float` gives:
 
     phase      instructions       cycles  result
-    convert          40744       102206  97943df8  ok
-    dot32             4687        13606  c0c723f7  ok
-    dot64             6310        15308  ba3319ea  ok
-    mandel          106728       344505  4c25faf9  ok
-    norm             11078        32076  7703cd00  ok
-    total           169547       507701
+    convert          40744       101054  97943df8  ok
+    dot32             4687        13222  c0c723f7  ok
+    dot64             6310        14924  ba3319ea  ok
+    mandel          106728       338832  4c25faf9  ok
+    norm             11078        31716  7703cd00  ok
+    total           169547       499748
 
-That is 2.99 cycles per instruction. `make cycles` gives 507098. The
-FPU's unit takes 8 cycles for an `ADD` and 12 for a `MUL` of normal
+That is 2.95 cycles per instruction. `make cycles` gives 499447. The
+FPU's unit takes 8 cycles for an `ADD` and 9 for a `MUL` of normal
 operands, and the FPU about 2 more for the command. Issue
 [#164](https://github.com/MJoergen/nice_cpu/issues/164) lists ways to
 make it faster.
@@ -637,8 +637,8 @@ more, and the emulator gives:
     total            84404        84534
 
 That is 50% fewer instructions than with the calls. On the pipelined core
-it takes 270513 cycles, 47% fewer than 507701, at 3.20 per instruction,
-and `make cycles` gives 257180. The top-level `make slow` runs `float`
+it takes 262560 cycles, 47% fewer than 499748, at 3.11 per instruction,
+and `make cycles` gives 248440. The top-level `make slow` runs `float`
 and `float_inline` on both cores, and `release.py figures` checks that
 this section quotes their cycles on the pipelined core.
 

@@ -444,7 +444,7 @@ class Model:
                  agen: int = 1, sidefx_fast: bool = False, mul: int = 3,
                  div_skip: int = 8, shift_late: int = 1, shift_reg: int = 1,
                  sum_wait: int = 1, dest_adjust: int = 1, read_late: int = 1,
-                 read_bus: int = 1, slave_gap: int = 1, fpu_op: int = 12,
+                 read_bus: int = 1, slave_gap: int = 1, fpu_op: int = 11,
                  fpu_long: int = 42) -> None:
         self.mem = mem
         self.bp = max(2, ibuf // 2)
@@ -1526,11 +1526,11 @@ def fpu_default(what: str, cmd: int, c: int) -> Tuple[str, str, int, int, Dict[s
 
 
 DEFAULT_TESTS = [
-    # --fpu-op, 12 cycles, for the commands but the stack and the long ones.
-    fpu_default("ADD", 0x10, 12),
-    fpu_default("MUL", 0x12, 12),
-    fpu_default("FLOOR", 0x20, 12),
-    fpu_default("SCALE2", 0x38, 12),
+    # --fpu-op, 11 cycles, for the commands but the stack and the long ones.
+    fpu_default("ADD", 0x10, 11),
+    fpu_default("MUL", 0x12, 11),
+    fpu_default("FLOOR", 0x20, 11),
+    fpu_default("SCALE2", 0x38, 11),
     # --fpu-long, 42, for DIV, SQRT, ISQRT, FMOD, SCALE10, and DIGITS.
     fpu_default("DIV", 0x13, 42),
     fpu_default("SQRT", 0x14, 42),
@@ -1629,9 +1629,9 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--slave-gap", type=int, default=1, metavar="N",
                     help="cycles more for an access to another slave of the data bus than "
                          "the one before (1)")
-    ap.add_argument("--fpu-op", type=int, default=12, metavar="N",
+    ap.add_argument("--fpu-op", type=int, default=11, metavar="N",
                     help="cycles the FPU is busy with a command other than a stack command or "
-                         "one of --fpu-long (12)")
+                         "one of --fpu-long (11)")
     ap.add_argument("--fpu-long", type=int, default=42, metavar="N",
                     help="cycles the FPU is busy with DIV, SQRT, ISQRT, FMOD, SCALE10, or "
                          "DIGITS (42)")

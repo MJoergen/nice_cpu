@@ -31,6 +31,23 @@ distance of each shift comes once at this width.
 - A subnormal result: SCALE2 of a value to each distance below the
   smallest normal exponent.
 
+After the sweeps come the products. The unit multiplies by a part of B
+in each step, 27 bits in the FPU, and the width of the format decides
+the parts and the sums, so MUL, and MULERR on the product it leaves,
+take:
+
+- 1 + 2^-j times 1 + 2^-k, for every j and k of the fraction: the bit
+  2^-(j + k) of the product comes from one bit of each operand. It is
+  in the result, or it makes the product a tie, or it is the only bit
+  below the tie's, which is then MULERR's error.
+- A product that is a tie but for one bit below it, at each place, both
+  ways around: the rounding hangs on that bit, and a product of random
+  operands has many bits there. Such a product below 2, which the unit
+  shifts left by a bit, and one of 2 or more, which it does not.
+- All ones times all ones, a carry through every place, and with one
+  bit of 0 at each place of either operand.
+- A random A times 1 + 2^-k, for every k.
+
 A line is
 
     OP RND SHORT A B K RESULT FLAGS
@@ -222,6 +239,7 @@ def vectors(wide: int, seed: int) -> Iterator[Line]:
         yield ("FROMSHORT", "EVEN", 0, w, 0, 0, *F.convert(w, S))
     if wide:
         yield from sweeps(rand)
+        yield from products(rand)
 
 
 def sweeps(rand: random.Random) -> Iterator[Line]:
@@ -277,6 +295,58 @@ def sweeps(rand: random.Random) -> Iterator[Line]:
     for d in range(1, p + 3):
         a = some(0)
         yield ("SCALE2", "EVEN", 0, a, 0, F.emin - d, *scale2(a, F.emin - d))
+
+
+def products(rand: random.Random) -> Iterator[Line]:
+    """The multiplier at the width of the format F: each bit of A times
+    each bit of B, each bit of a product alone below a tie, and operands
+    of all ones."""
+    fb = F.fbits
+    one = F.bias << fb
+    ones = one | ((1 << fb) - 1)
+
+    def both(a: int, b: int) -> Iterator[Line]:
+        # MUL, and MULERR on the product it leaves, with KEEP.
+        p, f = F.mul(a, b)
+        yield ("MUL", "EVEN", 0, a, b, 0, p, f)
+        yield ("MULERR", "EVEN", 0, a, b, 0, *F.fma(a, b, F.neg(p)))
+
+    # Bit j of the fraction of A and bit k of that of B alone give one
+    # bit of the product, of the weight 2^(j + k - 2 fb).
+    for j in range(fb):
+        for k in range(fb):
+            yield from both(one | 1 << j, one | 1 << k)
+    # A tie with bit t of the product alone below it, and the last
+    # place of the result 0, so that the rounding hangs on bit t. In a
+    # product below 2, the tie is bit fb - 1 and the last place bit fb.
+    for t in range(fb - 1):
+        if t == 0:
+            a, b = one | 1, one | 1 << (fb - 1) | 1
+        elif t == 1:
+            a, b = one | 2, one | 3 << (fb - 2) | 1
+        else:
+            a, b = one | 1 << (t - 1), one | 1 << (fb - t) | 2
+        yield from both(a, b)
+        yield from both(b, a)
+    # In a product of 2 or more they are a bit higher. A is random and
+    # odd, and B the significand that gives those low bits of the
+    # product, where it has its top bit and the product is that large.
+    m = 1 << (fb + 2)
+    for t in range(fb):
+        while True:
+            sa = 1 << fb | rand.getrandbits(fb) | 1
+            sb = (1 << fb | 1 << t) * pow(sa, -1, m) % m
+            if sb >> fb == 1 and sa * sb >> (2 * fb + 1):
+                break
+        a, b = one | sa & (1 << fb) - 1, one | sb & (1 << fb) - 1
+        yield from both(a, b)
+        yield from both(b, a)
+    yield from both(ones, ones)
+    for k in range(fb):
+        yield from both(ones, ones ^ 1 << k)
+        yield from both(ones ^ 1 << k, ones)
+    for k in range(fb):
+        yield from both(one | rand.getrandbits(fb), one | 1 << k)
 
 
 def steps() -> Iterator[Line]:

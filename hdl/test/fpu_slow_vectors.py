@@ -48,18 +48,20 @@ operands:
 Those scans ran on steps that took longer, and on an FPU that took more
 cycles for a step. The scan of 2026-12-09 ran on the steps as fpu_seq.py
 compiles them now and on src/fpu.vhd and src/fpu_unit.vhd as they run
-them now, with two steps of DIV and SQRT in a cycle and a shift of any
-distance in a cycle: the slowest SIN took 3634 cycles, COS 3671, TAN
-3931, below 2^20 pi/2 SIN 904, COS 905, and TAN 1199, ASIN 668, ACOS
-569, ATAN 556, ATAN2 797, LN 559, LOG2 680, LOG10 722, EXP 495, POW2
-612, POW 1826, HYPOT 336, SCALE10 885, and DIGITS 2366. It found new
-slowest values for TAN, ASIN, ATAN, ATAN2, LOG2, LOG10, and POW2, the
-last of each list. The values of the earlier scans stay in the lists,
+them now, with two steps of DIV and SQRT in a cycle, a shift of any
+distance in a cycle, and a product 27 bits at a time: the slowest SIN
+took 3418 cycles, COS 3455, TAN 3694, below 2^20 pi/2 SIN 847, COS 848,
+and TAN 1118, ASIN 620, ACOS 527, ATAN 511, ATAN2 752, LN 514, LOG2
+626, LOG10 662, EXP 465, POW2 579, POW 1706, HYPOT 318, SCALE10 795,
+and DIGITS 2111. It found no slower values than the lists have. The
+scan before it, of the same day, with a product 17 bits at a time,
+found the last value of each list for TAN, ASIN, ATAN, ATAN2, LOG2,
+LOG10, and POW2. The values of the earlier scans stay in the lists,
 and some of them take longer than those of the last: with the vectors
-of fpu_vectors.py, tb_fpu's most cycles are 885 for SCALE10, 2366 for
-DIGITS, 3634 for SIN, 3676 for COS, 3931 for TAN, 668 for ASIN, 569
-for ACOS, 556 for ATAN, 797 for ATAN2, 559 for LN, 680 for LOG2, 722
-for LOG10, 495 for EXP, 612 for POW2, 1836 for POW, and 339 for HYPOT.
+of fpu_vectors.py, tb_fpu's most cycles are 795 for SCALE10, 2111 for
+DIGITS, 3418 for SIN, 3460 for COS, 3694 for TAN, 620 for ASIN, 527
+for ACOS, 511 for ATAN, 752 for ATAN2, 514 for LN, 626 for LOG2, 662
+for LOG10, 465 for EXP, 579 for POW2, 1716 for POW, and 321 for HYPOT.
 
 A change to DIGITS or SCALE10 in src/fpu.vhd, or to the cycles of an
 operation in src/fpu_unit.vhd, may make other values the slowest, so

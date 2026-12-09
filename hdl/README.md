@@ -350,15 +350,16 @@ a register (#194), X and Y in registers (#211), the reduction of a huge
 argument of `SIN`, `COS`, and `TAN` (#185), the steps of the functions
 as `emulator/test/fpu_seq.py` compiles them, a step that starts the
 arithmetic unit itself, two steps of `DIV`, `SQRT`, and `FMOD` in a
-cycle, and a shift of any distance in a cycle (#164):
+cycle, a shift of any distance in a cycle, and a product 27 bits at a
+time (#164):
 
 | MEGA65, 10 ns | FPU | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.919, 1.014, 1.398 ns | 8.173, 8.415, 8.629 ns | 7.958 ns in all | 4 of 7 |
-| `timing` flow | 0.707, 0.831, 1.024 ns | 6.241, 6.869, 8.278 ns | 7.958 ns in all | 1 of 7 |
+| `default` flow | 0.255, 0.969, 1.151 ns | 8.106, 8.335, 8.471 ns | 7.958 ns in all | 3 of 7 |
+| `timing` flow | 0.549, 0.856, 0.963 ns | 5.589, 6.316, 7.925 ns | 7.958 ns in all | 0 of 7 |
 
 So the budget of 1.0 ns on the FPU's own paths lies inside the range of
-each flow. The
+the `default` flow, and 0.037 ns above that of the `timing` flow. The
 start of a function comes from a register, so the order
 of the functions does not decide the slack. X and Y are registers that
 follow each change of the stack, and the stack's RAM is read only at
@@ -756,7 +757,12 @@ the unit in the cycle that reads the step, where a command written to
 operation in the cycle after the one that forms its result, goes from
 unpacking straight to the operation if no operand is subnormal, and
 skips the state that shifts a subnormal result where there is nothing
-to shift. For `XMUL` it multiplies once: the error comes from the
+to shift. It multiplies by 27 bits of an operand at a time, two
+products for the 53 bits of a significand, which synthesis maps to DSP
+blocks. Every cycle forms the product of the lowest 27 bits, from
+registers, so the first product is formed while the unit still chooses
+the states of the operation, and the second while the first is added.
+For `XMUL` it multiplies once: the error comes from the
 product it still has. It takes two steps of `DIV` or `SQRT` in a cycle,
 two bits of the quotient or of the root. It forms the results of the
 second step for both values of the first bit beside the first step, all
@@ -774,7 +780,7 @@ shift do not wait for each other. Only the significand of a subnormal
 operand is shifted 16, 4, or 1 bit in a cycle.
 
 So the FPU holds a request for as long as a command runs, up to some
-4000 cycles for `TAN` of a huge argument, the longest. A pause and a
+3700 cycles for `TAN` of a huge argument, the longest. A pause and a
 step of the debug link wait that long, and so must a watchdog of the
 system:
 `tb_core`'s waits 10000 cycles for a step. Its reset is that of a start
@@ -790,33 +796,34 @@ after it, which adds some 6 (What the tests check):
 |---|---|
 | The commands of the stack, `NEG`, `ABS`, `MIN`, `MAX`, `SIGN`, `CMP`, `CHOP`, `CONST`, and a number that is not a command | 8 |
 | `ITOF`, `UTOF`, `FTOI`, `FTOU`, `GETEXP`, and `GETMANT` | 13 to 21 |
-| `ADD`, `SUB`, and `MUL` | 26, 26, and 30 |
+| `ADD`, `SUB`, and `MUL` | 26, 26, and 27 |
 | `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`, `FROMBCD`, and `SCALE2` | 19 to 33 |
 | `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 35 to 37 |
 | `DIV` and `SQRT` | 51 and 47 |
-| `XMUL` | 53 |
+| `XMUL` | 50 |
 | `ISQRT` | 58 |
 | `IDIV` and `MOD` | 65 and 64 |
-| `SCALE10` | 885 |
+| `SCALE10` | 795 |
 | `FMOD` | 1066 |
-| `DIGITS` | 2366 |
-| `SIN` and `COS` | 3634 and 3676 |
-| `TAN` | 3931 |
-| `ASIN` and `ACOS` | 668 and 569 |
-| `ATAN` and `ATAN2` | 556 and 797 |
-| `LN`, `LOG2`, and `LOG10` | 559, 680, and 722 |
-| `EXP` and `POW2` | 495 and 612 |
-| `POW` | 1836 |
-| `HYPOT` | 339 |
+| `DIGITS` | 2111 |
+| `SIN` and `COS` | 3418 and 3460 |
+| `TAN` | 3694 |
+| `ASIN` and `ACOS` | 620 and 527 |
+| `ATAN` and `ATAN2` | 511 and 752 |
+| `LN`, `LOG2`, and `LOG10` | 514, 626, and 662 |
+| `EXP` and `POW2` | 465 and 579 |
+| `POW` | 1716 |
+| `HYPOT` | 321 |
 
 `make timing UNIT=fpu` places the FPU alone, out of context
 ([Timing](#timing)). On the MEGA65, with all the functions of
-DEVICES.md §11.3 (#182), it leaves +0.919 ns on its own paths with the
-default flow, where the budget is 1.0 ns, and +8.441 ns at its inputs
-and +7.958 ns at its outputs; with the timing flow, it leaves +0.798 ns.
+DEVICES.md §11.3 (#182), it leaves +0.969 ns on its own paths with the
+default flow, where the budget is 1.0 ns, and +8.469 ns at its inputs
+and +7.958 ns at its outputs; with the timing flow, it leaves +0.874 ns.
 One run is no measure of the FPU: the medians of
-`make timing-spread UNIT=fpu` are 1.014 and 0.831 ns
-([Timing](#timing)). It takes 11035 LUTs, 2977 registers, 5 DSPs, and
+`make timing-spread UNIT=fpu` are 0.969 and 0.856 ns
+([Timing](#timing)). It takes 11029 LUTs, 2949 registers, 8 DSPs, 6 of
+them for the product of 53 by 27 bits, and
 5.5 block RAMs, the ROMs of the functions and their constants: more
 LUTs than the pipelined core.
 
@@ -1118,7 +1125,9 @@ each other in order, and that reset clears the operands.
 against the model of the emulator, `emulator/test/fpu_model.py`, which
 computes each result exactly with fractions. It runs three times. The small run
 gives the unit a format of 4 bits of exponent and 3 of fraction, and a
-short format of 3 and 2, and multiplies 3 bits at a time. It checks every
+short format of 3 and 2, and multiplies 1 bit at a time, four steps for
+a product, so that it needs the shift of the operand between the steps,
+which the two steps of the FPU do not. It checks every
 operation on every operand or pair of operands of that format: 752750
 results and their flags, with subnormals, overflow, ties, and every
 distance between exponents. `MULERR` runs twice on a pair, the second
@@ -1126,7 +1135,7 @@ time after `MUL` of the pair and with `keep_i`, as `XMUL` of the FPU
 runs it, so that the unit takes the product it has. ADD, SUB, MUL, DIV, and SQRT run again with
 `short_i`, the S bit, which rounds the exact result once to the short
 format, as the model's S forms do. The wide run gives it binary64, binary32,
-and 17 bits, as in the FPU, and 3000 random operands or pairs of each
+and 27 bits, as in the FPU, and 3000 random operands or pairs of each
 operation, drawn so that the special values, the subnormals, the limits
 of the exponent, and close exponents come often. `make
 run/fpu_unit/wide FPU_UNIT_WIDE=20000 FPU_UNIT_SEED=2` runs more.
@@ -1137,6 +1146,17 @@ lines that take each shift through every distance: the alignment of
 among the bits shifted out and among those that stay, a normalization
 from each bit, a conversion to an integer and `INTEGRAL` at each
 exponent, and a subnormal result at each distance.
+After them come some 6100 lines for the multiplier, whose parts and
+sums are those of the width too, `MUL` and then `MULERR` on its
+product: 1 + 2^-j times 1 + 2^-k for every j and k of the fraction, so
+that each bit of one operand meets each bit of the other alone, a
+product that is a tie but for one bit below it, at each place, operands
+of all ones, with one bit of 0 at each place, and a random operand
+times each 1 + 2^-k. A product of random operands has many bits below
+the result, so a fault in the logic that looks at those bits, the
+sticky bit of `MUL` and the rounding and the zero of `MULERR`, shows
+only where one of them is alone. The small format has no bit of a
+product below its accumulator.
 The odd run gives it a format of 3 bits of exponent and 4 of fraction,
 and the short format of 3 and 2, and checks `DIV`, `FMOD`, and `SQRT` on
 every operand or pair of operands: 197376 results. The unit takes two

@@ -546,8 +546,9 @@ counts them. Each module is translated and
 assembled on its own, with the labels it uses but does not define, such
 as the runtime's routines, defined as 0 first; a constant takes a whole
 word whatever its value (ISA.md §2.3), so that changes no size. The count
-is the words the assembler emits, instructions and data, and not the
-words that `.RES` reserves for the linear memory. `words.py --test`
+is the words the assembler emits, instructions and data, with the words
+of 0 of `.BLK` and the padding of `.ALIGN`, and not the words that
+`.RES` reserves for the linear memory. `words.py --test`
 checks the count on a snippet whose words are counted by hand in the
 script, and `make test` runs it.
 

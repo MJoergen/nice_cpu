@@ -620,9 +620,7 @@ On the pipelined core, `make core CORE_PROGRAMS=float` gives:
 
 That is 2.95 cycles per instruction. `make cycles` gives 499447. The
 FPU's unit takes 8 cycles for an `ADD` and 9 for a `MUL` of normal
-operands, and the FPU about 2 more for the command. Issue
-[#164](https://github.com/MJoergen/nice_cpu/issues/164) lists ways to
-make it faster.
+operands, and the FPU about 2 more for the command.
 
 `make test` also runs `float.c` as `build/float_inline.bin`, translated
 with nicewasm's `--inline-fpu`, which writes the FPU's accesses in place

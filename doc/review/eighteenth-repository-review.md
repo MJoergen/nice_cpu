@@ -104,6 +104,8 @@ Lines 623 to 625, after the cycles of an `ADD` and a `MUL`: "Issue #164 lists wa
 
 **Fix:** drop the sentence.
 
+**Resolved.** The sentence is gone. The paragraph ends at the unit's cycles for an `ADD` and a `MUL`.
+
 ### 2.5 bench/README.md and pipecycles.py: `float_inline` "within 5%"
 
 bench/README.md lines 340 and 341: "The averages give `float.c` on the pipelined core within 1% and `float_inline` within 5%". The docstring of `bench/pipecycles.py`, lines 119 and 120, says the same. `make -C bench compare` after the core's runs:

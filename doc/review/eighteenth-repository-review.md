@@ -152,6 +152,8 @@ The README says, at lines 965 to 967, that "every rule that names `--step-time` 
 
 **Fix:** "only at the `--speed` of the step rate: `--speed 1000000`, or `--speed N` with `--step-rate N`", and "one each 16667 µs of the microsecond counter, 16667 steps without `--step-rate`".
 
+**Resolved.** The sound is right "only at the `--speed` of the step rate: `--speed 1000000`, or `--speed N` with `--step-rate N`", and a frame of the keys file is "one each 16667 steps, or with `--step-rate` each 16667 microseconds of its counter".
+
 ### 2.9 DEBUG.md §7.2: niceemu's "other options work as usual" with `--link`
 
 Lines 659 and 660: "`-2004`, `--symbols`, `--no-cycle-counter`, and its other options work as usual." Line 619 names `--input` as an error with `--link`. Five more are:

@@ -275,7 +275,8 @@ faster than the device plays them, those that wait are dropped, and the
 next ones get the silence. The
 samples keep the host's time, so they come at the device's rate. With
 `--step-time` they keep the time of the steps, so they sound right only
-at `--speed 1000000`. If no audio device can be opened, niceemu prints
+at the `--speed` of the step rate: `--speed 1000000`, or `--speed N`
+with `--step-rate N`. If no audio device can be opened, niceemu prints
 `niceemu: no sound:` and SDL's error, and runs without the sound.
 `--no-sound` opens none.
 
@@ -578,7 +579,8 @@ the end of a line:
     4530     0x2D   down      # a key without a name, by its ID
 
 - **The frame** is a decimal number, a value of the frame counter of
-  `--step-time`, one each 16667 steps (DEVICES.md §1.11), which
+  `--step-time`, one each 16667 steps, or with `--step-rate` each 16667
+  microseconds of its counter (DEVICES.md §1.11), which
   `--no-cycle-counter` does not change. The frames must not go down
   from one line to the next.
 - **The key** is a name or an ID. The names are those of the keys of

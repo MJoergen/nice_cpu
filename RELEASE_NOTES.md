@@ -45,7 +45,7 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V3.3 (2026-12-03)
+## V3.3 (2026-12-09)
 
 The functions of the FPU take fewer cycles on the cores (#164): `HYPOT`
 53% fewer, `SIN`, `COS`, and `TAN` 41 to 43%, and the others 35 to 38%,
@@ -138,6 +138,7 @@ game fits its frame as on the board.
   4 and 1. It still meets 100 MHz. The FPU takes 11029 LUTs, 2949
   registers, and 8 DSPs, where 10090, 2919, and 5, and its 5.5 block
   RAMs. The cores are unchanged.
+- Zig stays 0.17.0.
 
 **Specification and documents**
 
@@ -171,6 +172,23 @@ game fits its frame as on the board.
 - DEVICES.md §1.3 and §13.2 name `--snap` and `--frames` (#238), and
   §14.2 has the
   keys of `--keys` (#239).
+- DEVICES.md §8 says what NiceMonMEGA65 has from its `V3.1` and its
+  `V3.2`, and on which board: the sound, the bitmap mode with its
+  palette, the frame counter, the sprites, the keys held down, and the
+  core built with the address of the map register.
+- CONTRIBUTING.md has the rule of `.ALIGN 2` for a routine of the
+  runtime or of the hand-written benchmarks, and ABI.md the files that
+  have none, the start-up files and `trapmsg.nasm`.
+- hdl/README.md names the FPU's worst paths, the subtraction of `ADD`
+  and `SUB` first, and README.md and doc/TOOLCHAIN.md the PNG files and
+  the keys of niceemu.
+- `decisions.md` has what the issues of this release decided against:
+  `.ALIGN 2` at more places or at fewer (#234), more work in a cycle
+  of the FPU's arithmetic unit (#164), and other forms of `--snap`,
+  `--frames`, `--keys`, and `--step-rate` (#238, #239, #241).
+- The eighteenth review, `doc/review/eighteenth-repository-review.md`,
+  read the documents of this release. Its findings are fixed, and one
+  issue came of it: #242.
 
 **Assembler (`niceasm`, `nicedis`)**
 
@@ -187,6 +205,10 @@ game fits its frame as on the board.
   falls into and each head of a loop that a `JMPR` closes: 17, 14, and
   79 words in the first, second, and fourth (#234). No padding inside
   a routine runs, so the steps of each routine are those of `V3.2`.
+- `make test` checks that rule in the four files, and that of `bench/`
+  in `hand.nasm` and `simple.nasm`, with `test/alignrule.py`: a
+  routine without its `.ALIGN 2` fails it, and so does one before a
+  label that code falls into.
 
 **Translator (`nicewasm`)**
 
@@ -268,6 +290,14 @@ game fits its frame as on the board.
   file's keys are kept apart from the window's and ORed with them at a
   read. The probe `keyhold` holds keys at frames 0, 3, and 5, and
   `errors.py` has the errors of a file and of the option.
+- `--frames DIR` removes nothing from a DIR that is there, so the
+  files of an earlier, longer run stay after the new ones. The README
+  says so, and to give each run a DIR of its own. Whether niceemu
+  should refuse such a DIR is #242.
+- The usage text names the frame counter, the clock, and the screen's
+  mode word among the devices, and below the I/O range the screen, the
+  font, the sprites, and the keys held down.
+- The version is 3.3.0.
 
 **Benchmarks**
 
@@ -340,7 +370,7 @@ game fits its frame as on the board.
   21, of `XMUL` 23, where 39, and of `SQRT` 35, where 67. The most
   cycles of `tb_fpu` are 26 for `ADD` and `SUB` and 27 for `MUL`,
   where 32, 50 for `XMUL`, where 68, 51 and 47 for `DIV` and `SQRT`,
-  where 83 and 79, 58 for `ISQRT`, where 97, 1066 for `FMOD`, where
+  where 82 and 79, 58 for `ISQRT`, where 99, 1066 for `FMOD`, where
   2115, 3694 for `TAN`, where 6108, 1716 for `POW`, where 2674, and
   321 for `HYPOT`, where 498. hdl/README.md has each command, and
   `tb_fpu` bounds `FMOD` and each function 20% above its most.
@@ -354,9 +384,24 @@ game fits its frame as on the board.
   at each place of an alignment, and with products at that width: each
   bit of one operand times each bit of the other, and each bit of a
   product alone below a tie, which the rounding of `MUL` and the
-  error of `XMUL` then hang on. It has 127766 results, where 114761.
+  error of `XMUL` then hang on. It has 127766 results, where 110187.
   The run of the small format multiplies 1 bit at a time, four steps
   for a product, where 3 bits and two steps.
+- A run of a core in `make test` or `make programs` writes the
+  simulator's messages to `sim.log` in its directory, where the script
+  held them in memory, and is stopped once they pass 256 MB: it fails
+  with their size and their start. A core that warns in every cycle
+  wrote gigabytes in a long run. The longest program writes some 90 MB.
+
+**Release**
+
+- `release.py preflight` sees a sentence that waits for a closed issue
+  of another repository at any distance between its "yet", "until", or
+  "so far" and the issue, where up to 80 characters.
+- `release.py tag` and `section` refuse a tag when the Download
+  section of emulator/README.md names the files of another, and `make
+  -C release test` compares those names with the version of
+  `build.zig.zon`. RELEASE.md step 2.9 names the section.
 
 ## V3.2 (2026-12-03)
 

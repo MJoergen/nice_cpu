@@ -42,6 +42,8 @@ RELEASE_NOTES.md has the section, and every closed issue of the milestone is cit
 
 **Fix:** the line "The version is 3.3.0." under the emulator's heading, "Zig stays 0.17.0." in the upgrade notes, a line under `hdl/` on the messages, 110187, "82 and 79", and 99, and the date at the tag.
 
+**Resolved.** The section has "The version is 3.3.0." under the emulator's heading, "Zig stays 0.17.0." in the upgrade notes, and a line under `hdl/` on the messages of a simulator and their limit of 256 MB. The wide run has "127766 results, where 110187", and the most cycles "where 82 and 79" for `DIV` and `SQRT` and "where 99" for `ISQRT`, the figures of `V3.2`. The heading has 2026-12-09, the day of these fixes, which the day of the tag replaces if it is another. The section also has what this review's fixes changed for a user: the check of the rule of `.ALIGN 2`, the usage text, the README's sentences on `--frames` with #242, the entries of decisions.md, DEVICES.md §8, and a part "Release" for `release.py`.
+
 ### 1.2 The table of board tags says "none yet" for `V3.2`
 
 RELEASE_NOTES.md line 17. NiceMonMEGA65 has a tag `V3.2`, of 2026-12-04, which pins 3cce895, `V3.2` here. `release.py preflight` warns of it:

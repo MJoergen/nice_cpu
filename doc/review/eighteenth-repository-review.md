@@ -141,6 +141,8 @@ Line 106: "On `bench/float.c`, the program takes 5.0% more words". `float.bin` h
 
 **Fix:** "4.8%".
 
+**Resolved.** translator/README.md says 4.8%: 9381 words against 8955.
+
 ### 2.8 emulator/README.md: two rules of `--step-time` are in steps
 
 The README says, at lines 965 to 967, that "every rule that names `--step-time` holds for" `--step-rate`. Two rules do not, as they count steps:

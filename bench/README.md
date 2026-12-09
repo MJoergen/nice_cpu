@@ -460,13 +460,14 @@ the core to what WRITE did in it, so they compare in groups:
 | adjust | adjust | ADJUST |
 | other | | OTHER |
 
-Both programs have the same cycles in each phase by both counts, and the
-same in every group but one pair, where each counts a cycle in the
-other's group. The model's fetch cycles after a redirect, where the
+Both counts give the same cycles in each phase, but for one cycle: the
+core counts a bubble more in each phase of the translated program, and a
+read more in `vm` of `hand.nasm`. They give the same in every group but
+one pair, where each counts a cycle in the other's group. The model's fetch cycles after a redirect, where the
 target is not yet fetched, are the core's refill or bubble, which last
 until the target reaches WRITE: 3576 of the translated program's 3641
 and 24 of `hand.nasm`'s 455. Every other group of the
-translated program agrees to the cycle. In `hand.nasm`, the model counts
+translated program but the bubble agrees to the cycle. In `hand.nasm`, the model counts
 as bus what the core counts as read: a cycle in each phase, and beyond
 that a cycle in each of the 1024 rounds of `bst` and the 2000 of `vm`
 where a read of memory follows a store to the math unit. The bus decoder

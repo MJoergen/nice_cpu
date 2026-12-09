@@ -276,6 +276,8 @@ The core counts a bubble more in each phase of `bench.c`, and a read more in `vm
 
 **Fix:** "Both counts agree in each phase but for a cycle: the core counts a bubble more in each phase of the translated program, and a read more in `vm` of `hand.nasm`."
 
+**Resolved.** bench/README.md says that the counts agree in each phase "but for one cycle: the core counts a bubble more in each phase of the translated program, and a read more in `vm` of `hand.nasm`", and that every other group of the translated program "but the bubble" agrees to the cycle.
+
 ### 3.6 bench/README.md: the times of the multi-cycle core in nvc
 
 Lines 18, 19, and 21: "3 minutes, and 2 on the multi-cycle core", "21 and 12 in nvc", and "97 seconds in nvc, 69 on the multi-cycle core". The multi-cycle core takes longer than the pipelined one in all three now: 230 and 339 s for `make core`, 29 and 38 s for `make core-dhry`, and 74 and 123 s for `make core-coremark`, with `PREBUILT=1` and the other forks running. `V3.2`'s build takes 28 and 31 s for Dhrystone, so the order turned before this release. The lines are of 2026-10-28 and 2026-11-10.

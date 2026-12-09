@@ -585,8 +585,9 @@ the end of a line:
   DEVICES.md §14.1 that are not digits: `A` to `Z`, `RETURN`, `ESC`,
   `SPACE`, `RIGHT`, `LEFT`, `DOWN`, `UP`, `LCTRL`, `LSHIFT`, and
   `RSHIFT`. An ID is in hex with `0x`, `0x00` to `0xFF`, so the digit
-  keys are `0x1E` to `0x27`. A number without `0x` is an error, as `4`
-  could be the key `4` or the ID 4, the key `A`.
+  keys are `0x1E` to `0x27`. After the `0x` come hex digits alone,
+  with no sign. A number without `0x` is an error, as `4` could be the
+  key `4` or the ID 4, the key `A`.
 - **Names, `down`, and `up`** are taken in either case.
 - **When.** Before each step, niceemu applies every event whose frame
   the counter has reached, in the order of the file. So a program that

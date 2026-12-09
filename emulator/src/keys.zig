@@ -150,13 +150,14 @@ pub const ParseError = struct {
 };
 
 /// The ID of the key `s`: a name of `names` or a letter, in either case, or
-/// an ID in hex with `0x`.
+/// an ID in hex with `0x`, of hex digits alone.
 fn keyId(s: []const u8, line: usize, err: *ParseError) error{Parse}!u8 {
-    if (s.len > 2 and s[0] == '0' and (s[1] == 'x' or s[1] == 'X')) {
-        const v = std.fmt.parseInt(u32, s[2..], 16) catch
-            return err.set(line, "'{s}' is not a key ID in hex", .{s});
-        if (v > 0xFF) return err.set(line, "key ID '{s}' is above 0xFF", .{s});
-        return @intCast(v);
+    if (s.len >= 2 and s[0] == '0' and (s[1] == 'x' or s[1] == 'X')) {
+        // parseInt would also take a sign and underscores.
+        const digits = s[2..];
+        if (digits.len == 0) return err.set(line, "'{s}' is not a key ID in hex", .{s});
+        for (digits) |c| if (!std.ascii.isHex(c)) return err.set(line, "'{s}' is not a key ID in hex", .{s});
+        return std.fmt.parseInt(u8, digits, 16) catch err.set(line, "key ID '{s}' is above 0xFF", .{s});
     }
     if (s.len == 1 and std.ascii.isAlphabetic(s[0])) return std.ascii.toUpper(s[0]) - 'A' + 0x04;
     for (names) |n| {
@@ -361,13 +362,20 @@ test "the names of --keys give the IDs of §14.1's table" {
         .{ .name = "LEFT", .id = 0x50 },  .{ .name = "DOWN", .id = 0x51 },   .{ .name = "UP", .id = 0x52 },
         .{ .name = "lctrl", .id = 0xE0 }, .{ .name = "LShift", .id = 0xE1 }, .{ .name = "RSHIFT", .id = 0xE5 },
         .{ .name = "0x1E", .id = 0x1E },  .{ .name = "0x27", .id = 0x27 },   .{ .name = "0XfF", .id = 0xFF },
-        .{ .name = "0x00", .id = 0x00 },
+        .{ .name = "0x00", .id = 0x00 },  .{ .name = "0x5", .id = 0x05 },    .{ .name = "0x0050", .id = 0x50 },
     };
     for (cases) |c| try testing.expectEqual(c.id, try keyId(c.name, 1, &err));
     const bad = [_]struct { name: []const u8, msg: []const u8 }{
         .{ .name = "4", .msg = "a key ID is written in hex with 0x, not '4'" },
         .{ .name = "0x100", .msg = "key ID '0x100' is above 0xFF" },
+        .{ .name = "0x100000000", .msg = "key ID '0x100000000' is above 0xFF" },
         .{ .name = "0xg", .msg = "'0xg' is not a key ID in hex" },
+        // Hex digits alone: no sign, no underscore, and not none.
+        .{ .name = "0x+5", .msg = "'0x+5' is not a key ID in hex" },
+        .{ .name = "0x-0", .msg = "'0x-0' is not a key ID in hex" },
+        .{ .name = "0x0_5", .msg = "'0x0_5' is not a key ID in hex" },
+        .{ .name = "0x", .msg = "'0x' is not a key ID in hex" },
+        .{ .name = "0X", .msg = "'0X' is not a key ID in hex" },
         .{ .name = "F1", .msg = "unknown key 'F1'" },
         .{ .name = "AA", .msg = "unknown key 'AA'" },
     };

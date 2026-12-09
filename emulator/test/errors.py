@@ -123,6 +123,9 @@ CASES: List[Tuple[List[str], Optional[str], str]] = [
      "digit.keys:1: error: a key ID is written in hex with 0x, not '4'"),
     (["--keys", "id.keys", "--step-time", "BIN"], "00000000 0c000000", "id.keys:1: error: key ID '0x100' is above 0xFF"),
     (["--keys", "hexid.keys", "--step-time", "BIN"], "00000000 0c000000", "hexid.keys:1: error: '0xZ' is not a key ID in hex"),
+    (["--keys", "sign.keys", "--step-time", "BIN"], "00000000 0c000000", "sign.keys:1: error: '0x+5' is not a key ID in hex"),
+    (["--keys", "nodigit.keys", "--step-time", "BIN"], "00000000 0c000000",
+     "nodigit.keys:1: error: '0x' is not a key ID in hex"),
     (["--keys", "updown.keys", "--step-time", "BIN"], "00000000 0c000000",
      "updown.keys:1: error: expected down or up, not 'held'"),
     (["--keys", "order.keys", "--step-time", "BIN"], "00000000 0c000000",
@@ -169,6 +172,8 @@ KEY_FILES = {
     "digit.keys": "5 4 down\n",
     "id.keys": "5 0x100 down\n",
     "hexid.keys": "5 0xZ down\n",
+    "sign.keys": "5 0x+5 down\n",
+    "nodigit.keys": "5 0x down\n",
     "updown.keys": "5 A held\n",
     "order.keys": "5 A down\n10 A up\n9 B down\n",
 }

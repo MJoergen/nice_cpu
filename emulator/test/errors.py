@@ -101,6 +101,8 @@ CASES: List[Tuple[List[str], Optional[str], str]] = [
     (["BIN", "--step-rate"], "00000000 0c000000", "niceemu: --step-rate needs a value"),
     (["--step-rate", "0", "BIN"], "00000000 0c000000", "niceemu: --step-rate must be more than 0"),
     (["--step-rate", "1.5e6", "BIN"], "00000000 0c000000", "niceemu: --step-rate: bad number '1.5e6'"),
+    (["--step-rate", "4294967296", "BIN"], "00000000 0c000000",
+     "niceemu: --step-rate: '4294967296' is larger than 4294967295"),
     (["BIN", "--keys"], "00000000 0c000000", "niceemu: --keys needs a value"),
     (["--keys", "good.keys", "BIN"], "00000000 0c000000", "niceemu: --keys needs --step-time"),
     (["--keys", "good.keys", "--step-time", "--no-keys", "BIN"], "00000000 0c000000",

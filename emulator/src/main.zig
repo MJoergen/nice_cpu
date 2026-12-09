@@ -174,7 +174,7 @@ const Options = struct {
     /// Count the time of the steps rather than the host's.
     step_time: bool = false,
     /// The steps a second of the steps' time (`--step-rate`).
-    step_rate: u64 = cpu_.default_step_rate,
+    step_rate: u32 = cpu_.default_step_rate,
     /// The console input file, or "-" for stdin.
     input: []const u8 = "-",
     /// Whether --input was given, as the window reads stdin only then.
@@ -527,7 +527,7 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
         } else if (std.mem.eql(u8, arg, "--step-time")) {
             opts.step_time = true;
         } else if (std.mem.eql(u8, arg, "--step-rate")) {
-            opts.step_rate = try parseNumber(u64, arg, value);
+            opts.step_rate = try parseNumber(u32, arg, value);
             if (opts.step_rate == 0) return fail("--step-rate must be more than 0", .{});
             opts.step_time = true;
         } else if (arg.len > 1 and arg[0] == '-') {

@@ -133,7 +133,7 @@ goes through these steps on a small program, and a
 | `--no-font` | Make the font RAM and the character ROM, `0xFFFE0000`–`0xFFFE3FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Window below). |
 | `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, and the sprites' words in `0xFFFD0000`–`0xFFFD7FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12, §13). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2, and the sprites with bit 8 set. |
 | `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters, Frame counter, and Skipping time below). |
-| `--step-rate N` | Like `--step-time`, at N steps a second: the microsecond counter reads C·10⁶ / N after C steps, rounded down, and what follows it, the frame counter, the clock, and the sound's samples, follows the rate with it, and a write of M to `TIME_SKIP` skips the wait steps of M microseconds (see Step rate below). `--step-time` alone is `--step-rate 1000000`. N must be more than 0. |
+| `--step-rate N` | Like `--step-time`, at N steps a second: the microsecond counter reads C·10⁶ / N after C steps, rounded down, and what follows it, the frame counter, the clock, and the sound's samples, follows the rate with it, and a write of M to `TIME_SKIP` skips the wait steps of M microseconds (see Step rate below). `--step-time` alone is `--step-rate 1000000`. N is from 1 to 4294967295. |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
 | `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
 | `--link [ADDR:]PORT` | Serve the debug link on PORT of ADDR, `127.0.0.1` if no ADDR is given, instead of running the program once (see Debug link below). ADDR is an IPv4 address, or an IPv6 one in brackets, such as `[::1]`. With PORT 0, pick a free port and print `link: port N` on stderr. The program file is optional. `--input` is an error with it. |
@@ -954,7 +954,8 @@ every step takes one cycle:
   samples of the sound and of its sample player.
 - A write of M to `TIME_SKIP` skips the wait steps of M microseconds,
   M·N / 10⁶, rounded up, which the cycle counter and the step limit
-  count.
+  count. N is at most 4294967295, as M is, so the steps of every skip
+  fit the 64 bits of the cycle counter.
 - A wait at a full FIFO of the sound or of its sample player counts the
   cycles of its microseconds, N / 10⁶ for each.
 - `-n` counts steps, so a run of T seconds takes N·T steps.
@@ -983,8 +984,9 @@ the board:
 and the clock at 1500000 and at 3000000 steps a second, and skips at
 each; `test/wav.py` checks the samples of the sound and of the sample
 player at 2500003; unit tests in `src/cpu.zig` check the count, the
-skip, and the wait at a full FIFO at a rate; and `test/errors.py` checks
-a rate of 0 and one that is no number.
+skip, and the wait at a full FIFO at a rate, and the longest skip at
+the highest; and `test/errors.py` checks a rate of 0, one above
+4294967295, and one that is no number.
 
 ## Trace format
 

@@ -617,7 +617,7 @@ pub const frame_addr: u32 = io_base + 0x10;
 
 /// The steps a second of `--step-time` without `--step-rate`, one a
 /// microsecond (DEVICES §3).
-pub const default_step_rate: u64 = 1_000_000;
+pub const default_step_rate: u32 = 1_000_000;
 
 /// The microseconds of a frame, when the frame counter counts them.
 pub const frame_us = 16667;
@@ -897,8 +897,9 @@ pub const Cpu = struct {
     time_skip: u64,
     /// The steps a second of the steps' time, without a clock: the
     /// microsecond counter counts 10⁶ / `step_rate` a step (`--step-rate`,
-    /// DEVICES §3).
-    step_rate: u64,
+    /// DEVICES §3). Not 0, and 32 bits, so that the wait steps of every
+    /// skip fit 64 bits.
+    step_rate: u32,
 
     /// When set, `step` writes one line per instruction here.
     trace: ?*std.Io.Writer,
@@ -1116,7 +1117,9 @@ pub const Cpu = struct {
 
     /// Count `k` cycles of the steps' time in the microsecond counter, and
     /// in the clock of the time of day: at `step_rate` N, the counter reads
-    /// C·10⁶ / N after C cycles, rounded down (DEVICES §3).
+    /// C·10⁶ / N after C cycles, rounded down (DEVICES §3). `k` is 1, or
+    /// the steps of a skip or of a wait at a full FIFO, those of less than
+    /// 2³² microseconds, so its microseconds fit 64 bits.
     fn countMicros(self: *Cpu, k: u64) void {
         if (self.step_rate == default_step_rate) {
             self.perf.micros +%= k;
@@ -1132,9 +1135,9 @@ pub const Cpu = struct {
 
     /// The wait steps of a write of M to `TIME_SKIP`: those of M
     /// microseconds at `step_rate`, M·N / 10⁶, rounded up (DEVICES §3).
+    /// M and N are below 2³², so M·N + 10⁶ is below 2⁶⁴.
     pub fn skipSteps(self: *const Cpu, m: u32) u64 {
-        const n = @as(u128, m) * self.step_rate;
-        return @intCast((n + std.time.us_per_s - 1) / std.time.us_per_s);
+        return (@as(u64, m) * self.step_rate + std.time.us_per_s - 1) / std.time.us_per_s;
     }
 
     /// With the steps' time, wait cycles until the microsecond counter has
@@ -3473,6 +3476,19 @@ test "at a rate, the microseconds follow the cycles, and TIME_SKIP counts micros
     // At the default rate, M steps.
     cpu.step_rate = default_step_rate;
     try testing.expectEqual(0xFFFF_FFFF, cpu.skipSteps(0xFFFF_FFFF));
+    // The longest skip at the highest rate, both 2³² - 1: their product
+    // is 2⁶⁴ - 2³³ + 1 = 18446744065119617025, so 18446744065120 steps.
+    // Those are 18446744065120000000 / (2³² - 1) microseconds: 2³² - 1,
+    // and 18446744065120000000 - 18446744065119617025 = 382975 over.
+    cpu.step_rate = 0xFFFF_FFFF;
+    cpu.perf = .{};
+    try testing.expectEqual(18446744065120, cpu.skipSteps(0xFFFF_FFFF));
+    try cpu.write(perf_base + time_skip_word, 0xFFFF_FFFF);
+    cpu.skipWait(std.math.maxInt(u64));
+    try testing.expectEqual(0, cpu.time_skip);
+    try testing.expectEqual(18446744065120, cpu.perf.cycles);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.perf.micros);
+    try testing.expectEqual(382975, cpu.perf.micros_part);
 }
 
 test "at a rate, a wait at a full FIFO counts its microseconds in cycles (DEVICES §12.3)" {

@@ -50,6 +50,8 @@ RELEASE_NOTES.md line 17. NiceMonMEGA65 has a tag `V3.2`, of 2026-12-04, which p
 
 **Fix:** `V3.2` in the row of `V3.2`, and a row `V3.3`, "none yet", as RELEASE.md step 2.8 asks.
 
+**Resolved.** The row of `V3.2` says `V3.2`, which `git ls-tree V3.2 nice_cpu` in the board's repository shows at 3cce895, and the table has the row of `V3.3`, "none yet", as RELEASE.md step 2.8 asks. `release.py preflight` names no missing tag now.
+
 ### 1.3 `emulator/build.zig.zon` says `3.2.0`
 
 RELEASE.md step 2.9: the version is the new tag's, set before `release.py check`, as a change to it after the stamp makes the stamp stale.

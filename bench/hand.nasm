@@ -15,6 +15,10 @@
 ;   never predicts, and which costs nothing when skipped. A
 ;   loop is laid out so that its hot jump goes back: a block that is
 ;   mostly reached by a jump is placed before the jump (str.diff).
+; - The entries of the routines and the heads of the loops are at even
+;   addresses: .ALIGN 2 stands before their labels, by the rule of
+;   ABI.md, as in the translated code. The padding before a loop head
+;   runs once at each entry into the loop.
 ; - A conditional return is a JMP to a RET that others share
 ;   (hs.ret). Skipped, it costs nothing, where a conditional RET costs
 ;   the two cycles of its read and its jump.

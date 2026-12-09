@@ -812,6 +812,13 @@ last three give the screen's mode word, its three modes, the sizes in
 pixels, the palette, and the frame counter the values of DEVICES.md
 §1.10 to §1.12.
 
+`test/alignrule.py` checks the rule of ABI.md for `.ALIGN 2` in
+`lib.nasm`, `muldiv_mpu.nasm`, `muldiv_soft.nasm`, and `float_fpu.nasm`:
+one before each entry and before the head of each loop, and none
+elsewhere. With `--test` it checks itself, on sources with one departure
+from the rule each. `make test` of `bench/` runs it on `hand.nasm` and
+`simple.nasm`.
+
 Last, `test/float_fpu.py` checks `float_fpu.nasm` against exact
 arithmetic. One program calls each of the 52 routines of the float
 operations on special operands, each with each, and on 300 random ones:

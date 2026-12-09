@@ -117,6 +117,7 @@ test: $(BUILD)/bench.bin $(BUILD)/hand.bin $(BUILD)/simple.bin $(BUILD)/float.bi
 	@NICEEMU=$(EMU) $(PYTHON) pipecycles.py --test
 	@NICEEMU=$(EMU) $(PYTHON) cycprof.py --test
 	@$(PYTHON) words.py --test
+	@$(PYTHON) ../runtime/test/alignrule.py hand.nasm simple.nasm
 	$(foreach p,$(PROGRAMS) float float_inline,$(call check,$(p)))
 	@calls=$$(awk '$$1 == "total" { print $$2 }' $(BUILD)/float.out); \
 	  inline=$$(awk '$$1 == "total" { print $$2 }' $(BUILD)/float_inline.out); \

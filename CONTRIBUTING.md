@@ -114,6 +114,10 @@ loop, up to some 10 instructions, are anonymous (`:`, `:-`, and `:+`,
 ISA.md §10.1), unless something else names them, such as a test by its
 symbol. Names are for the places reached from afar. The beginner's
 slides in `doc/intro/` keep their names, and so do the 2004 examples.
+A routine of the runtime library or of the hand-written benchmarks has
+`.ALIGN 2` before its entry and before the head of each of its loops, by
+the rule of [runtime/ABI.md](runtime/ABI.md), which `make test` checks in
+those files.
 
 **Documents.** Keep the READMEs in sync with the tools' options, formats,
 and error behavior. Write plain, short sentences, with the Oxford comma

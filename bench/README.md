@@ -128,6 +128,13 @@ same work:
   edge, is `JMPR label`, the one-word jump of
   [ISA.md](../doc/ISA.md) §5.3 that DECODE predicts taken
   ([MICROARCH.md](../doc/MICROARCH.md) §5.4).
+- The entries of its routines and the heads of its loops are at even
+  addresses, with `.ALIGN 2` before their labels by the rule of
+  [ABI.md](../runtime/ABI.md), as nicewasm puts it in the translated
+  code, so that neither program gains or loses by the parity of a
+  jump's target. The padding before a loop head runs once at each entry
+  into the loop. `make test` checks the rule in `hand.nasm` and
+  `simple.nasm`, with `runtime/test/alignrule.py`.
 - The data layout is the natural one for a word-addressed machine. The
   byte buffer stays packed, four bytes to a word, as in linear memory.
   The strings have one character per word, as a C `char` does in ABI.md, the interpreter's program has one word per opcode or operand, and

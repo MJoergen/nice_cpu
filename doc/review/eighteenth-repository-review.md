@@ -324,6 +324,8 @@ ABI.md line 118 has the rule, as a rule of "a routine written in assembly". Arou
 
 **Fix:** a sentence in CONTRIBUTING.md that names ABI.md's rule; "The start-up files and the trap report have none, as they run once" in ABI.md; the rule in the two lists of `bench/`; and the script as a test of `make -C runtime test` and `make -C bench test`.
 
+**Resolved.** The rule has a test and a place in four documents. `runtime/test/alignrule.py` is the review's script: `make test` of the runtime runs it on `lib.nasm`, both `muldiv` files, and `float_fpu.nasm`, and that of `bench/` on `hand.nasm` and `simple.nasm`. It finds 151 and 108 `.ALIGN 2`, as `grep` counts them, and no departure. Each of the 223 in `lib.nasm`, `float_fpu.nasm`, `hand.nasm`, and `simple.nasm`, taken out in turn in a scratch copy, makes it fail, and its 20 cases of `--test` fail under each of 20 changes to its own rule. CONTRIBUTING.md names the rule under "NICE assembly", ABI.md says that the start-up files and `trapmsg.nasm` have none, as their code runs once, and that nothing but the check shows a routine without it, and the rules of `hand.nasm`, in bench/README.md and in its header, have it, with the padding that runs before a loop head.
+
 ### 4.3 README.md and TOOLCHAIN.md: the PNG files and the keys
 
 - README.md lines 56 to 77, what niceemu can do, names the WAV files of the sound, and neither the frame as a PNG, nor every frame of a run, nor the keys held at chosen frames.

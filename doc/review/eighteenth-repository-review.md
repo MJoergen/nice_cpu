@@ -228,6 +228,8 @@ README.md lines 26 to 28, and the line of `make formal` in CLAUDE.md. Since 7ff6
 
 **Fix:** "the devices" in both.
 
+**Resolved.** README.md and the line of `make formal` in CLAUDE.md say "the devices". `FORMAL` of hdl/Makefile has `opm` and `pcm`.
+
 ### 3.3 decisions.md: the saving of `K` and `PICK` in one cycle is counted twice
 
 Lines 397 to 407: the change "would save some 13% of a function's cycles, from 11% for `ASIN` to 15% for `SIN`, on typical arguments: some 130 cycles of a `SIN` of 870, and 350 of a `POW` of 2500." The figures are of #164's comment of 2026-11-26, whose table has some 300 steps for a `SIN`, 50 of them `K` and 82 `PICK`.

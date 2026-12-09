@@ -1,5 +1,5 @@
--- A test of src/fpu_unit.vhd against the model, at a small width and at
--- the FPU's.
+-- A test of src/fpu_unit.vhd against the model, at a small width, at the
+-- FPU's, and at a small width whose precision is odd.
 --
 -- THEORY OF OPERATION
 -- By default the unit has 4 bits of exponent and 3 of fraction, and a
@@ -9,7 +9,12 @@
 -- operation on every operand, or every pair of operands, with the result
 -- and the flags of the model emulator/test/fpu_model.py, to the file
 -- G_VECTORS. With the generics of the FPU, binary64, binary32, and 27
--- bits, it writes random operands instead, with --wide. This replays each
+-- bits, it writes random operands instead, with --wide, and after them
+-- every distance of each shift of the unit, and the products that take
+-- each bit of a product alone. With 3 bits of exponent and 4 of fraction,
+-- a precision that is odd as binary64's is, it writes DIV, FMOD, and SQRT
+-- on every operand or pair, with --odd: the parity decides where DIV and
+-- SQRT take a step more. This replays each
 -- line: it starts the operation, waits for DONE, and compares the result
 -- and the flags. A MULERR line that follows a MUL line of the same
 -- operands starts with KEEP, as XMUL of the FPU does, so that the unit

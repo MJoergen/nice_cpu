@@ -12,7 +12,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [tb_pcm.vhd](tb_pcm.vhd) | A self-checking test of the sample player. |
 | [tb_fpu_unit.vhd](tb_fpu_unit.vhd) | A test of the FPU's arithmetic unit, which replays the vectors of [fpu_unit_vectors.py](fpu_unit_vectors.py). |
 | [fpu_slow_vectors.py](fpu_slow_vectors.py) | The vectors of the slowest `DIGITS`, `SCALE10`, and `FMOD`, of the slowest of each function, and of `SIN`, `COS`, and `TAN` of huge arguments, that scans found, which `tb_fpu` adds to those of `emulator/test/fpu_vectors.py` for its bounds on cycles. |
-| [fpu_unit_vectors.py](fpu_unit_vectors.py) | The vectors of `tb_fpu_unit`, from the model `emulator/test/fpu_model.py`: every operation on every operand or pair of a format of 8 bits, or with `--wide`, random operands of binary64. |
+| [fpu_unit_vectors.py](fpu_unit_vectors.py) | The vectors of `tb_fpu_unit`, from the model `emulator/test/fpu_model.py`: every operation on every operand or pair of a format of 8 bits; with `--wide`, random operands of binary64, then every distance of each shift at that width, and the products that take each bit of a product alone; or with `--odd`, `DIV`, `FMOD`, and `SQRT` on every operand or pair of a format of 8 bits whose precision is odd, as binary64's is. |
 | [tb_perf.vhd](tb_perf.vhd) | A self-checking test of the performance counters. |
 | [tb_perf_hz.vhd](tb_perf_hz.vhd) | A self-checking test of the microsecond counter at 33333333, 83333333, and 100000000 Hz, against the integer part of N·10⁶/`G_CLK_HZ`. |
 | [tb_tod.vhd](tb_tod.vhd) | A self-checking test of the clock of the time of day, at 2 MHz, so that it counts a microsecond in two cycles. |
@@ -34,7 +34,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [instret.nasm](instret.nasm) | Reads of the instruction counter right after a store, after a read, and twice in one instruction. |
 | [hazard.nasm](hazard.nasm) | The hazards of MICROARCH.md §5, each with no padding. It checks itself. |
 | [programs.py](programs.py) | Runs the programs in some directories on the core and on the emulator, for `make programs`. |
-| [core_runs.py](core_runs.py) | Runs a program on the core, or on the emulator, for `programs.py`, in GHDL or nvc. Under make with `-j`, each run takes a token from make's jobserver first, which make gives only to a recipe line with the Makefile's `$(JOBSERVER)` in front. Run by itself, it tests that client, as `make run/jobserver` does. |
+| [core_runs.py](core_runs.py) | Runs a program on the core, or on the emulator, for `programs.py`, in GHDL or nvc. Under make with `-j`, each run takes a token from make's jobserver first, which make gives only to a recipe line with the Makefile's `$(JOBSERVER)` in front. It writes the simulator's messages to `sim.log` in the run's directory, and stops a run whose messages pass 256 MB, which then fails with their size and their start. Run by itself, it tests that client, and the writing, the reading, and the limit of the messages, as `make run/jobserver` does. |
 | [sidefx_prog.py](sidefx_prog.py) | Writes a program with every pair of side effects on one register. |
 | [pcfx_prog.py](pcfx_prog.py) | Writes a program with every pair of side effects on R15. |
 | [smc_prog.py](smc_prog.py) | Writes a program that stores into its own code 1 to 40 words ahead. |

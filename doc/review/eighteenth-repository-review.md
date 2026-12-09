@@ -362,6 +362,8 @@ The last two comments of #164, and the messages of a604f89 and d8ddce8, name it:
 
 **Fix:** the third run and the sweeps in the row and the header, and "and the stop of a simulator that writes too many messages" in the row of `core_runs.py`, with a paragraph in its docstring.
 
+**Resolved.** The row of `fpu_unit_vectors.py` in hdl/test/README.md and the header of `tb_fpu_unit.vhd` have the third run, `--odd`, and the sweeps of the shifts and the products that end the wide run. The row of `core_runs.py` says that it writes the simulator's messages to `sim.log` and stops a run past 256 MB, and that its test of itself covers that, and the module's docstring has a paragraph on the messages.
+
 ### 4.7 Smaller ones
 
 - **CLAUDE.md**, the line of the emulator's `make test`: "test/errors.py, link.py, and wav.py". It runs `test/snap.py` too.

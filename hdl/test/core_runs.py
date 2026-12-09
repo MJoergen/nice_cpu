@@ -27,6 +27,11 @@ client never blocks in a read of make's pipe either, where it would
 miss the script's own token: it reads a pipe that make set not to
 block, as make 4.3 does, or opens the pipe once more for itself, and
 without either it has no jobserver.
+
+The simulator's messages go to a file, sim.log in the run's directory,
+and not into memory. A run that writes more than MESSAGES_LIMIT of them
+is stopped there, and fails with their size and their start: a warning
+in every cycle of a long run writes gigabytes.
 """
 
 import argparse

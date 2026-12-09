@@ -168,6 +168,8 @@ The first three are of this release, and the two of the sound of `V3.1`.
 
 **Fix:** "`--wav`, `--pcm-wav`, `--snap`, `--frames`, and `--keys` are errors with `--link`, as each belongs to one run from its start (the emulator's README)", before the sentence.
 
+**Resolved.** DEBUG.md §7.2 names the five options as errors with `--link`, beside `--input`, before the sentence on the others. They are all that `parseArgs` of `main.zig` refuses with `--link`.
+
 ### 2.10 ISA.md §10.3, ABI.md, and the notes: an even address "with no lost cycle"
 
 ISA.md line 538: "`.ALIGN 2` puts the next instruction at an even address, which a pipelined core fetches with no lost cycle after a jump". ABI.md line 118 and the notes, line 64, say that the core "reaches" such an address "with no lost cycle". MICROARCH.md §3, which all three cite, says less, and rightly: at an even target FETCH delays the code by the largest ⌈W(i)/2⌉ − 1 − i cycles, with W(i) the words of the first i + 1 instructions, which is a cycle when the first instruction has three words. So an even target is never worse than an odd one, and is not free.

@@ -656,8 +656,10 @@ command line, with these differences:
   and `--screen`) and `--trace` go to stderr, for each run, and stdout
   stays empty. A hold that stops a run is not a halt and prints nothing,
   and neither does a pause.
-- `-2004`, `--symbols`, `--no-cycle-counter`, and its other options work as
-  usual.
+- `--wav`, `--pcm-wav`, `--snap`, `--frames`, and `--keys` are errors with
+  `--link`, as `--input` is: each is for one run, from its start to its
+  end (the emulator's README). `-2004`, `--symbols`,
+  `--no-cycle-counter`, and its other options work as usual.
 - It runs until it is stopped by a signal, and then exits with status 0.
 - A `W` writes its words when its checksum has been checked, so a `W` with
   a bad checksum writes nothing (§3). One with a bad payload writes the

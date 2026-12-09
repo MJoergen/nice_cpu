@@ -8,8 +8,9 @@ translator holds a function's code between its passes (DESIGN.md, How
 functions are translated), and checks what comes out. The cases are the
 rules that no wasm module reaches today, so that run.py and fuzz.py
 cannot test them, and that a change to the code the translator emits
-could reach tomorrow. One case gives pseudo the lines of the output,
-which it rewrites after the passes."""
+could reach tomorrow. Four cases give lines of the output to what
+rewrites them after the passes: pseudo, without and with a label too
+far for the short form, anonymous_labels, and align_targets."""
 
 from __future__ import annotations
 

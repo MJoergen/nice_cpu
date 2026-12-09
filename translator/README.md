@@ -694,8 +694,10 @@ these are rules that no module reaches today, so `run.py` and `fuzz.py`
 cannot test them. It also gives `pseudo`, which writes the
 pseudo-instructions of the output, lines by hand, without and with a
 memory of 2¹⁹ words, where a jump or a call out of the module keeps
-its long form (Memory, under Supported features), and
-`anonymous_labels` the labels of short loops.
+its long form (Memory, under Supported features),
+`anonymous_labels` the labels of short loops, and `align_targets` the
+labels of entries and of loop heads beside those that code falls into,
+and checks that each label that gets `.ALIGN 2` is at an even address.
 
 `make diff` compares the translator with an older version of itself,
 `OLD`, a git revision, `main` by default: `test/diff_fuzz.py` translates

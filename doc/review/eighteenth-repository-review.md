@@ -364,6 +364,8 @@ The last two comments of #164, and the messages of a604f89 and d8ddce8, name it:
 - **`emulator/src/keys.zig`**, its header: the bytes of the window's keys and the keys held down, and not the reader of the file of `--keys`, which 2829b78 put there.
 - **doc/README.md** says that `window.png` was taken with Xvfb, xdotool, and `import`. That is true. #238 notes that `--snap` can take it now.
 
+**Resolved.** The line of the emulator's `make test` in CLAUDE.md names `snap.py`, and `udp.py` and `tap.py`, which it lacked too. translator/README.md names `align_targets` among what `test/passes.py` covers, and the docstring of `passes.py` says that four cases give lines of the output. The README's list of `test/window.py` has `test_busy`, and the header of `keys.zig` the reader of the file of `--keys` (131f22d). The point on `window.png` asked for nothing.
+
 ## 5. What is correct
 
 - **ISA.md §10.1, §10.3, and Appendix B** on `.ALIGN`, against niceasm: the padding and none at a multiple, the label and the anonymous label on its line, the count of 1 or more, the symbols of earlier lines, the words in the image, and the `NOP`. The example is `float_fpu.nasm`'s. The assembler's README, `nice.vim`, and the three usage texts agree, and nicefmt and nicedis take a padded file.

@@ -133,6 +133,8 @@ The label before it is a loop head, which has `.ALIGN 2` now, so its 6700 fetch 
 
 **Fix:** the line as the file has it. It is also an example of what #234 gave, if the text wants one.
 
+**Resolved.** The example's first line is the file's: 20100 cycles, all of them `early`.
+
 ### 2.7 translator/README.md: `--inline-fpu` takes "5.0% more words"
 
 Line 106: "On `bench/float.c`, the program takes 5.0% more words". `float.bin` has 8955 words and `float_inline.bin` 9381, as bench/README.md says: 426 more, 4.8%. It was 428 of 8641 in `V3.2`, 5.0%. DEVICES.md §11.5's "5% more words" holds.

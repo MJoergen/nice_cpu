@@ -503,7 +503,7 @@ cycles land on the instruction in whose WRITE the model saw them wait: a
 taken jump's on the instruction at its target, and a math unit wait's on
 the read of the result. In heapsort's inner loop, for example:
 
-        7722   26800         ADD     R7, R1, 2                  early20100 fetch6700
+        7722   20100         ADD     R7, R1, 2                  early20100
         7722                 CMP     R7, R8
         7722                 ?V XOR  R14, R14, 0x10000000
 

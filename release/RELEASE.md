@@ -61,9 +61,12 @@ tools. Item 2 is by hand.
    starts there, and Appendix B lists every departure from the sources.
 2. Each document says only what is true now. What used to be true is in
    [doc/HISTORY.md](../doc/HISTORY.md). A sentence that waits for an
-   issue of another repository, as "not yet (MJoergen/NiceMonMEGA65#N)"
-   or "until MJoergen/NiceMonMEGA65#N", is stale once that issue is
-   closed, and `release.py preflight` warns of it. It also warns of a
+   issue of another repository, as "not yet (MJoergen/NiceMonMEGA65#N)",
+   "until MJoergen/NiceMonMEGA65#N", or "on its releases so far", is
+   stale once that issue is closed, and `release.py preflight` warns of
+   it: of the first issue after one of the three in the same sentence. So
+   a sentence that cites an issue for what a board has does not say "yet",
+   "until", or "so far" before it. It also warns of a
    tag of NiceMonMEGA65 that the table of board tags at the top of
    RELEASE_NOTES.md lacks. Neither is a gate, as a release never waits
    for a board.

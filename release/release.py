@@ -71,14 +71,15 @@ TOOLS = {
 }
 
 # A sentence that waits for an issue of another repository, such as a
-# board's: "not yet (OWNER/NAME#12)" or "until OWNER/NAME#12". The issue
-# may follow a short clause, as in "not yet, so it reads 0 there
-# (OWNER/NAME#12)": up to WAIT_GAP characters of the same sentence. A
-# longer one is more often a sentence that cites the issue for what a
-# board has.
-WAIT_GAP = 80
-WAITING = re.compile(r"\b(?:yet|until)\b(?:(?!\.\s)[^#]){0,%d}?(?<![\w.-])([\w.-]+/[\w.-]+)#(\d+)" % WAIT_GAP,
-                     re.I)
+# board's: "not yet (OWNER/NAME#12)", "until OWNER/NAME#12", or "on its
+# releases so far ... (OWNER/NAME#12)". The issue is the first one after
+# the "yet", the "until", or the "so far" in the same sentence, at any
+# distance: a sentence ends at a period before white space, or at a blank
+# line. A sentence that cites an issue for what a board has is written
+# without the three words before the issue. The path of a link, as
+# doc/DEVICES.md#15-keyboard, is no issue.
+WAITING = re.compile(r"\b(?:yet|until|so\s+far)\b(?:(?!\.\s|\n\s*\n)[^#])*?"
+                     r"(?<![\w./-])([\w.-]+/[\w.-]+)#(\d+)(?![\w-])", re.I)
 # The board repository, whose tags the table at the top of
 # RELEASE_NOTES.md lists, and the names of its release tags.
 BOARD = "MJoergen/NiceMonMEGA65"
@@ -153,9 +154,9 @@ def say(ok: bool, text: str) -> bool:
 
 def waiting_issues(text: str) -> list[tuple[str, int]]:
     """The issues of other repositories that text waits for: (OWNER/NAME,
-    number) for each "yet (OWNER/NAME#n)" and "until OWNER/NAME#n", in
-    order, each once. The two parts may be on two lines, with up to
-    WAIT_GAP characters of the same sentence between them."""
+    number) for the first OWNER/NAME#n after each "yet", "until", and "so
+    far" in the same sentence, in order, each once. The two parts may be
+    on two lines, at any distance."""
     found: list[tuple[str, int]] = []
     for m in WAITING.finditer(text):
         issue = (m.group(1), int(m.group(2)))

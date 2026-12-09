@@ -216,6 +216,8 @@ All five issues are closed, #176 in the board's milestone `V3.1` and the others 
 
 **Resolved.** DEVICES.md §8 says what NiceMonMEGA65 has, each statement checked against the board's documents at its tags `V3.1` and `V3.2`: the bitmap mode, its palette, and the sprites on the MEGA65 from its `V3.2` on, the frame counter and the keys held down on the MEGA65 and the Nexys4DDR from its `V3.2` on, the sound from its `V3.1` on, with the synthesizer alone on the Nexys4DDR, and the core built with the generics set to `0xFFFFFF9D` from its `V3.2` on (MJoergen/NiceMonMEGA65#188). Each says what the releases before it do, and what the Nexys4DDR lacks. The next commit is `preflight`'s.
 
+**Resolved.** `release.py preflight` takes the first issue of another repository after a "yet", an "until", or a "so far" in the same sentence, at any distance, and no path of a link. On the tree before the fix above it names #176, #189, #190, and #191. One sentence of DEVICES.md §8 that cites MJoergen/NiceMonMEGA65#105 for what the board has said "not set yet", and says "has not been set" now, so `preflight` names no issue on this tree. Line 556 named no issue, so no pattern finds its like.
+
 ### 3.2 README.md and CLAUDE.md: the formal checks cover "the devices but the sound"
 
 README.md lines 26 to 28, and the line of `make formal` in CLAUDE.md. Since 7ff6436 (#219, in `V3.1`) `formal/opm.sby` and `formal/pcm.sby` prove the bus port and the FIFO of the sound and of its sample player, `FORMAL` of hdl/Makefile has both, and hdl/README.md says so. 822ab6e wrote the three words on 2026-11-26, a fix of the sixteenth review, and #219 did not take them out three days later.

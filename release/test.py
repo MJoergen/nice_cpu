@@ -106,10 +106,20 @@ def test_waiting_issues() -> None:
           "a version with a period is no end of the sentence")
     check(release.waiting_issues("It is not there yet. It has the FPU (MJoergen/NiceMonMEGA65#136).") == [],
           "the issue of the next sentence")
-    check(release.waiting_issues("It sets the clock when the clock is not set yet and the real-time clock has "
-                                 "not lost its time, and its command `time` writes the real-time clock too "
-                                 "(a/b#105).") == [],
-          "an issue more than WAIT_GAP characters on")
+    # The sentences of the eighteenth review, which a limit of 80 characters missed
+    check(release.waiting_issues("It does not have the mode yet, nor the palette and the frame counter (§1.11): "
+                                 "on its releases so far, `0xFFFFFF10` is RAM, and `0xFFFD2000`–`0xFFFD20FF` "
+                                 "reach the RAM, which repeats through the address space (a/b#189).") == [("a/b", 189)],
+          "an issue at any distance in the sentence of a yet")
+    check(release.waiting_issues("On its releases so\nfar, a write with bit 8 writes 0 (a/b#190).") == [("a/b", 190)],
+          "so far, on two lines")
+    check(release.waiting_issues("It has the mode (a/b#144), and no sprites yet.") == [],
+          "an issue before the yet")
+    check(release.waiting_issues("Not yet\n\nIt has the FPU (a/b#136).") == [],
+          "a blank line ends a sentence")
+    check(release.waiting_issues("It runs until F12 ([§1.5](../doc/DEVICES.md#15-keyboard)), or see "
+                                 "x/doc/DEVICES.md#15 and a/b#15-c.") == [],
+          "the path of a link is no issue")
     check(release.waiting_issues("yet (OWNER/NAME#N), until OWNER/NAME#N") == [],
           "an example with no number")
 

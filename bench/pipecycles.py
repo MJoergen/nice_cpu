@@ -117,7 +117,7 @@ may enter a stage in the cycle its predecessor leaves it (valid/ready).
   for the stack commands, --fpu-long for DIV, SQRT, ISQRT, FMOD, SCALE10,
   and DIGITS, and --fpu-op for the others. These are averages, which
   give the cycles of float.c on the pipelined core within 1%, and
-  within 5% when it is translated with --inline-fpu. The FPU's real
+  within 6% when it is translated with --inline-fpu. The FPU's real
   times depend on the operands. A push through X_W, a read of X_W, and
   an access of X_S for a value that does not convert by moving its bits
   go through the FPU's unit and take cycles too, which the model leaves

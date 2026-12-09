@@ -338,7 +338,7 @@ MICROARCH.md §3 to §5:
   pushes through `X_W`, the reads of `X_W`, and the accesses of `X_S`
   for a value that does not convert by moving its bits, which go through
   its unit too. The averages give `float.c` on the pipelined core within
-  1% and `float_inline` within 5%, which `make compare` shows after the
+  1% and `float_inline` within 6%, which `make compare` shows after the
   top-level `make slow`. `pipecycles.py --test` checks the times by
   default on a command of each kind, and that the defaults of its
   `Model`, which `cycprof.py` uses, are those of the options. `make

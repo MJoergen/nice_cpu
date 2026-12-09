@@ -117,6 +117,8 @@ The notes of `V3.3` say "within 6%".
 
 **Fix:** "within 6%" in both places.
 
+**Resolved.** bench/README.md and the docstring of `pipecycles.py` say "within 6%", as the notes do.
+
 ### 2.6 bench/README.md: the profile's example has fetch cycles that are gone
 
 Line 506, the first line of the example of `make profile`:

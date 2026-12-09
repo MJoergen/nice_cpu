@@ -248,7 +248,7 @@ board in `build/emu_fail.bin`, with a copy of the test's demo with a wrong
 word in the math unit's test, which shows how a failure looks, the
 fifteenth types with a backspace and the other cursor keys, `ESC O A` to
 `ESC O D`, and the sixteenth leaves with F12, which leaves a blank screen
-and R1 = 0 at the stand-in's halt. `niceemu` shows no colors, so for the
+and R1 = 0 at the stand-in's halt. `--screen` prints no colors, so for the
 sixth the test also has the words of two rows of ramps, for the ninth
 those of the menu, with F11 in black on white, and of PASS in green, and
 for the fourteenth those of FAIL in red. The screens that `niceemu`

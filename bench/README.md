@@ -15,10 +15,10 @@ NICE with other processors.
     make test       # the same, and check every result
     make core       # run both on the pipelined core in GHDL (about 21 minutes)
     make core CORE=multicycle  # the same on the multi-cycle core (about 57 minutes)
-    make core SIM=nvc          # the same in nvc (3 minutes, and 2 on the multi-cycle core)
-    make core-dhry  # run Dhrystone on a core in GHDL, CORE as above, and check it (about 2.5 minutes, 139 seconds on the pipelined core and 164 on the multi-cycle one; 21 and 12 in nvc)
+    make core SIM=nvc          # the same in nvc (4 minutes, and 6 on the multi-cycle core)
+    make core-dhry  # run Dhrystone on a core in GHDL, CORE as above, and check it (about 2.5 minutes, 139 seconds on the pipelined core and 164 on the multi-cycle one; 29 and 38 in nvc)
     make coremark   # run CoreMark on the emulator with both sets of seeds
-    make core-coremark         # run CoreMark on a core, CORE and SIM as above, and check it (14 minutes on the pipelined core in GHDL; 97 seconds in nvc, 69 on the multi-cycle core)
+    make core-coremark         # run CoreMark on a core, CORE and SIM as above, and check it (14 minutes on the pipelined core in GHDL; 80 seconds in nvc, 118 on the multi-cycle core)
     make ray        # run the raycaster on the emulator, as translated and with RAY_FAST
     make ray-window # the raycaster in niceemu --window, on and on (make -C ../emulator window first)
     make core-ray   # run the raycaster on a core, CORE and SIM as above, RAY=ray or rayfast, and check it

@@ -284,6 +284,8 @@ Lines 18, 19, and 21: "3 minutes, and 2 on the multi-cycle core", "21 and 12 in 
 
 **Fix:** the times of one run of each on an idle machine.
 
+**Resolved.** The three lines have the times of one run of each on the idle machine, in a fresh copy of the tree, each with its build in nvc: 233 and 334 s for `make core`, so "4 minutes, and 6 on the multi-cycle core", 29 and 38 s for `make core-dhry`, and 80 and 118 s for `make core-coremark`. The times in GHDL of the same lines were not measured again.
+
 ### 3.7 Smaller ones
 
 - **decisions.md lines 288 and 289:** "`lib.nasm` (107 words), `muldiv_mpu.nasm` (128), and `float_fpu.nasm` (400". They have 279, 141, and 487 words, and had 262, 128, and 409 in `V3.2`.

@@ -58,6 +58,8 @@ RELEASE.md step 2.9: the version is the new tag's, set before `release.py check`
 
 **Fix:** `3.3.0`.
 
+**Resolved.** `emulator/build.zig.zon` says `3.3.0`, which `version_is_tags()` of `release.py` takes for the tag `V3.3`.
+
 ### 1.4 The emulator's README names the files of `V3.1`
 
 emulator/README.md lines 14, 18, 19, 28, and 29: "The files of V3.1 are:", `niceemu-V3.1-x86_64-linux.tar.gz`, `niceemu-window-V3.1-x86_64-linux.tar.gz`, and the two commands that unpack and run one. The release `V3.2` has the files with `V3.2` in their names, and each archive holds this README, so the archive of `V3.3` would name the files of `V3.1`. The lines are of 2026-11-26. No step of RELEASE.md names them: step 2.9 sets `build.zig.zon` alone.

@@ -470,3 +470,85 @@ proposed again. The open items are the
   the core with the counters, out of context, the worst path into them
   went from 1.20 to 1.48 ns of slack, inside the range of a placement,
   where the core's own worst had 0.53 ns.
+- **`.ALIGN 2` at more places, or at fewer** (#234), than before the
+  entries and the loop heads, the rule of ABI.md. On the cycle model,
+  over eight programs, the rule takes 0.64% of the cycles in the mean,
+  of the 0.98% that even targets would give at no cost:
+  - Before every label that a jump, a call, or a table names. Where
+    code falls into a label, the padding is a NOP that runs: `bench.c`
+    takes 1.87% more cycles on the pipelined core, and the eight
+    programs 0.33% more in the mean, for 2.1 to 6.1% more words.
+  - Before the entries alone. No NOP runs, but the gain is 0.35%, and
+    the padding moves the loop heads inside each function to a parity
+    by chance: the raycaster with `RAY_FAST` takes 0.95% more cycles.
+  - Before labels chosen one by one from a profile. They give 0.71%, so
+    the rule has nearly all of it, with no profile and no list to keep.
+  - After a `CALL`, for the return. The padding would run at every
+    call, and the returns to an odd address cost 0.0 to 0.6% of the
+    cycles.
+  - An even start for each joined file. It gains nothing, and the
+    `.ALIGN 2` of the entries already keeps a change in one file from
+    moving the parity of the next.
+  - An option of nicewasm to leave it out, and `.ALIGN 2` in the
+    start-up files, whose code runs once.
+- **More work in a cycle of the FPU's arithmetic unit** (#164), than a
+  shift of any distance, two steps of `DIV`, `SQRT`, and `FMOD`, and a
+  product 27 bits at a time. Each of these was built, and its slack is
+  the median of `make timing-spread UNIT=fpu`, whose budget is 1.0 ns:
+  - The count of the zero bits, the shift to the left, and the exponent
+    in one cycle, a cycle less for `ITOF` and the like. It takes 1211
+    LUTs more, its median in the `default` flow is 0.613 ns, and none
+    of the 7 runs meets the budget. That shift in two stages, by 16
+    bits and then within them, takes some 200 LUTs more, for 0.838 ns.
+  - The shifter to the right alone. It saves 10 LUTs, and `SIN` gains
+    8% where 10%.
+  - The second step of `DIV` and `SQRT` after the first in one cycle,
+    where the unit forms the second for both results of the first. It
+    was the worst path of the FPU in 11 of 14 runs, 9.6 ns in 21 levels
+    of logic, and no run met the budget.
+  - The whole product of 53 by 53 bits at once, in 9 DSP blocks. `MUL`
+    takes 14 cycles from the bus where 15, and the functions 6 to 12%
+    fewer where 4 to 9%, for 11 DSPs in all where 8. The medians were
+    0.780 and 0.712 ns, and no run of the `timing` flow met the budget.
+  - Three products of 18 bits, in the 3 DSP blocks of the product of
+    17: `MUL` takes 16 cycles, and the functions 3 to 6% fewer. The 3
+    blocks more of the 27 bits cost no slack that the runs show.
+  - The product formed early alone, 17 bits at a time: `MUL` takes 17
+    cycles where 18, and the functions 1 to 3% fewer.
+  - One-hot states for the unit, and DONE from a register that each
+    state sets on its way to its last. Neither gained slack in both
+    flows.
+- **Other ways to a picture of a run in niceemu** (#238), than `--snap
+  FILE` at the end of the run and `--frames DIR` for every frame:
+  - `--snap STEP:FILE`, a picture at a chosen step. `-n N` already ends
+    a run at a step, where `--screen` and `--dump` show it. Several
+    pictures of one run are the files of `--frames`.
+  - A device register that a program writes for a snapshot. A program
+    on a board could not use it, and it would be a device that only the
+    emulator has.
+  - PPM files. A frame is 3.9 MB of pixels, and some 50 KB as a PNG for
+    a screen of text. Zig's standard library has the compressor, so the
+    emulator still needs no library.
+  - `--frames-every N`, files only for the frames that changed, or a
+    pipe to ffmpeg. At the size of a PNG every frame can be written,
+    and ffmpeg reads numbers without gaps at a fixed rate.
+- **Other forms of the schedule of `niceemu --keys`** (#239):
+  - Events at steps, or `F` and `S` before a number for frames and
+    steps. A frame is what DEVICES.md §14 tells a program to read the
+    keys by, and a schedule in frames keeps its meaning at each rate of
+    `--step-rate`.
+  - Bytes for the console at a frame. An event sets or clears a bit of
+    §14, and the bytes of a run still come from `--input`.
+  - Events written into the window's bitmap. The window clears its keys
+    when it loses the focus, so the file's keys are a bitmap of their
+    own, ORed with the window's at the read.
+- **Other ways to give a run in niceemu a board's speed** (#241), than
+  `--step-rate N`, a fixed number of steps a second:
+  - A model of the cycles in the emulator, which would count the
+    pipelined core's cycles of each step, as `bench/pipecycles.py`
+    estimates them from a trace. It is the bigger change, and a fixed
+    rate is enough for a game to fit its frame.
+  - A value for `--step-time` in place of a new option. `--step-time`
+    takes no value, so each use of it would change.
+  - A window that the rate paces. `--speed` stays apart, and
+    `--step-rate N --speed N` runs in real time.

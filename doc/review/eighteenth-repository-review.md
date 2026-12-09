@@ -313,6 +313,8 @@ The sixteenth review found the same of the sound's issues, and its fix was one c
 
 **Fix:** an entry for each group, with the figures of the issues.
 
+**Resolved.** decisions.md has an entry for each of the five issues, with what each weighed and dropped and the issue's own figures: `.ALIGN 2` at more places or at fewer (#234), more work in a cycle of the FPU's unit (#164, eight variants with their LUTs and medians), other ways to a picture of a run (#238), other forms of the schedule of keys (#239), and other ways to a board's speed (#241), where the two open questions of the issue's text are answered as the README answers them.
+
 ### 4.2 The rule of `.ALIGN 2`: who must follow it, what it leaves out, and nothing checks it
 
 ABI.md line 118 has the rule, as a rule of "a routine written in assembly". Around it:

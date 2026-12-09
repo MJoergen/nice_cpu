@@ -60,7 +60,10 @@ $(UNITS:%=run/unit/%): run/unit/%:
 # products that take each bit of a product alone; and odd,
 # DIV, FMOD, and SQRT on every operand or pair of a format of 8 bits
 # whose precision is odd, as binary64's is, which decides where DIV and
-# SQRT take a step more, and with DIV's the divisor of FMOD.
+# SQRT take a step more, and with DIV's the divisor of FMOD. A run fails
+# on a warning of a metavalue too: the unit forms its values in every
+# cycle, so a register that starts as 'U' and is read before it is set
+# warns in the first cycle, or in every one.
 FPU_UNIT_WIDE ?= 3000
 FPU_UNIT_SEED ?= 1
 FPU_UNIT_RUNS = small wide odd
@@ -73,7 +76,8 @@ GENERICS_FPU_UNIT_odd   = -gG_EBITS=3 -gG_FBITS=4 -gG_SEBITS=3 -gG_SFBITS=2
 
 $(FPU_UNIT_RUNS:%=run/fpu_unit/%): run/fpu_unit/%:
 	@($(in_rundir) && $(PYTHON) $(CURDIR)/test/fpu_unit_vectors.py $(OPTS_FPU_UNIT_$*) vectors \
-	  && $(call sim_run,tb_fpu_unit,-gG_VECTORS=vectors $(GENERICS_FPU_UNIT_$*)) > tb_fpu_unit.log 2>&1); \
+	  && $(call sim_run,tb_fpu_unit,-gG_VECTORS=vectors $(GENERICS_FPU_UNIT_$*)) > tb_fpu_unit.log 2>&1 \
+	  && ! grep -q metavalue tb_fpu_unit.log); \
 	if [ $$? -eq 0 ]; then echo "PASS tb_fpu_unit $*"; else echo "FAIL tb_fpu_unit $*"; \
 	  tail -30 $(RUNDIR)/tb_fpu_unit.log; exit 1; fi
 

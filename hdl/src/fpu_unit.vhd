@@ -518,7 +518,7 @@ architecture synthesis of fpu_unit is
    -- Three times the divisor of DIV and FMOD, formed in every cycle for
    -- DIV_ST and FMOD_ST, which come after DISPATCH_ST, which does not
    -- change B.
-   signal div3_r : unsigned(C_P + 3 downto 0);
+   signal div3_r : unsigned(C_P + 3 downto 0) := (others => '0');
 
    signal res_r   : std_logic_vector(C_W - 1 downto 0) := (others => '0');
    signal flags_r : std_logic_vector(2 downto 0)       := (others => '0');

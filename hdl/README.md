@@ -1167,6 +1167,11 @@ this format 5, odd as the 53 of binary64, so `DIV` takes it here, as in
 the FPU: the two runs check both ways of each on every operand. `FMOD`
 has the divisor of `DIV`, which is twice its own where `DIV` takes the
 step more, so the two runs check both ways of it too.
+Each of the three runs fails on a warning of a metavalue as well. The
+unit forms its sums and comparisons in every cycle, for the states that
+use them, so a register that starts as `'U'` and is read before it is
+set warns in the first cycle, or in every cycle of every program on a
+core.
 
 `tb_fpu` checks the FPU, `src/fpu.vhd`, with the vectors of the model,
 `emulator/test/fpu_vectors.py`, which the emulator replays too. A line is

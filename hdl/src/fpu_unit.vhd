@@ -18,10 +18,19 @@
 -- is far enough below the bit that the rounding looks at, the guard bit,
 -- that no later shift of one bit brings it there. A shift of more than one
 -- bit to the left happens only to an exact value. Then ACC is normalized,
--- shifted left until its top bit is 1, and rounded. Each shift moves 16,
--- 4, or 1 bit in a cycle, so that a shifter is a row of 4:1 multiplexers,
--- and a shift of k bits takes at most 3 + 3 + 3 cycles for k < 64. DONE
--- is high in the cycle after the one that forms the result.
+-- shifted left until its top bit is 1, and rounded. DONE is high in the
+-- cycle after the one that forms the result.
+--
+-- ACC is shifted by any distance in a cycle. To the right, one shifter
+-- takes the distance from the register AMT, for the alignment of ADD,
+-- the conversions to an integer, and a result below the smallest normal
+-- exponent. To the left, a shift of one bit is taken at once. For a
+-- longer one, the cycle that finds the top bits 0 leaves ACC as it is,
+-- and the number of its bits of 0 above the top 1, which every cycle
+-- counts, is in the register LZ for the shift in the next. So neither
+-- the count nor the shift waits for the other. Only the significand of
+-- a subnormal operand, which is rare, is shifted 16, 4, or 1 bit in a
+-- cycle.
 --
 -- The rounding takes a grid: the main format, the short format, binary32
 -- in the FPU, or the whole numbers. A result below the smallest normal
@@ -34,8 +43,9 @@
 -- takes one rounding. A result that is a subnormal of the short format is
 -- normalized again for the main format, which is exact.
 --
--- * ADD and SUB shift the significand of the smaller operand right by the
---   difference of the exponents, then add or subtract.
+-- * ADD and SUB shift the significand of the smaller operand, in ACC,
+--   right by the difference of the exponents, then add it to that of the
+--   larger, or subtract it.
 -- * MUL multiplies the significands G_CHUNK bits of B at a time, a product
 --   of P by G_CHUNK bits in each cycle, registered before it is added, so
 --   that synthesis can map it to DSP blocks. Of the 2P bits of the product,
@@ -149,8 +159,22 @@ architecture synthesis of fpu_unit is
    -- The top bit of the radicand of SQRT, with those two bits.
    constant C_RAD : natural := C_P + 2 * C_SQRT_PAD;
 
-   -- The longest shift of a cycle: 16 bits, or 4 in a narrow unit.
+   -- The longest step of the shift of a subnormal operand: 16 bits, or 4
+   -- in a narrow unit.
    constant C_S3 : natural := 16 * boolean'pos(C_N >= 32) + 4 * boolean'pos(C_N < 32);
+
+   -- The bits of a distance within ACC: the least with 2^C_LB >= C_N.
+   function clog2(n : natural) return natural is
+      variable res_v : natural;
+   begin
+      res_v := 0;
+      while 2 ** res_v < n loop
+         res_v := res_v + 1;
+      end loop;
+      return res_v;
+   end function clog2;
+
+   constant C_LB : natural := clog2(C_N);
 
    subtype t_exp is signed(C_EW - 1 downto 0);
 
@@ -175,7 +199,7 @@ architecture synthesis of fpu_unit is
 
    type t_state is (
       IDLE_ST, LOAD_ST, NORMA_ST, NORMB_ST, DISPATCH_ST, ALIGN_ST, SUM_ST, MUL_ST, MUL_FIN_ST,
-      DIV_ST, SQRT_ST, FMOD_ST, TOINT_ST, NORM_ST, DENORM_ST, ROUND_ST, DONE_ST
+      DIV_ST, SQRT_ST, FMOD_ST, TOINT_ST, NORM_ST, NSHIFT_ST, DENORM_ST, ROUND_ST, DONE_ST
    );
 
    function bool_to_sl(b : boolean) return std_logic is
@@ -287,47 +311,69 @@ architecture synthesis of fpu_unit is
       return v(v'high downto v'high - k + 1) = 0;
    end function top_zero;
 
-   -- v shifted right by k < v'length, with the bits shifted out ORed into
-   -- bit 0 if jam is '1'.
+   -- ACC's v shifted right by k bits, any k, with the bits shifted out
+   -- ORed into bit 0 if jam is '1'. A mask of the low k bits finds them
+   -- in v, beside the shift.
    function shr_jam(v   : unsigned;
                     k   : natural;
                     jam : std_logic) return unsigned is
-      variable res_v : unsigned(v'range);
+      variable k_v    : unsigned(C_EW downto 0);
+      variable sh_v   : natural range 0 to 2 ** C_LB - 1;
+      variable in_v   : unsigned(v'length - 1 downto 0);
+      variable res_v  : unsigned(v'length - 1 downto 0);
+      variable mask_v : unsigned(v'length - 1 downto 0);
    begin
-      res_v := shift_right(v, k);
-      if jam = '1' and k > 0 and v(v'low + k - 1 downto v'low) /= 0 then
-         res_v(v'low) := '1';
+      in_v := v;
+      k_v  := to_unsigned(k, C_EW + 1);
+      sh_v := to_integer(k_v(C_LB - 1 downto 0));
+      if k_v(C_EW downto C_LB) /= 0 then
+         res_v  := (others => '0');
+         mask_v := (others => '1');
+      else
+         res_v := shift_right(in_v, sh_v);
+         for i in mask_v'range loop
+            mask_v(i) := bool_to_sl(i < sh_v);
+         end loop;
+      end if;
+      if jam = '1' and (in_v and mask_v) /= 0 then
+         res_v(0) := '1';
       end if;
       return res_v;
    end function shr_jam;
 
-   -- One step of a right shift by d bits: the step, and v shifted by it.
-   procedure shr_step(v     : inout unsigned;
-                      d     : in    integer;
-                      jam   : in    std_logic;
-                      step  : out   natural) is
+   -- The number of bits of 0 above the top 1 of ACC's v, which is not 0,
+   -- as a tree: a block of 2^l bits takes the count of its upper half,
+   -- or, if that is all 0, the count of its lower half with bit l - 1
+   -- set. v is padded below to 2^C_LB bits.
+   function clz(v : unsigned) return unsigned is
+      constant C_M    : natural := 2 ** C_LB;
+      type     t_cnt is array (0 to C_M - 1) of unsigned(C_LB - 1 downto 0);
+      variable pad_v  : unsigned(C_M - 1 downto 0);
+      variable cnt_v  : t_cnt;
+      variable zero_v : std_logic_vector(0 to C_M - 1);
    begin
-      if d >= v'length then
-         if jam = '1' and v /= 0 then
-            v := to_unsigned(1, v'length);
-         else
-            v := to_unsigned(0, v'length);
-         end if;
-         step := d;
-      elsif d >= C_S3 then
-         v    := shr_jam(v, C_S3, jam);
-         step := C_S3;
-      elsif d >= 4 then
-         v    := shr_jam(v, 4, jam);
-         step := 4;
-      else
-         v    := shr_jam(v, 1, jam);
-         step := 1;
-      end if;
-   end procedure shr_step;
+      pad_v := (others => '1');
+      pad_v(C_M - 1 downto C_M - v'length) := v;
+      for i in 0 to C_M - 1 loop
+         zero_v(i) := not pad_v(C_M - 1 - i);
+         cnt_v(i)  := (others => '0');
+      end loop;
+      for l in 1 to C_LB loop
+         for i in 0 to C_M / 2 ** l - 1 loop
+            if zero_v(2 * i) = '1' then
+               cnt_v(i)        := cnt_v(2 * i + 1);
+               cnt_v(i)(l - 1) := '1';
+            else
+               cnt_v(i) := cnt_v(2 * i);
+            end if;
+            zero_v(i) := zero_v(2 * i) and zero_v(2 * i + 1);
+         end loop;
+      end loop;
+      return cnt_v(0);
+   end function clz;
 
-   -- One step of a left shift that brings the top bit of v, which is not 0,
-   -- to the top.
+   -- One step of a left shift that brings the top bit of v, the
+   -- significand of a subnormal operand, which is not 0, to the top.
    procedure shl_step(v    : inout unsigned;
                       step : out   natural) is
    begin
@@ -388,13 +434,19 @@ architecture synthesis of fpu_unit is
    signal mb_r : t_sig := (others => '0');
 
    -- The result being formed: its sign, the exponent of the top bit of ACC,
-   -- ACC, and the second addend of ADD.
+   -- ACC, the larger operand of ADD, and the distance of a shift of ACC
+   -- to the right.
    signal s_r   : std_logic := '0';
    signal e_r   : t_exp     := (others => '0');
    signal acc_r : t_acc     := (others => '0');
    signal opb_r : t_acc;
    signal amt_r : integer range 0 to 2 ** C_EW;
    signal sub_r : std_logic;
+
+   -- The number of bits of 0 above the top 1 of ACC, formed in every
+   -- cycle for NSHIFT_ST, which comes after a cycle of NORM_ST that does
+   -- not change ACC.
+   signal lz_r : unsigned(C_LB - 1 downto 0);
 
    -- The grid and the mode of the rounding, whether the result is then
    -- MULERR's zero, and the sign of the product for it.
@@ -481,6 +533,7 @@ begin
       variable ub_v    : t_unp;
       variable ms_v    : t_sig;
       variable step_v  : natural;
+      variable shr_v   : t_acc;
       variable acc_v   : t_acc;
       variable opb_v   : t_acc;
       variable sum_v   : unsigned(C_N downto 0);
@@ -530,6 +583,12 @@ begin
          esum_r   <= to_integer(ea_r + eb_r);
          emin0_r  <= to_integer(ea_r + eb_r) >= C_EMIN;
          emin1_r  <= to_integer(ea_r + eb_r) + 1 >= C_EMIN;
+
+         -- ACC shifted right by AMT, formed here for ALIGN_ST, TOINT_ST,
+         -- and DENORM_ST, so that they have one shifter. Only TOINT_ST
+         -- drops the bits it shifts out.
+         shr_v := shr_jam(acc_r, amt_r, bool_to_sl(state_r /= TOINT_ST));
+         lz_r  <= clz(acc_r);
 
          div_v  := shift_left(resize(mb_r, C_P + 4), C_DIV_PAD);
          div3_r <= div_v + shift_left(div_v, 1);
@@ -900,19 +959,20 @@ begin
                case op_r is
 
                   when OP_ADD | OP_SUB =>
-                     -- ACC gets the operand of the larger magnitude.
+                     -- OPB gets the operand of the larger magnitude, and
+                     -- ACC the other, which ALIGN_ST shifts.
                      opb_v := (others => '0');
                      if dge_r then
-                        opb_v(C_N - 1 downto C_N - C_P) := mb_r;
+                        opb_v(C_N - 1 downto C_N - C_P) := ma_r;
+                        acc_v(C_N - 1 downto C_N - C_P) := mb_r;
                         amt_r <= to_integer(ea_r - eb_r);
                      else
-                        acc_v(C_N - 1 downto C_N - C_P) := mb_r;
-                        opb_v(C_N - 1 downto C_N - C_P) := ma_r;
-                        acc_r <= acc_v;
+                        opb_v(C_N - 1 downto C_N - C_P) := mb_r;
                         e_r   <= eb_r;
                         s_r   <= sb_r;
                         amt_r <= to_integer(eb_r - ea_r);
                      end if;
+                     acc_r   <= acc_v;
                      opb_r   <= opb_v;
                      sub_r   <= sa_r xor sb_r;
                      state_r <= ALIGN_ST;
@@ -1024,18 +1084,12 @@ begin
             -- ADD: the smaller operand shifted right to the exponent of the
             -- larger.
             when ALIGN_ST =>
-               if amt_r = 0 then
-                  state_r <= SUM_ST;
-               else
-                  opb_v := opb_r;
-                  shr_step(opb_v, amt_r, '1', step_v);
-                  opb_r <= opb_v;
-                  amt_r <= amt_r - step_v;
-               end if;
+               acc_r   <= shr_v;
+               state_r <= SUM_ST;
 
             when SUM_ST =>
                if sub_r = '1' then
-                  acc_v := acc_r - opb_r;
+                  acc_v := opb_r - acc_r;
                   acc_r <= acc_v;
                   if acc_v = 0 then
                      -- x - x is +0 when rounding to nearest.
@@ -1233,10 +1287,8 @@ begin
             -- are in bit 0, then saturated.
             when TOINT_ST =>
                if amt_r /= 0 then
-                  acc_v := acc_r;
-                  shr_step(acc_v, amt_r, '0', step_v);
-                  acc_r <= acc_v;
-                  amt_r <= amt_r - step_v;
+                  acc_r <= shr_v;
+                  amt_r <= 0;
                else
                   m_v := acc_r;
                   -- The largest magnitude for the sign, and whether the
@@ -1271,8 +1323,9 @@ begin
                   state_r <= DONE_ST;
                end if;
 
-            -- ACC is shifted left until its top bit is 1. DENORM_ST is
-            -- skipped where it has nothing to shift.
+            -- ACC is shifted left until its top bit is 1: by one bit here,
+            -- and by more in NSHIFT_ST. DENORM_ST, which gets its distance
+            -- here, is skipped where it has nothing to shift.
             when NORM_ST =>
                case grid_r is
                   when GRID_MAIN  => emin_v := C_EMIN;
@@ -1282,16 +1335,23 @@ begin
                if acc_r = 0 or (acc_r(C_N - 1) = '1' and e_r >= emin_v) then
                   state_r <= ROUND_ST;
                elsif acc_r(C_N - 1) = '1' then
+                  amt_r   <= emin_v - to_integer(e_r);
                   state_r <= DENORM_ST;
+               elsif acc_r(C_N - 2) = '1' then
+                  acc_r <= shift_left(acc_r, 1);
+                  e_r   <= e_r - 1;
                else
-                  acc_v := acc_r;
-                  shl_step(acc_v, step_v);
-                  acc_r <= acc_v;
-                  e_r   <= e_r - step_v;
+                  state_r <= NSHIFT_ST;
                end if;
 
+            -- LZ is the count of ACC, which NORM_ST left as it was.
+            when NSHIFT_ST =>
+               acc_r   <= shift_left(acc_r, to_integer(lz_r));
+               e_r     <= e_r - to_integer(lz_r);
+               state_r <= NORM_ST;
+
             -- A value below the smallest normal exponent of the grid is
-            -- shifted right to it.
+            -- shifted right to it, and E is then that exponent.
             when DENORM_ST =>
                case grid_r is
                   when GRID_MAIN  => emin_v := C_EMIN;
@@ -1299,10 +1359,8 @@ begin
                   when GRID_WHOLE => emin_v := C_F;
                end case;
                if e_r < emin_v then
-                  acc_v := acc_r;
-                  shr_step(acc_v, emin_v - to_integer(e_r), '1', step_v);
-                  acc_r <= acc_v;
-                  e_r   <= e_r + step_v;
+                  acc_r <= shr_v;
+                  e_r   <= to_signed(emin_v, C_EW);
                else
                   state_r <= ROUND_ST;
                end if;

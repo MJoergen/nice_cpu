@@ -46,22 +46,24 @@ operands:
   it, and the scan has 400 such pairs.
 
 Those scans ran on steps that took longer, and on an FPU that took more
-cycles for a step. The scan of 2026-12-03 ran on the steps as fpu_seq.py
+cycles for a step. The scan of 2026-12-09 ran on the steps as fpu_seq.py
 compiles them now and on src/fpu.vhd and src/fpu_unit.vhd as they run
-them now, with two steps of DIV and SQRT in a cycle: the slowest SIN
-took 4294 cycles, COS 4329, TAN 4571, below 2^20 pi/2 SIN 1003, COS
-1009, and TAN 1321, ASIN 710, ACOS 606, ATAN 619, ATAN2 865, LN 608,
-LOG2 758, LOG10 807, EXP 557, POW2 701, POW 1984, HYPOT 352, SCALE10
-984, and DIGITS 2603. The values of the earlier scans stay in the
-lists, and some of them take longer than those of the last: with the
-vectors of fpu_vectors.py, tb_fpu's most cycles are 984 for SCALE10,
-2603 for DIGITS, 4294 for SIN, 4355 for COS, 4571 for TAN, 710 for
-ASIN, 606 for ACOS, 639 for ATAN, 895 for ATAN2, 608 for LN, 760 for
-LOG2, 807 for LOG10, 557 for EXP, 703 for POW2, 1999 for POW, and 355
-for HYPOT.
+them now, with two steps of DIV and SQRT in a cycle and a shift of any
+distance in a cycle: the slowest SIN took 3634 cycles, COS 3671, TAN
+3931, below 2^20 pi/2 SIN 904, COS 905, and TAN 1199, ASIN 668, ACOS
+569, ATAN 556, ATAN2 797, LN 559, LOG2 680, LOG10 722, EXP 495, POW2
+612, POW 1826, HYPOT 336, SCALE10 885, and DIGITS 2366. It found new
+slowest values for TAN, ASIN, ATAN, ATAN2, LOG2, LOG10, and POW2, the
+last of each list. The values of the earlier scans stay in the lists,
+and some of them take longer than those of the last: with the vectors
+of fpu_vectors.py, tb_fpu's most cycles are 885 for SCALE10, 2366 for
+DIGITS, 3634 for SIN, 3676 for COS, 3931 for TAN, 668 for ASIN, 569
+for ACOS, 556 for ATAN, 797 for ATAN2, 559 for LN, 680 for LOG2, 722
+for LOG10, 495 for EXP, 612 for POW2, 1836 for POW, and 339 for HYPOT.
 
-A change to DIGITS or SCALE10 in src/fpu.vhd may make other values the
-slowest, so such a change runs the scan again."""
+A change to DIGITS or SCALE10 in src/fpu.vhd, or to the cycles of an
+operation in src/fpu_unit.vhd, may make other values the slowest, so
+such a change runs the scan again."""
 
 from __future__ import annotations
 
@@ -139,6 +141,12 @@ SLOW_FUNCTIONS = [
     (0xC087491000000001, "EXP"),
     (0xC045770A3D70A3D7, "POW2"),
     (0xC04207CED916872B, "POW2"),
+    (0xD07642A3732902F4, "TAN"),
+    (0xBFE6CC1AEBAECA32, "ASIN"),
+    (0xBFFF4CFD33CA9C36, "ATAN"),
+    (0x000000000039B93F, "LOG2"),
+    (0x000000000039B93F, "LOG10"),
+    (0xC090B3178D4FDF3B, "POW2"),
 ]
 
 # The slowest functions of two operands of the scan: Y, X, and the
@@ -147,6 +155,7 @@ SLOW_FUNCTIONS = [
 SLOW_PAIRS = [
     (0x3FDF86339515FA52, 0xBFF0000000000000, "ATAN2"),
     (0x3FE00375C03F6FEC, 0xBFF0000000000000, "ATAN2"),
+    (0x3FFF4CFD33CA9C36, 0xBFF0000000000000, "ATAN2"),
     (0xB4662E58066BB43C, 0xC000000000000000, "POW"),
     (0xC5E92B7562233FCD, 0xC026000000000000, "POW"),
     (0x8000044EFFA30F84, 0x800002329496D03F, "HYPOT"),

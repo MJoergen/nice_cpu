@@ -1274,8 +1274,9 @@ with every result, and gave DONE from a register, a cycle after its last
 state. `XMUL` multiplied twice, for the product and again for its error.
 `NEG`, `ABS`, `MIN`, `MAX`, and `CMP` formed their result in one cycle
 and pushed it in the next. A step of `ADD`, `SUB`, or `MUL` took some 18
-cycles, where some 13 now, of `XMUL` some 39, where some 26, of `SQRT`
-67, where 62, of `CMP` 5, where 4, and of `NEG` and `ABS` 4, where 3.
+cycles, where some 13 after it, of `XMUL` some 39, where some 26, of
+`SQRT` 67, where 62, of `CMP` 5, where 4, and of `NEG` and `ABS` 4,
+where 3.
 
 A call took these cycles, on the operands of the table above, with the
 steps as they are now:
@@ -1321,8 +1322,8 @@ Until 2026-12-03, the FPU's arithmetic unit took one step of `DIV` or
 `SQRT` in a cycle (#164): a bit of the quotient in each of 55 cycles,
 and a bit of the root in each of 54. From its request to the ACK of the
 read of `FPU_STATUS`, `DIV` took some 68 cycles, where some 41 now,
-`SQRT` 67, where 40, and `ISQRT` 90, where 63. `tb_fpu_unit` ran twice,
-without the run of the format with an odd precision.
+`SQRT` 67, where 40, and `ISQRT` 90, where 63 after it. `tb_fpu_unit`
+ran twice, without the run of the format with an odd precision.
 
 A call took these cycles, on the operands of the tables above:
 
@@ -1377,7 +1378,7 @@ flow. The seven runs of `make timing-spread UNIT=fpu` left 0.498, 0.852,
 and 1.034 ns, their least, median, and most, in the `default` flow, and
 0.765, 0.920, and 0.979 ns in the `timing` flow, and 2 and 0 of the 7
 met the budget. The FPU took 11088 LUTs and 2976 registers, where 11055
-and 2976 now.
+and 2976 after it.
 
 ## The parity of jump targets
 
@@ -1424,3 +1425,60 @@ and 50 ms, and 4 runs with the first redraw held 60 ms longer had no
 gap. Of 12 runs with 50 ms and no redraw held, 11 also had a gap at
 some 0.98 s, of which the cause was not found. The runs with the new
 silence had none.
+
+## Shifts of 16, 4, or 1 bit in the FPU
+
+Until 2026-12-09, the FPU's arithmetic unit shifted its accumulator 16,
+4, or 1 bit in a cycle (#164), so that a shifter was a row of 4:1
+multiplexers, and a shift of k bits took up to 3 + 3 + 3 cycles for
+k < 64. `ADD` and `SUB` had the larger operand in the accumulator and
+shifted the smaller beside it. `1000000 + 1`, an alignment by 19 bits,
+took 4 cycles for it: 12 cycles in the unit and 18 from its request to
+the ACK of the read of `FPU_STATUS`, where 8 and 14 now. `ADD` took 14
+to 23 cycles for exponents 0 to 63 bits apart, 18.5 in the mean, where
+14 now at each distance. On a few values each, `ITOF` and `FTOI` took
+16 to 20, where 13 and 12, `TRUNC`, `FLOOR`, and `NEAREST` 21 to 29,
+where 18, `GETEXP` 20, where 14, `SCALE2` 29, where 22, and `ISQRT` 60
+to 66, where 55. `MUL`, `DIV`, `SQRT`, `XMUL`, and `FMOD` took what
+they take now.
+
+A call took these cycles, on the operands of the tables above:
+
+| Function | Before | After | |
+|---|---|---|---|
+| `SIN` | 607 | 541 | −11% |
+| `COS` | 610 | 543 | −11% |
+| `TAN` | 810 | 738 | −9% |
+| `ASIN` | 543 | 510 | −6% |
+| `ACOS` | 513 | 477 | −7% |
+| `ATAN` | 522 | 479 | −8% |
+| `ATAN2` | 754 | 700 | −7% |
+| `LN` | 543 | 501 | −8% |
+| `LOG2` | 707 | 648 | −8% |
+| `LOG10` | 753 | 691 | −8% |
+| `EXP` | 501 | 455 | −9% |
+| `POW2` | 674 | 608 | −10% |
+| `POW` | 1871 | 1741 | −7% |
+| `HYPOT` | 217 | 208 | −4% |
+
+The most cycles of each in `tb_fpu` were 19 to 24 for `ITOF`, `UTOF`,
+`FTOI`, `FTOU`, `GETEXP`, and `GETMANT`, 31 for `ADD`, `SUB`, and `MUL`,
+29 to 42 for `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`,
+`FROMBCD`, and `SCALE2`, 52 to 54 for `AND`, `OR`, `XOR`, `NOT`, `SHL`,
+and `SHR`, 54 and 49 for `DIV` and `SQRT`, 61 for `XMUL`, 64 for
+`ISQRT`, 87 and 86 for `IDIV` and `MOD`, 984 for `SCALE10`, 2603 for
+`DIGITS`, 4294 for `SIN`, 4355 for `COS`, 4571 for `TAN`, 710 for
+`ASIN`, 606 for `ACOS`, 639 for `ATAN`, 895 for `ATAN2`, 608 for `LN`,
+760 for `LOG2`, 807 for `LOG10`, 557 for `EXP`, 703 for `POW2`, 1999 for
+`POW`, and 355 for `HYPOT`. `float.c` took 513776 cycles on the
+pipelined core, and 279156 with `--inline-fpu`, and `pipecycles.py`
+counted 13 cycles for a command of the FPU, which gave 514749 and
+265920. The wide run of `tb_fpu_unit` had its random operands only.
+
+With those shifts, `make timing UNIT=fpu` left +0.597 ns on the FPU's
+own paths in the `default` flow and +0.739 ns in the `timing` flow. The
+seven runs of `make timing-spread UNIT=fpu` left 0.289, 1.187, and
+1.319 ns, their least, median, and most, in the `default` flow, and
+0.404, 0.794, and 0.952 ns in the `timing` flow, and 4 and 0 of the 7
+met the budget. The FPU took 11055 LUTs and 2976 registers, where 11035
+and 2977 now.

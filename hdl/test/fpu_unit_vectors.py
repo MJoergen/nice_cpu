@@ -14,7 +14,22 @@ with fractions, as it does for binary64.
 With --wide COUNT, the format is binary64 and the short one binary32,
 as in the FPU, and each operation takes COUNT random operands, or pairs,
 drawn so that the special values, the subnormals, the largest and the
-smallest exponents, and operands of close exponents come often.
+smallest exponents, and operands of close exponents come often. After
+them come the sweeps: the unit shifts its accumulator by any distance in
+a cycle, and the width of the format decides the shifters, so every
+distance of each shift comes once at this width.
+
+- The alignment of ADD and SUB: 1 and a smaller value at every
+  distance, with one bit set where it makes the sum or the difference a
+  tie, and one more bit below it, each in turn, which the result then
+  hangs on. That bit is shifted out, or stays in the accumulator.
+  Then the distances past the precision, up to past the width.
+- The normalization: ITOF and UTOF of an integer with its top bit at
+  each place, and SUB of two values that differ first at each bit.
+- The conversions to an integer and INTEGRAL: a value of each exponent
+  from below 0 to the width.
+- A subnormal result: SCALE2 of a value to each distance below the
+  smallest normal exponent.
 
 A line is
 
@@ -205,6 +220,63 @@ def vectors(wide: int, seed: int) -> Iterator[Line]:
     shorts = [rand.randrange(1 << S.width) for _ in range(wide)] if wide else range(1 << S.width)
     for w in shorts:
         yield ("FROMSHORT", "EVEN", 0, w, 0, 0, *F.convert(w, S))
+    if wide:
+        yield from sweeps(rand)
+
+
+def sweeps(rand: random.Random) -> Iterator[Line]:
+    """Every distance of each shift of the unit's accumulator, at the
+    width of the format F."""
+    fb, p = F.fbits, F.fbits + 1
+    one = F.bias << fb
+
+    def val(e: int, frac: int) -> int:
+        return (F.bias + e) << fb | frac
+
+    def some(e: int) -> int:
+        return val(e, rand.getrandbits(fb))
+
+    # The alignment. Bit k of the fraction of 2^-d has the weight
+    # 2^-(d + fb - k). With 1 as the other operand, half a unit in the
+    # last place of the sum is 2^-p, and of the difference, which is below
+    # 1, 2^-(p + 1): the bit g has that weight, or the top bit has it and
+    # g is none. A bit k below it decides the rounding.
+    for half in (p, p + 1):
+        for d in range(1, half + 1):
+            g = d + fb - half
+            if g < 0:
+                continue
+            for k in range(min(g, fb)):
+                b = val(-d, (1 << g if g < fb else 0) | 1 << k)
+                x, y = (one, b) if k & 1 else (b, one)
+                yield ("ADD", "EVEN", 0, x, y, 0, *F.add(x, y))
+                yield ("SUB", "EVEN", 0, x, y, 0, *F.sub(x, y))
+    for d in range(p + 2, W + 4):
+        for a in (one, one | 1):
+            b = some(-d)
+            yield ("ADD", "EVEN", 0, a, b, 0, *F.add(a, b))
+            yield ("SUB", "EVEN", 0, a, b, 0, *F.sub(a, b))
+    # The normalization.
+    for k in range(W):
+        i = 1 << k | rand.getrandbits(k)
+        yield ("ITOF", "EVEN", 0, i, 0, 0, *F.round(Fraction(signed(i, W))))
+        yield ("UTOF", "EVEN", 0, i, 0, 0, *F.round(Fraction(i)))
+    for k in range(fb):
+        a = some(0) | 1 << k
+        b = a ^ 1 << k ^ rand.getrandbits(k)
+        yield ("SUB", "EVEN", 0, a, b, 0, *F.sub(a, b))
+    # The conversions to an integer, and INTEGRAL.
+    for e in range(-2, W + 1):
+        for a in (some(e), some(e) | F.sign):
+            yield ("FTOI", "EVEN", 0, a, 0, 0, *to_int(a, W, True))
+            yield ("FTOU", "EVEN", 0, a, 0, 0, *to_int(a, W, False))
+            yield ("FTOW", "EVEN", 0, a, 0, 0, *to_int(a, W // 2, True))
+            for rnd in RNDS:
+                yield ("INTEGRAL", rnd, 0, a, 0, 0, *F.to_integral(a, HOW[rnd]))
+    # A subnormal result.
+    for d in range(1, p + 3):
+        a = some(0)
+        yield ("SCALE2", "EVEN", 0, a, 0, F.emin - d, *scale2(a, F.emin - d))
 
 
 def steps() -> Iterator[Line]:

@@ -55,7 +55,8 @@ $(UNITS:%=run/unit/%): run/unit/%:
 # tb_fpu_unit checks the FPU's arithmetic unit against the model of
 # emulator/test/fpu_model.py: small, every operation on every operand or
 # pair of a format of 8 bits; wide, random operands of binary64,
-# FPU_UNIT_WIDE of each operation, from the seed FPU_UNIT_SEED; and odd,
+# FPU_UNIT_WIDE of each operation, from the seed FPU_UNIT_SEED, and then
+# every distance of each shift of the unit at that width; and odd,
 # DIV, FMOD, and SQRT on every operand or pair of a format of 8 bits
 # whose precision is odd, as binary64's is, which decides where DIV and
 # SQRT take a step more, and with DIV's the divisor of FMOD.

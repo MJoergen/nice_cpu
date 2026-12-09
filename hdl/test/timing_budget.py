@@ -73,19 +73,19 @@ BUDGET: dict[tuple[str, str], tuple[float, float, float, float]] = {
 # 2.155 to 3.592; in the timing flow 0.086 to 0.269, 1.693 to 2.487, and
 # 2.321 to 3.195. So the budget of the outputs lies inside the range of
 # the default flow, and every variant meets it in the timing flow. The FPU's on
-# the MEGA65 on 2026-12-03, with two steps of DIV, SQRT, and FMOD in a
-# cycle (#164), and its functions in seven orders in the ROM: in the
-# default flow the FPU has 0.289 to 1.319, the inputs 8.111 to 8.719, and
-# the outputs 7.958 in all; in the timing flow 0.404 to 0.952, 6.091 to
-# 7.972, and 7.958 in all. So the budget of the FPU lies inside the range
-# of the default flow, and 0.048 above that of the timing flow.
+# the MEGA65 on 2026-12-09, with two steps of DIV, SQRT, and FMOD in a
+# cycle and a shift of any distance in a cycle (#164), and its functions
+# in seven orders in the ROM: in the default flow the FPU has 0.919 to
+# 1.398, the inputs 8.173 to 8.629, and the outputs 7.958 in all; in the
+# timing flow 0.707 to 1.024, 6.241 to 8.278, and 7.958 in all. So the
+# budget of the FPU lies inside the range of each flow.
 # hdl/README.md shows the runs in two tables, and the self-test checks
 # that these are their ranges.
 SPREAD: dict[tuple[str, str, str], tuple[float, float, float]] = {
     ("pipeline", "mega65", "default"): (0.66, 0.93, 1.44),
     ("pipeline", "mega65", "timing"): (0.18, 0.79, 0.87),
-    ("fpu", "mega65", "default"): (1.03, 0.61, 0.0),
-    ("fpu", "mega65", "timing"): (0.55, 1.88, 0.0),
+    ("fpu", "mega65", "default"): (0.48, 0.46, 0.0),
+    ("fpu", "mega65", "timing"): (0.32, 2.04, 0.0),
 }
 
 # The tables of make timing-spread in hdl/README.md: the unit in the head,

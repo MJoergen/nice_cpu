@@ -345,20 +345,20 @@ in `timing_budget.py` holds the ranges of this table and of the FPU's
 below, and its self-test in `make test` compares them with the tables.
 `make timing` says when a miss is by less than one of them.
 
-The FPU with `UNIT=fpu`, on 2026-12-03, with the start of a function in
+The FPU with `UNIT=fpu`, on 2026-12-09, with the start of a function in
 a register (#194), X and Y in registers (#211), the reduction of a huge
 argument of `SIN`, `COS`, and `TAN` (#185), the steps of the functions
 as `emulator/test/fpu_seq.py` compiles them, a step that starts the
-arithmetic unit itself, and two steps of `DIV`, `SQRT`, and `FMOD` in a
-cycle (#164):
+arithmetic unit itself, two steps of `DIV`, `SQRT`, and `FMOD` in a
+cycle, and a shift of any distance in a cycle (#164):
 
 | MEGA65, 10 ns | FPU | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.289, 1.187, 1.319 ns | 8.111, 8.424, 8.719 ns | 7.958 ns in all | 4 of 7 |
-| `timing` flow | 0.404, 0.794, 0.952 ns | 6.091, 6.950, 7.972 ns | 7.958 ns in all | 0 of 7 |
+| `default` flow | 0.919, 1.014, 1.398 ns | 8.173, 8.415, 8.629 ns | 7.958 ns in all | 4 of 7 |
+| `timing` flow | 0.707, 0.831, 1.024 ns | 6.241, 6.869, 8.278 ns | 7.958 ns in all | 1 of 7 |
 
 So the budget of 1.0 ns on the FPU's own paths lies inside the range of
-the `default` flow, and 0.048 ns above that of the `timing` flow. The
+each flow. The
 start of a function comes from a register, so the order
 of the functions does not decide the slack. X and Y are registers that
 follow each change of the stack, and the stack's RAM is read only at
@@ -764,10 +764,17 @@ from registers, so that no step waits for the one before it, and takes
 a step more first where the number of steps is odd. `FMOD` takes its
 steps, one for each bit of the difference of the exponents, as `DIV`
 does and with its logic, two in a cycle, and one alone where their
-number is odd.
+number is odd. It shifts its accumulator by any distance in a cycle. To
+the right, one shifter serves the alignment of `ADD` and `SUB`, which
+have the smaller operand there, the conversions to an integer, and a
+subnormal result. To the left, it normalizes by one bit at once, and by
+more in the cycle after, by the number of zero bits above the top bit,
+which a register holds from the cycle before, so that the count and the
+shift do not wait for each other. Only the significand of a subnormal
+operand is shifted 16, 4, or 1 bit in a cycle.
 
 So the FPU holds a request for as long as a command runs, up to some
-4600 cycles for `TAN` of a huge argument, the longest. A pause and a
+4000 cycles for `TAN` of a huge argument, the longest. A pause and a
 step of the debug link wait that long, and so must a watchdog of the
 system:
 `tb_core`'s waits 10000 cycles for a step. Its reset is that of a start
@@ -775,41 +782,41 @@ of the processor, as `tb_core` gives it, so that a start over the debug
 link empties the stack, clears the flags, and ends a command (DEBUG.md
 §6).
 
-The most cycles of each command in `tb_fpu` on 2026-12-03, the most of
+The most cycles of each command in `tb_fpu` on 2026-12-09, the most of
 its shares, from its request to the ACK of the read of `FPU_STATUS`
 after it, which adds some 6 (What the tests check):
 
 | Commands | Cycles at most |
 |---|---|
 | The commands of the stack, `NEG`, `ABS`, `MIN`, `MAX`, `SIGN`, `CMP`, `CHOP`, `CONST`, and a number that is not a command | 8 |
-| `ITOF`, `UTOF`, `FTOI`, `FTOU`, `GETEXP`, and `GETMANT` | 19 to 24 |
-| `ADD`, `SUB`, and `MUL` | 31 |
-| `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`, `FROMBCD`, and `SCALE2` | 29 to 42 |
-| `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 52 to 54 |
-| `DIV` and `SQRT` | 54 and 49 |
-| `XMUL` | 61 |
-| `ISQRT` | 64 |
-| `IDIV` and `MOD` | 87 and 86 |
-| `SCALE10` | 984 |
+| `ITOF`, `UTOF`, `FTOI`, `FTOU`, `GETEXP`, and `GETMANT` | 13 to 21 |
+| `ADD`, `SUB`, and `MUL` | 26, 26, and 30 |
+| `FLOOR`, `CEIL`, `TRUNC`, `NEAREST`, `ROUND`, `ROUND32`, `FROMBCD`, and `SCALE2` | 19 to 33 |
+| `AND`, `OR`, `XOR`, `NOT`, `SHL`, and `SHR` | 35 to 37 |
+| `DIV` and `SQRT` | 51 and 47 |
+| `XMUL` | 53 |
+| `ISQRT` | 58 |
+| `IDIV` and `MOD` | 65 and 64 |
+| `SCALE10` | 885 |
 | `FMOD` | 1066 |
-| `DIGITS` | 2603 |
-| `SIN` and `COS` | 4294 and 4355 |
-| `TAN` | 4571 |
-| `ASIN` and `ACOS` | 710 and 606 |
-| `ATAN` and `ATAN2` | 639 and 895 |
-| `LN`, `LOG2`, and `LOG10` | 608, 760, and 807 |
-| `EXP` and `POW2` | 557 and 703 |
-| `POW` | 1999 |
-| `HYPOT` | 355 |
+| `DIGITS` | 2366 |
+| `SIN` and `COS` | 3634 and 3676 |
+| `TAN` | 3931 |
+| `ASIN` and `ACOS` | 668 and 569 |
+| `ATAN` and `ATAN2` | 556 and 797 |
+| `LN`, `LOG2`, and `LOG10` | 559, 680, and 722 |
+| `EXP` and `POW2` | 495 and 612 |
+| `POW` | 1836 |
+| `HYPOT` | 339 |
 
 `make timing UNIT=fpu` places the FPU alone, out of context
 ([Timing](#timing)). On the MEGA65, with all the functions of
-DEVICES.md §11.3 (#182), it leaves +0.597 ns on its own paths with the
-default flow, where the budget is 1.0 ns, and +8.273 ns at its inputs
-and +7.958 ns at its outputs; with the timing flow, it leaves +0.739 ns.
+DEVICES.md §11.3 (#182), it leaves +0.919 ns on its own paths with the
+default flow, where the budget is 1.0 ns, and +8.441 ns at its inputs
+and +7.958 ns at its outputs; with the timing flow, it leaves +0.798 ns.
 One run is no measure of the FPU: the medians of
-`make timing-spread UNIT=fpu` are 1.187 and 0.794 ns
-([Timing](#timing)). It takes 11055 LUTs, 2976 registers, 5 DSPs, and
+`make timing-spread UNIT=fpu` are 1.014 and 0.831 ns
+([Timing](#timing)). It takes 11035 LUTs, 2977 registers, 5 DSPs, and
 5.5 block RAMs, the ROMs of the functions and their constants: more
 LUTs than the pipelined core.
 
@@ -1123,6 +1130,13 @@ and 17 bits, as in the FPU, and 3000 random operands or pairs of each
 operation, drawn so that the special values, the subnormals, the limits
 of the exponent, and close exponents come often. `make
 run/fpu_unit/wide FPU_UNIT_WIDE=20000 FPU_UNIT_SEED=2` runs more.
+The unit shifts its accumulator by any distance in a cycle, and its
+shifters are those of the width, so the wide run ends with some 6900
+lines that take each shift through every distance: the alignment of
+`ADD` and `SUB`, with the bit that decides the rounding at each place
+among the bits shifted out and among those that stay, a normalization
+from each bit, a conversion to an integer and `INTEGRAL` at each
+exponent, and a subnormal result at each distance.
 The odd run gives it a format of 3 bits of exponent and 4 of fraction,
 and the short format of 3 and 2, and checks `DIV`, `FMOD`, and `SQRT` on
 every operand or pair of operands: 197376 results. The unit takes two

@@ -20,7 +20,7 @@
 ;   the two cycles of its read and its jump.
 ; - The data layout is the natural one for a word-addressed machine. The
 ;   byte buffer stays packed, four bytes to a word, as in linear memory.
-;   The strings have one character per word, as a C char does in ISA.md
+;   The strings have one character per word, as a C char does in
 ;   ABI.md, the interpreter's program has one word per opcode or operand, and
 ;   pointers are word addresses. The tree's nodes are four words, as in
 ;   the wasm version.

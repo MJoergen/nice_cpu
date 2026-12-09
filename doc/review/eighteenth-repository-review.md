@@ -295,6 +295,8 @@ Lines 18, 19, and 21: "3 minutes, and 2 on the multi-cycle core", "21 and 12 in 
 - **`emulator/src/main.zig` line 409:** the comment "Parse the value `s` of option `opt`: decimal, or hex after 0x." stands above `parseLink`, and belongs to `parseNumber`, which has none. `load`, at line 880, has two comments, one over the other.
 - **demo/README.md line 251:** "`niceemu` shows no colors". It has `--color`, and now `--snap`. The sentence holds for the `--screen` of the demo's test.
 
+**Resolved.** The six points: decisions.md has 279, 141, and 487 words (with §2.11). The header of `hand.nasm` says "in ABI.md", and its `.bin` is the same. TOOLCHAIN.md has a row for `nicefmt`, and names it among the tools that Python 3 runs (with §4.3). The README's list of `test/window.py` has `test_frames`. The comment of `parseNumber` in `main.zig` stands above it, and `load` has one comment. demo/README.md says that `--screen` prints no colors.
+
 ## 4. What the documents leave out
 
 ### 4.1 decisions.md has no entry of this release

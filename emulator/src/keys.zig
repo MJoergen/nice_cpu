@@ -1,6 +1,7 @@
 //! The bytes of the window's keys (doc/DEVICES.md §1), as xterm sends them,
-//! and the keys held down (§14). It needs no SDL, so its tests run in every
-//! build.
+//! and the keys held down (§14), with the file of --keys: its parser, and
+//! the schedule that holds and releases the keys at its frames. It needs no
+//! SDL, so its tests run in every build.
 
 const std = @import("std");
 const Input = @import("cpu.zig").Input;

@@ -409,7 +409,6 @@ fn fail(comptime fmt: []const u8, args: anytype) error{Usage} {
     return error.Usage;
 }
 
-/// Parse the value `s` of option `opt`: decimal, or hex after 0x.
 /// The `[ADDR:]PORT` of --link: ADDR is an IPv4 address, or an IPv6 one in
 /// brackets, and 127.0.0.1 if none is given.
 fn parseLink(opt: []const u8, s: []const u8) !std.Io.net.IpAddress {
@@ -424,6 +423,7 @@ fn parseLink(opt: []const u8, s: []const u8) !std.Io.net.IpAddress {
     return net.IpAddress.parseIp4(addr, port) catch fail("{s}: bad address '{s}'", .{ opt, addr });
 }
 
+/// Parse the value `s` of option `opt`: decimal, or hex after 0x.
 fn parseNumber(comptime T: type, opt: []const u8, s: []const u8) !T {
     const hex = std.mem.startsWith(u8, s, "0x") or std.mem.startsWith(u8, s, "0X");
     const base: u8 = if (hex) 16 else 10;
@@ -880,10 +880,9 @@ fn openEth(arena: std.mem.Allocator, io: std.Io, opts: Options, cpu: *Cpu, host:
     if (host.out != null or host.sock != null) cpu.eth.wire = .{ .ctx = host, .send_fn = EthHost.send };
 }
 
-/// Load a `.bin` file (doc/ISA.md §10.4): one "address word" line per word,
-/// each field 1 to 8 hex digits.
-/// Load the .bin file `text` into memory, and return the lowest address
-/// that it loads.
+/// Load the `.bin` file `text` (doc/ISA.md §10.4) into memory: one
+/// "address word" line per word, each field 1 to 8 hex digits. Returns the
+/// lowest address that it loads.
 fn load(arena: std.mem.Allocator, cpu: *Cpu, path: []const u8, text: []const u8) error{ Load, OutOfMemory }!u32 {
     // The line that loaded each address, to report duplicates.
     var loaded: std.AutoHashMapUnmanaged(u32, usize) = .empty;

@@ -301,7 +301,10 @@ close no window. It checks the report at the halt with `--color`, and
 with `-2004` and its 25 rows, that no key is held, the
 reads of `--input` and then 0, that stdin is not read, that the default is
 faster than `--speed 1000000`, that a program that polls the console
-sleeps, that a long skip with `--speed` goes a chunk at a time, that
+sleeps, that one that reads `TIME_LO` between pieces of work does not,
+that the frame counter counts the redraws, and each 16667 steps with
+`--step-time`, and that a loop on it sleeps, that a long skip with
+`--speed` goes a chunk at a time, that
 each of the three signals ends a run with no report, and what happens
 without a display. The close of the window, before the halt, after it, and
 with `--link`, it checks through a hook of niceemu for the test, as the

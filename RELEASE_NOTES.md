@@ -47,14 +47,17 @@ The others pin the tagged commit.
 ## V3.3 (2026-12-03)
 
 The functions of the FPU take fewer cycles on the cores (#164): `HYPOT`
-49% fewer, `SIN`, `COS`, and `TAN` some 30%, and the others 24 to 27%,
+51% fewer, `SIN`, `COS`, and `TAN` 36 to 38%, and the others 30 to 33%,
 with the results and flags of `V3.2`. Their steps are fewer, the FPU
-runs a step of arithmetic in 13 cycles, where 18, and it takes two
-steps of `DIV`, `SQRT`, and `FMOD` in a cycle. Of the commands that a
-program writes, `ADD`, `SUB`, and `MUL` take 3 cycles less, `XMUL` 11,
-and `DIV` and `SQRT` 30, some 41 and 40, where 71 and 70. `FMOD` takes
-half the cycles for operands whose exponents are far apart, 1066 at
-most, where 2115. The debug link stays version `0x10`.
+runs a step of `MUL` in 13 cycles, where 18, it takes two steps of
+`DIV`, `SQRT`, and `FMOD` in a cycle, and it shifts a value by any
+distance in a cycle, where by 16, 4, or 1 bit. Of the commands that a
+program writes, `ADD` and `SUB` take some 14 cycles whatever the
+distance of the exponents, where 17 to 26, `ITOF` 13 and `FTOI` 12,
+where 18 to 22, `MUL` 3 cycles less, `XMUL` 11, and `DIV` and `SQRT`
+30, some 41 and 40, where 71 and 70. `FMOD` takes half the cycles for
+operands whose exponents are far apart, 1066 at most, where 2115. The
+debug link stays version `0x10`.
 
 The entries of routines and the heads of loops are at even addresses
 (#234), which the pipelined core reaches with no lost cycle. The
@@ -91,9 +94,9 @@ game fits its frame as on the board.
 - **The FPU is faster** (#164), and its ports are unchanged, so a
   system builds it as before. A call with typical operands takes these
   cycles in the mean, from its command to the ACK of the read of
-  `FPU_STATUS` after it: `HYPOT` 217, where 425, `SIN` 607, where 869,
-  `TAN` 810, where 1152, `LN` 543, where 736, `EXP` 501, where 676,
-  and `POW` 1871, where 2525. doc/HISTORY.md has each function.
+  `FPU_STATUS` after it: `HYPOT` 208, where 425, `SIN` 541, where 869,
+  `TAN` 738, where 1152, `LN` 501, where 736, `EXP` 455, where 676,
+  and `POW` 1741, where 2525. doc/HISTORY.md has each function.
 - **The results and flags of a function are those of `V3.2`**, in the
   emulator and on the cores. A program runs the same on a system with
   the FPU of an earlier release, such as NiceMonMEGA65 until it
@@ -118,19 +121,18 @@ game fits its frame as on the board.
   With 50 ms alone, they could come only some 13 ms late on a device
   that takes 2048 samples at a time.
 - **A watchdog may wait less.** The FPU's longest command, `TAN` of a
-  huge argument, takes 4571 cycles, where 6108, and `DIGITS` 2603,
+  huge argument, takes 3931 cycles, where 6108, and `DIGITS` 2366,
   where 3182. A pause and a step of the debug link wait that long.
-- **Timing**, out of context on the MEGA65, on 2026-12-03. The FPU
-  leaves 0.597 ns on its own paths in the default flow, where its
-  budget is 1.0 ns, and 0.739 ns in the timing flow, where it left
+- **Timing**, out of context on the MEGA65, on 2026-12-09. The FPU
+  leaves 0.919 ns on its own paths in the default flow, where its
+  budget is 1.0 ns, and 0.798 ns in the timing flow, where it left
   0.460 and 0.811 ns. Over the seven orders of its functions of `make
-  timing-spread UNIT=fpu`, the medians are 1.187 and 0.794 ns, where
+  timing-spread UNIT=fpu`, the medians are 1.014 and 0.831 ns, where
   1.026 and 0.879, each moved by less than the range of its runs. The
-  budget lies inside the range of the default flow, and 0.048 ns above
-  that of the timing flow: 4 and 0 of the 7 runs meet it, where 4 and
-  1. It still meets 100 MHz. The FPU takes 11055 LUTs and 2976
-  registers, where 10090 and 2919, and its 5.5 block RAMs. The cores
-  are unchanged.
+  budget lies inside the range of each flow: 4 and 1 of the 7 runs
+  meet it, as they did. It still meets 100 MHz. The FPU takes 11035
+  LUTs and 2977 registers, where 10090 and 2919, and its 5.5 block
+  RAMs. The cores are unchanged.
 
 **Specification and documents**
 
@@ -151,8 +153,9 @@ game fits its frame as on the board.
 - MICROARCH.md, hdl/README.md, bench/README.md, runtime/README.md,
   and translator/README.md follow with the cycles.
 - HISTORY.md has the steps of the functions, the cycles of a step,
-  and `DIV`, `SQRT`, and `FMOD` with one step in a cycle, as they were
-  in `V3.2`, function by function, with the FPU's timing.
+  `DIV`, `SQRT`, and `FMOD` with one step in a cycle, and the shifts
+  of 16, 4, or 1 bit in a cycle, as they were in `V3.2`, function by
+  function, with the FPU's timing.
 - DEVICES.md §1.6 has the span of 64 steps for the reads of the
   counters (#236).
 - DEVICES.md §8 and demo/README.md say that NiceMonMEGA65 shows all 32
@@ -262,13 +265,13 @@ game fits its frame as on the board.
 
 **Benchmarks**
 
-- `float.c` takes 513776 cycles on the pipelined core, where 555477,
-  and 279156 with `--inline-fpu`, where 315206, which now saves 46%.
-  Of that, the FPU (#164) takes it to 522079 and 279300, and `.ALIGN`
-  (#234) the rest.
-- The cycle model's averages for the FPU are `--fpu-op 13` and
-  `--fpu-long 42`, where 16 and 72. `make cycles` gives 514749 and
-  265920: `float.c` within 1% of the core, and within 5% with
+- `float.c` takes 507701 cycles on the pipelined core, where 555477,
+  and 270513 with `--inline-fpu`, where 315206, which now saves 47%.
+  Of that, `.ALIGN` (#234) saves 8303 and 144 cycles, and the FPU
+  (#164) the rest.
+- The cycle model's averages for the FPU are `--fpu-op 12` and
+  `--fpu-long 42`, where 16 and 72. `make cycles` gives 507098 and
+  257180: `float.c` within 1% of the core, and within 5% with
   `--inline-fpu`, where 4%.
 - With `.ALIGN 2` (#234), `bench.c` takes 2315385 cycles on the
   pipelined core, where 2333026, `hand.nasm` 1239255, where 1246245,
@@ -305,20 +308,34 @@ game fits its frame as on the board.
   unit takes some d / 2 + 8 cycles, where d + 8: 12 for 8 bits, where
   16, and 31 for 47, where 54. A call of C's `fmod` with operands
   within a few octaves gains 0 to 4 cycles.
-- A step of `ADD`, `SUB`, or `MUL` takes 13 cycles, where 18, of
-  `XMUL` 26, where 39, and of `SQRT` 35, where 67. The most cycles of
-  `tb_fpu` are 31 for `ADD`, `SUB`, and `MUL`, where 32, 61 for
-  `XMUL`, where 68, 54 and 49 for `DIV` and `SQRT`, where 83 and 79,
-  64 for `ISQRT`, where 97, 1066 for `FMOD`, where 2115, 4571 for
-  `TAN`, where 6108, 1999 for `POW`, where 2674, and 355 for `HYPOT`,
-  where 498. hdl/README.md has each command, and `tb_fpu` bounds
-  `FMOD` and each function 20% above its most.
+- The unit shifts its accumulator by any distance in a cycle, where it
+  shifted 16, 4, or 1 bit (#164). `ADD` and `SUB` keep the smaller
+  operand there, so that one shifter to the right serves their
+  alignment, the conversions to an integer, and a subnormal result. To
+  the left, the unit normalizes by one bit at once, and by more in the
+  cycle after, by the count of the zero bits above the top bit, which
+  a register holds from the cycle before, so that the count and the
+  shift do not wait for each other. Only the significand of a
+  subnormal operand is still shifted 16, 4, or 1 bit in a cycle.
+  `1000000 + 1` takes 14 cycles from the bus, where 18 before the
+  shifter and 21 in `V3.2`, and the FPU is 20 LUTs smaller for it.
+- A step of `MUL` takes 13 cycles, where 18, of `ADD` or `SUB` 9, and
+  11 where the result is shifted left by more than a bit, where 14 to
+  21, of `XMUL` 26, where 39, and of `SQRT` 35, where 67. The most
+  cycles of `tb_fpu` are 26 for `ADD` and `SUB` and 30 for `MUL`,
+  where 32, 53 for `XMUL`, where 68, 51 and 47 for `DIV` and `SQRT`,
+  where 83 and 79, 58 for `ISQRT`, where 97, 1066 for `FMOD`, where
+  2115, 3931 for `TAN`, where 6108, 1836 for `POW`, where 2674, and
+  339 for `HYPOT`, where 498. hdl/README.md has each command, and
+  `tb_fpu` bounds `FMOD` and each function 20% above its most.
 - `tb_fpu_unit` runs `MULERR` once more after `MUL` of the same
   operands, with `keep_i`: 752750 results, where 654062. A third run
   checks `DIV`, `FMOD`, and `SQRT` on every operand or pair of a
   format whose precision is odd, as that of binary64 is, which decides
   where `DIV` and `SQRT` take their step more, and the divisor of
-  `FMOD`: 197376 results.
+  `FMOD`: 197376 results. The run of binary64 ends with every distance
+  of each shift at that width, with the bit that decides the rounding
+  at each place of an alignment: 121632 results, where 114761.
 
 ## V3.2 (2026-12-03)
 

@@ -17,7 +17,8 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
   `doc/review/` records how decisions were reached; ISA.md supersedes it.
 - `doc/DEVICES.md`: the devices that the emulator maps into the I/O range
   (console, math unit, counters, SD card, network station,
-  Ethernet frames, clock, FPU, sound). ISA.md reserves the range and defines no device.
+  Ethernet frames, clock, FPU, sound), and below it the screen with its
+  modes, the font, the sprites, and the keys held down. ISA.md reserves the range and defines no device.
   ISA.md wins over it.
 - `doc/TOOLCHAIN.md`: the tools, what each reads and writes, the steps
   that build a program, how the tools use each other, and the compilers

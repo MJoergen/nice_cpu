@@ -29,13 +29,16 @@ const usage =
     \\Runs the program from address 0 until it halts, then prints the
     \\registers. A write to 0xFFFFFF00 prints its low byte on stdout. A read
     \\of 0xFFFFFF00 returns the next byte of stdin plus 0x100, or 0x200 after
-    \\the end of the input. The read counter is at 0xFFFFFF01, the math
-    \\unit at 0xFFFFFF20-0xFFFFFF3F, the performance counters at 0xFFFFFF40-0xFFFFFF7F, the
-    \\floating-point unit at 0xFFFFFF88-0xFFFFFF8F, the sound at
-    \\0xFFFFFF08-0xFFFFFF0F, the SD card controller
+    \\the end of the input. The read counter is at 0xFFFFFF01, the sound at
+    \\0xFFFFFF08-0xFFFFFF0F, the frame counter at 0xFFFFFF10, the math unit
+    \\at 0xFFFFFF20-0xFFFFFF3F, the performance counters and the clock at
+    \\0xFFFFFF40-0xFFFFFF7F, the screen's mode word at 0xFFFFFF87, the
+    \\floating-point unit at 0xFFFFFF88-0xFFFFFF8F, the SD card controller
     \\at 0xFFFFFFA0-0xFFFFFFAF, the network station's registers at
     \\0xFFFFFFB0-0xFFFFFFBF, and the port for Ethernet frames at
-    \\0xFFFFFFC0-0xFFFFFFCF.
+    \\0xFFFFFFC0-0xFFFFFFCF. Below them are the screen at 0xFFFF0000, the
+    \\font at 0xFFFE0000, the sprites and the palettes at 0xFFFD0000, and
+    \\the keys held down at 0xFFFC0000.
     \\
     \\Options:
     \\  -t, --trace          Print one line per instruction.

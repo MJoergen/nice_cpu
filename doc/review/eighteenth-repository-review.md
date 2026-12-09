@@ -261,6 +261,8 @@ So the idea was dropped on a saving twice what it was, and by chance the entry's
 
 **Fix:** "the screen with its three modes and its sprites" and "the keys held down" in README.md, "sprites, and keys held down" in the other two, and a sentence in the usage text.
 
+**Resolved.** README.md has "the screen of 80×32 characters with its chunky and bitmap modes and its sprites, the keys held down", and the row of doc/README.md and the line of CLAUDE.md name, below the I/O range, the screen with its modes, the font, the sprites, and the keys held down. niceemu's usage text lists the devices of the I/O range in the order of their addresses, with the frame counter, the clock, and the screen's mode word, and then the screen, the font, the sprites with the palettes, and the keys held down, each with its address.
+
 ### 3.5 bench/README.md: the two counts do not agree "to the cycle"
 
 Lines 463 to 469: "Both programs have the same cycles in each phase by both counts … Every other group of the translated program agrees to the cycle." `make -C bench compare`:

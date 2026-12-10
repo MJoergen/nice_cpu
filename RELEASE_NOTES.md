@@ -45,7 +45,7 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V3.3 (2026-12-09)
+## V3.3 (2026-12-10)
 
 The functions of the FPU take fewer cycles on the cores (#164): `HYPOT`
 53% fewer, `SIN`, `COS`, and `TAN` 41 to 43%, and the others 35 to 38%,

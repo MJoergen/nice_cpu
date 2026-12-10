@@ -25,17 +25,17 @@ On the unchanged tree, in the scratch copies, these ran and pass: `make test` in
 
 No finding is in the behavior of a core or of the emulator. One is at the edge of a tool's: `--frames` leaves the files of an earlier, longer run in its directory, and the README's recipe would join them to the new frames (§4.4).
 
-**Every finding but one is closed** on `dev-V3.3`, with a commit for each, and a **Resolved** paragraph under each. The release steps that a commit can do are done: the notes of `V3.3`, with their three lines and the figures of `V3.2` (§1.1), the table of board tags (§1.2), the version (§1.3), and the README's files (§1.4). The sentences and figures of §2 are right. So are the older ones of §3: DEVICES.md §8 says what the board has from its `V3.1` and its `V3.2`, the formal checks cover the devices, the saving of `K` and `PICK` is counted once, and the lists of devices have the sprites and the keys. What no document said is said: what the five issues decided against (§4.1), who follows the rule of `.ALIGN 2` and which files it leaves out (§4.2), the PNG files and the keys (§4.3), `--frames` and a directory that holds files (§4.4), the FPU's worst paths (§4.5), and the smaller gaps (§4.6, §4.7).
+**Every finding is closed**, with a **Resolved** paragraph under each: all but one on `dev-V3.3`, with a commit for each, and §1.5 in the milestone. The release steps that a commit can do are done: the notes of `V3.3`, with their three lines and the figures of `V3.2` (§1.1), the table of board tags (§1.2), the version (§1.3), and the README's files (§1.4). The sentences and figures of §2 are right. So are the older ones of §3: DEVICES.md §8 says what the board has from its `V3.1` and its `V3.2`, the formal checks cover the devices, the saving of `K` and `PICK` is counted once, and the lists of devices have the sprites and the keys. What no document said is said: what the five issues decided against (§4.1), who follows the rule of `.ALIGN 2` and which files it leaves out (§4.2), the PNG files and the keys (§4.3), `--frames` and a directory that holds files (§4.4), the FPU's worst paths (§4.5), and the smaller gaps (§4.6, §4.7).
 
 Three checks are new, so that three of the findings do not come back unseen. `runtime/test/alignrule.py` checks the rule of `.ALIGN 2` in the four files of the runtime and in the two hand-written benchmarks, in `make test` of each (§4.2). `release.py tag` and `section` refuse a tag when the emulator's README names the files of another, and `make -C release test` compares the two (§1.4). `release.py preflight` sees a sentence that waits for a closed issue at any distance between its "yet" and the issue (§3.1). No fix changes what a core, the emulator, the assembler, or the translator does with a program. niceemu's usage text names more devices (§3.4).
 
-One issue came of the review: #242, whether `--frames` should refuse a directory that holds frames (§4.4). §1.5 is open: the milestone of #236 and #237 is the user's to set.
+One issue came of the review: #242, whether `--frames` should refuse a directory that holds frames (§4.4). #236 and #237 are in the milestone `V3.3` (§1.5).
 
 What the fixes cost, and what they left. A sentence that cites an issue of another repository for what a board has must now be worded without a "yet", an "until", or a "so far" before the issue, or `preflight` warns of it once the issue is closed (§3.1). The times of the cores' runs in GHDL, beside those in nvc that §3.6 measured, were not measured again. The date of the `V3.3` section is the day of these fixes.
 
 On the result `make test` passes, with 1898 lines of `PASS`, and so do every `make typecheck`, `make -C hdl lint`, `make -C doc/intro pdfcheck`, and `release.py figures`. `make -C emulator window-test` passes its 17 tests in a copy of the tree. Not run: `make -C hdl formal`, `make slow`, and `make timing`, as the fixes change no VHDL but the comment at the head of `tb_fpu_unit.vhd`, and `make wasmcheck` and `make ymfmcheck`, which the fixes do not touch.
 
-What is left is the release's: the milestone of #236 and #237, the push of `dev-V3.3`, a green CI run on the new head, as CI has not run on the fixes, and `release.py check`, whose stamp is `V3.2`'s. `release.py preflight` on the head fails only on the branch and on `origin/main`, as it does before a release starts, and warns of nothing.
+What is left is the release's: the push of `dev-V3.3`, a green CI run on the new head, as CI has not run on the fixes, and `release.py check`, whose stamp is `V3.2`'s. `release.py preflight` on the head fails only on the branch and on `origin/main`, as it does before a release starts, and warns of nothing.
 
 ## 1. The release
 
@@ -85,6 +85,8 @@ emulator/README.md lines 14, 18, 19, 28, and 29: "The files of V3.1 are:", `nice
 The milestone `V3.3` has 6 closed issues and none open. #236 (the span of 64 steps) and #237 (the silence ahead of the sound) were closed on 2026-12-04 by commits of this branch, and the notes cite both, but neither is in the milestone.
 
 **Fix:** the milestone `V3.3` for both, the user's to set.
+
+**Resolved.** Both are in the milestone `V3.3` since 2026-12-10, at the user's word. It has 8 closed issues and none open, and the notes cite each of the 8.
 
 ## 2. What the documents say that is not so
 

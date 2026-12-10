@@ -949,12 +949,14 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
         };
         const lowest = try load(arena, &cpu, opts.path, text);
         // The processor starts at 0. A program that loads nothing there,
-        // such as one of nicebuild --monitor at 0x8000, would run through
-        // the empty words up to it, return to nowhere, and never stop. With
-        // --link the processor starts held, and the host starts it.
+        // such as one of nicebuild --monitor at 0x8000, or routines of
+        // nicebuild --entries, would run through the empty words up to it,
+        // return to nowhere, and never stop. With --link the processor
+        // starts held, and the host starts it.
         if (lowest != 0 and opts.link == null) {
             std.debug.print("niceemu: {s} loads nothing at 0, where the processor starts; its lowest word is at {x:0>8}, and" ++
-                " a program of nicebuild --monitor runs behind a monitor (runtime/ABI.md)\n", .{ opts.path, lowest });
+                " a program of nicebuild --monitor runs behind a monitor, and routines of --entries after their host" ++
+                " (runtime/ABI.md)\n", .{ opts.path, lowest });
             return error.Load;
         }
     }

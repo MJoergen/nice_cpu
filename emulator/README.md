@@ -78,7 +78,8 @@ The program is loaded, the processor is reset (PC = 0) and it runs until it
 halts. A program that loads no word at 0 is refused with status 1, unless
 `--link` is given: a program of `nicebuild.py --monitor`, at `0x8000`,
 runs behind a monitor, such as the stand-in `runtime/test/monitor.nasm`
-(runtime/ABI.md, "Programs under a monitor"). Then the emulator prints why it stopped, the number of steps, and the
+(runtime/ABI.md, "Programs under a monitor"), and routines of
+`nicebuild.py --entries` after their host ("Routines for a host", there). Then the emulator prints why it stopped, the number of steps, and the
 registers. A step is one instruction, or a wait step of a skip of
 `TIME_SKIP` with `--step-time` (Skipping time below). The PC printed after
 a halt is the address after the halting instruction. If the step limit

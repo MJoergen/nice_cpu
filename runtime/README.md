@@ -20,7 +20,7 @@ Zig, or Rust program by itself ([translator README](../translator/README.md)).
 | `start_wasm_trap.nasm` | `start_wasm.nasm` with its trap vector holding the trap report below. |
 | `start_mon.nasm`, `start_wasm_mon.nasm`, `start_wasm_trap_mon.nasm` | The same three for a program that a monitor in ROM runs (ABI.md, "Programs under a monitor"): at `0x8000`, above the ROM, on the monitor's stack, with the monitor's putc routine in `___putc_vector`, and returning to the monitor instead of halting. |
 | `lib.nasm` | The runtime routines in assembly, except those below. It holds no word that is written: the vectors it jumps through are in the start-up files. |
-| `trapmsg.nasm` | The trap report below. It goes after `lib.nasm`, and only with `start_wasm_trap.nasm` or `start_wasm_trap_mon.nasm`. |
+| `trapmsg.nasm` | The trap report below. It goes after `lib.nasm`, and only with start-up code whose trap vector holds it: `start_wasm_trap.nasm`, `start_wasm_trap_mon.nasm`, or that of routines for a host (Joining a program). |
 | `colors.nasm` | The names of the screen's colors (below), `.EQU`s with no code. A program that wants them joins it, before or after itself. `lib.nasm` does not have them, as the demo and other programs do not join it. |
 | `muldiv_mpu.nasm` | The routines that the math unit of DEVICES.md §2 does: `__mul`, `__div`, `__mod`, `__udiv`, `__umod`, and their `64` versions, the bit counts `__clz`, `__ctz`, and `__popcnt`, and `_nice_isqrt64`, with the math unit. |
 | `muldiv_soft.nasm` | The same routines in software, for a system without the math unit. |
@@ -35,7 +35,9 @@ files with `cat`, in this order:
 
 1. One start-up file: `start.nasm`, `start_wasm.nasm`, or
    `start_wasm_trap.nasm`, or its `_mon` version for a program under a
-   monitor.
+   monitor. Routines that a host calls (ABI.md, "Routines for a host")
+   have no file here: their start-up code holds their names, so
+   `nicebuild.py --entries` writes it.
 2. The program's own files, in any order: hand-written assembly files,
    compiled units (ABI.md), and the translated wasm module, if there is
    one.
@@ -44,8 +46,9 @@ files with `cat`, in this order:
    unit and for a program translated with `--no-mpu`.
 5. `float_fpu.nasm`, if the program uses floats or a function of
    `math.h` that it holds.
-6. `trapmsg.nasm`, with `start_wasm_trap.nasm` or
-   `start_wasm_trap_mon.nasm`.
+6. `trapmsg.nasm`, with `start_wasm_trap.nasm`,
+   `start_wasm_trap_mon.nasm`, or the start-up code of routines for a
+   host, unless they are built with `--no-trap-report`.
 
 A `JMP` or a `CALL` to a label reaches 2²⁰ words either way (ISA.md
 §5.3), and niceasm reports a target that is farther. A translated

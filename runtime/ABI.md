@@ -174,6 +174,30 @@ The start-up code also holds the two words that the runtime library jumps throug
 
 So the start-up code does not set SP: it saves it and jumps to `main` with `JMP _main`, a tail call, so that `main` returns to the monitor with `MOVE PC, @SP++`, with its return value in R1, instead of the start-up code executing `HALT`, which would stop the processor until reset. `exit(status)` restores the saved SP and returns the same way, from anywhere, with the status in R1. On either return the monitor may rely on SP and R1 and on nothing else: `exit` discards the frames below it, so R7–R12 are not restored, and the flags, F1, F0, and U may have changed. A wasm trap halts the processor, as elsewhere, after the trap report's line through `___putc_vector` if the program has the report; a program that wants the monitor back instead stores a handler of the monitor's in `___wasm_trap_vector` ([WASM.md](../translator/WASM.md)). The program may use nothing below `0x8000`: a write to the ROM is dropped, so a stack or data there is lost. What else the monitor offers, such as its routines, is documented with the monitor; a program calls them through stubs in a file of the monitor's, joined with the program. `nicebuild.py --monitor` builds such a program ([translator README](../translator/README.md)).
 
+**Routines for a host.** A program that is running may load a file of functions beside itself and call them, as the BASIC of [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65) does with its `USR`. The program is the host, and the functions are its routines. The file is assembled at an address that the host gives it, and its start-up code begins there with a table of entries, one word for each function: entry *i*, counted from 0, is at that address plus *i*. The host calls an entry as it would call the function, by the rules above, with the arguments in R1–R4 and on the stack, and it gets R7–R13 back. So the host needs to know the address and the order of the functions, and nothing else of the file. There is no `main`.
+
+The host's loader puts the image in memory, which initializes the static data, as a monitor's loader does. A wasm module must also be started, with `___wasm_start` ([WASM.md](../translator/WASM.md)), before a function of it runs, and no call of the host's marks that moment. So each entry sees to it. For a function `f` in a file at `0xB000`:
+
+                    .ORG    0xB000
+    ___entry.f
+                    JMP     ___entries.0    ; the entry of f, at 0xB000
+                    ...
+                    .ALIGN  2
+    ___entries.0
+                    TST     @___entries.ready
+            ?Z      CALL    ___entries.start
+                    JMP     _f              ; a tail call: f returns to the host
+
+`___entries.ready` is a word of the start-up code that is 0 in the image. While it is 0, the entry calls `___entries.start`, which calls `___wasm_start` with R1–R4, the arguments, kept, and then stores 1 in the word. So the module starts at the first call of an entry after a load, whichever entry it is, and a new load starts it again. Until then, the static data, the module's memory, and its globals keep their values from call to call. Once the module has started, an entry takes 4 steps: the table's jump, the test, the call that is skipped, and the jump to the function. The code of each entry has `.ALIGN 2` before it, as a routine has (Runtime routines), as it runs at each call.
+
+- The routines run on the host's stack, and the host says how much room it has. A wasm module's own stack is in its memory, and so in the room of the file.
+- `_exit` is a `HALT`, with the status in R1, as in the start-up code at 0. A routine returns to its host by returning. A return to the host from anywhere, as `exit` returns to a monitor, would leave R7–R12 changed, and a host relies on them, as any caller of a function does.
+- A wasm trap halts the processor, as elsewhere, after the trap report's line if the file has the report.
+- `___putc_vector` holds `___console_putc`. The arguments take R1–R4, so no register carries a putc routine of the host's, as R1 does under a monitor. So the output of `nice_putc`, `nice_print`, the C library, and the trap report goes to the console, and a host that writes a screen through a routine of its own does not show it.
+- A file that wants its host's putc routine, or a trap handler of the host's, stores it in the vector with a routine in assembly, joined with the file. A constructor of a C module may call that routine: `___wasm_start` runs the constructors, and so at the first call.
+
+`nicebuild.py --entries` builds such a file, and writes its start-up code ([translator README](../translator/README.md#routines-for-a-host)).
+
 **Example.** This function and call:
 
     int f(int a, int b, int c, int d, int e) { return a + e; }

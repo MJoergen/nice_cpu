@@ -58,6 +58,12 @@ A monitor is a program in a ROM at address 0 that loads a program at
 builds a program for one: it picks the `_mon` start-up file
 ([ABI.md](../runtime/ABI.md), Programs under a monitor).
 
+A host is a program that loads a file of functions beside itself and
+calls them, as NiceMonMEGA65's BASIC does with `USR`.
+`nicebuild.py --entries ADDR --export NAME` builds such a file: it
+writes the start-up code, a table of entries at ADDR, in place of a
+start-up file ([ABI.md](../runtime/ABI.md), Routines for a host).
+
 **How the tools use each other.**
 
 - `niceemu` runs the `.bin` files that `niceasm` writes. Its probe programs

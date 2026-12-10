@@ -11,6 +11,7 @@ Usage: nicebuild.py [-o output.bin] [-O LEVEL] [-I DIR] [-D MACRO[=VALUE]]
                     [--stack BYTES] [--memory BYTES] [--no-mpu] [--inline-fpu]
                     [--no-bounds-checks] [--trust-alignment] [--byte-windows] [--memory-pages N] [--asm FILE]...
                     [--memory-bytes BYTES] [--no-trap-report] [--monitor] [--ram ADDR]
+                    [--entries ADDR --export NAME...] [--limit ADDR]
                     [--symbols] [--keep]
                     input.c... | input.zig | input.rs
 """
@@ -24,7 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import List, Set
+from typing import List, Optional, Set
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -99,6 +100,98 @@ def uses_float_library(float_nasm: str, program: str) -> bool:
     return bool(float_labels(float_nasm) & used)
 
 
+def address(option: str, text: Optional[str]) -> Optional[int]:
+    """The address that an option was given, decimal or hex with 0x, or None
+    without the option."""
+    if text is None:
+        return None
+    hexadecimal = re.fullmatch(r"0[xX]([0-9A-Fa-f]+)", text)
+    value = int(hexadecimal.group(1), 16) if hexadecimal else int(text) if re.fullmatch(r"[0-9]+", text) else -1
+    if not 0 <= value < 1 << 32:
+        sys.exit(f"nicebuild: {option} must be an address, decimal or hex with 0x, up to 0xFFFFFFFF,"
+                 f" not {text}")
+    return value
+
+
+def exported_functions(program: str) -> Set[str]:
+    """The names of the functions that the translated program exports. An
+    exported function or global has the label _name on a line of its own
+    (WASM.md), and a function's own label, W.fN, follows it, after the
+    function's other names, where a global's is W.gN."""
+    names: Set[str] = set()
+    group: List[str] = []
+    for line in program.splitlines() + [""]:
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", line):
+            group.append(line)
+            continue
+        if any(re.fullmatch(r"W\.f\d+", label) for label in group):
+            names.update(label[1:] for label in group if label.startswith("_"))
+        group = []
+    return names
+
+
+def asm(label: str = "", cond: str = "", op: str = "", args: str = "", comment: str = "") -> str:
+    """A line of NICE assembly in the columns of CONTRIBUTING.md: the label
+    in 0, the condition in 8, the mnemonic in 16, the operands in 24, and
+    the comment in 40, or after one space where the code reaches it."""
+    code = f"{label:<8}{cond:<8}{op:<8}{args}".rstrip()
+    if comment:
+        code = (code.ljust(40) if len(code) < 40 else code + " ") + "; " + comment
+    return code + "\n"
+
+
+def entries_start(addr: int, names: List[str], report: bool) -> str:
+    """The start-up code of --entries, for routines that a host calls
+    (ABI.md, "Routines for a host"): the table of entries at addr, one
+    jump for each of the names, the code of each entry, which starts the
+    module at the first call after a load, and what every start-up file
+    defines, _exit and the two vectors, whose trap vector holds the trap
+    report if report."""
+    out = [f"; Start-up code for routines that a host calls (ABI.md, \"Routines for a\n"
+           f"; host\"), as nicebuild.py --entries 0x{addr:08X} makes it.\n\n"
+           f"; The table of entries, one word for each function: the host calls the\n"
+           f"; entry at 0x{addr:08X} + i as a function of ABI.md.\n",
+           asm(op=".ORG", args=f"0x{addr:08X}")]
+    for i, name in enumerate(names):
+        out += [f"___entry.{name}\n", asm(op="JMP", args=f"___entries.{i}", comment=f"0x{addr + i:08X}")]
+    out.append("\n; The code of an entry: it starts the module at the first call after a\n"
+               "; load, and then jumps to its function, a tail call, so the function\n"
+               "; returns to the host. An entry takes 4 steps once the module has started.\n")
+    for i, name in enumerate(names):
+        out += [asm(op=".ALIGN", args="2"), f"___entries.{i}\n",
+                asm(op="TST", args="@___entries.ready"),
+                asm(cond="?Z", op="CALL", args="___entries.start"),
+                asm(op="JMP", args=f"_{name}")]
+    out.append("\n; ___entries.start: calls ___wasm_start, which may change R1-R6, with the\n"
+               "; arguments of the entry's call, R1-R4, kept. Then it sets\n"
+               "; ___entries.ready, so a trap in ___wasm_start leaves the module to start\n"
+               "; again. The word is 0 in the image, so a load starts the module again.\n"
+               "___entries.start\n")
+    out += [asm(op="PUSH", args=f"R{r}") for r in (1, 2, 3, 4)]
+    out += [asm(op="CALL", args="___wasm_start"), asm(op="MOVE", args="@___entries.ready, 1")]
+    out += [asm(op="POP", args=f"R{r}") for r in (4, 3, 2, 1)]
+    out += [asm(op="RET"), "___entries.ready\n", asm(op=".DAT", args="0")]
+    out.append("\n; exit: halts with the status in R1. A routine returns to its host by\n"
+               "; returning (ABI.md).\n" + asm(label="_exit", op="HALT"))
+    out.append("\n; The vectors that lib.nasm jumps through (ABI.md), as the other start-up\n"
+               "; files have them: the trap vector holds "
+               + ("the trap report of trapmsg.nasm,\n" if report else "the default handler of lib.nasm,\n")
+               + "; and the putc vector ___console_putc of lib.nasm, which writes the console.\n"
+               "___wasm_trap_vector\n" + asm(op=".DAT", args="___trap_report" if report else "___wasm_trap")
+               + "___putc_vector\n" + asm(op=".DAT", args="___console_putc"))
+    return "".join(out)
+
+
+def program_end(sym: str) -> int:
+    """The address of ___program_end in the assembler's file sym: the word
+    after the program, which --limit joins as its last line."""
+    for line in read(sym).splitlines():
+        addr, label = line.split(" ", 1)
+        if label == "___program_end":
+            return int(addr, 16)
+    sys.exit("nicebuild: the assembler's symbols lack ___program_end")
+
+
 def write_symbols(sym: str, program: str, output: str) -> None:
     """Writes the labels of the assembler's file sym to output, but with the
     name of each wasm function, from the comment before it in program, in
@@ -120,13 +213,18 @@ def compile_wasm(lang: str, args: argparse.Namespace, wasm: str) -> None:
     static data, so that nicewasm can reserve the memory up to there
     (README.md)."""
     heap = ["--export=__heap_base"] if args.ram is not None or args.memory_bytes is not None else []
+    # A program exports main. Routines for a host export their entries, and
+    # __wasm_call_ctors, so that ___wasm_start calls the constructors once:
+    # without that export, wasm-ld wraps each exported function in one that
+    # calls them first, at every call (WASM.md, Start-up).
+    exports = args.exports + ["__wasm_call_ctors"] if args.entries is not None else ["main"]
     if lang == "c":
         run([os.environ.get("CLANG", "clang"), "--target=wasm32", "-mbulk-memory", "-mtail-call",
              f"-O{args.opt or '2'}", "-ffreestanding",
              "-nostdlibinc", "-isystem", os.path.join(LIBC, "include"),
              *[f"-I{d}" for d in args.includes], *[f"-D{d}" for d in args.defines],
              *(["-Wl,--allow-undefined"] if args.asm else []),
-             "-nostdlib", "-Wl,--no-entry", "-Wl,--export=main", "-Wl,--stack-first",
+             "-nostdlib", "-Wl,--no-entry", *[f"-Wl,--export={e}" for e in exports], "-Wl,--stack-first",
              *[f"-Wl,{h}" for h in heap],
              f"-Wl,-z,stack-size={args.stack or 4096}", f"-Wl,--initial-memory={args.memory}",
              "-o", wasm, *args.inputs, os.path.join(LIBC, "libc.a")])
@@ -190,6 +288,14 @@ def main() -> None:
     ap.add_argument("--ram", type=lambda v: int(v, 0), metavar="ADDR",
                     help="build a program whose code runs from a ROM: pass --ram ADDR to "
                     "nicewasm, which puts the words the program writes in RAM from ADDR")
+    ap.add_argument("--entries", metavar="ADDR",
+                    help="build routines for a host, which loads them at ADDR and calls them "
+                    "(runtime/ABI.md): the start-up code is a table of jumps at ADDR, one word "
+                    "for each --export in turn, and each starts the module at the first call")
+    ap.add_argument("--export", dest="exports", action="append", default=[], metavar="NAME",
+                    help="with --entries: a function of the table, which the module exports; repeatable")
+    ap.add_argument("--limit", metavar="ADDR",
+                    help="fail if the program has a word, reserved ones included, at ADDR or above")
     ap.add_argument("--symbols", action="store_true",
                     help="write the labels to a .sym file next to the output, with the "
                     "functions of the program by name, for niceemu --symbols")
@@ -216,6 +322,35 @@ def main() -> None:
     if args.ram is not None and args.memory_pages is not None:
         sys.exit("nicebuild: --ram and --memory-pages do not go together: the memory of code"
                  " in a ROM cannot grow")
+    entries = address("--entries", args.entries)
+    limit = address("--limit", args.limit)
+    if entries is None and args.exports:
+        sys.exit("nicebuild: --export needs --entries, whose table it adds a function to")
+    if entries is not None:
+        if not args.exports:
+            sys.exit("nicebuild: --entries needs an --export for each function of its table")
+        if args.monitor:
+            sys.exit("nicebuild: --entries and --monitor do not go together: a program under a"
+                     " monitor has one entry, main")
+        if args.ram is not None:
+            sys.exit("nicebuild: --entries and --ram do not go together: a host loads its"
+                     " routines into RAM")
+        if args.memory_pages is not None:
+            sys.exit("nicebuild: --entries and --memory-pages do not go together: the memory of"
+                     " routines is reserved only in part, and cannot grow")
+        for i, name in enumerate(args.exports):
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+                sys.exit(f"nicebuild: --export {name}: the name gets no label, as it starts with _"
+                         " or is not a C identifier")
+            if name in args.exports[:i]:
+                sys.exit(f"nicebuild: --export {name} is given twice")
+        # The whole initial memory after the code is more than a host has
+        # room for beside itself, so only its start is reserved.
+        if args.memory_bytes is None:
+            args.memory_bytes = "auto"
+    if limit is not None and args.ram is not None:
+        sys.exit("nicebuild: --limit and --ram do not go together: the words that code in a ROM"
+                 " writes end at ___wasm_ram_end")
     for path in args.asm:
         if not os.path.isfile(path):
             sys.exit(f"nicebuild: {path}: No such file or directory")
@@ -260,8 +395,16 @@ def main() -> None:
         # The order of ABI.md: start-up, program, runtime, muldiv, and the
         # float library, float_fpu.nasm, if the program calls it.
         program = read(prog)
-        start = "start_wasm" + ("" if args.no_trap_report else "_trap") + ("_mon" if args.monitor else "") + ".nasm"
-        parts = [read(os.path.join(RUNTIME, start)), program, *[read(f) for f in args.asm],
+        if entries is not None:
+            for name in args.exports:
+                if name not in exported_functions(program):
+                    sys.exit(f"nicebuild: --export {name}: the module exports no function of that name")
+            start_code = entries_start(entries, args.exports, not args.no_trap_report)
+        else:
+            start = ("start_wasm" + ("" if args.no_trap_report else "_trap")
+                     + ("_mon" if args.monitor else "") + ".nasm")
+            start_code = read(os.path.join(RUNTIME, start))
+        parts = [start_code, program, *[read(f) for f in args.asm],
                  read(os.path.join(RUNTIME, "lib.nasm")),
                  read(os.path.join(RUNTIME, "muldiv_soft.nasm" if args.no_mpu else "muldiv_mpu.nasm"))]
         float_nasm = read(os.path.join(RUNTIME, "float_fpu.nasm"))
@@ -269,13 +412,27 @@ def main() -> None:
             parts.append(float_nasm)
         if not args.no_trap_report:
             parts.append(read(os.path.join(RUNTIME, "trapmsg.nasm")))
+        if limit is not None:
+            parts.append("; The word after the program, for nicebuild.py --limit.\n___program_end\n")
         full = os.path.join(tmp, "full.nasm")
         with open(full, "w", encoding="latin-1", newline="") as f:
             f.write("".join(p if p.endswith("\n") else p + "\n" for p in parts))
 
+        # The program is assembled beside the other files, so that one that
+        # passes --limit leaves no output.
         sym = os.path.join(tmp, "full.sym")
-        run([python, os.path.join(ROOT, "assembler", "niceasm.py"), "-o", out,
-             *(["--symbols", sym] if args.symbols else []), full])
+        binary = os.path.join(tmp, "full.bin")
+        run([python, os.path.join(ROOT, "assembler", "niceasm.py"), "-o", binary,
+             *(["--symbols", sym] if args.symbols or limit is not None else []), full])
+        if limit is not None:
+            end = program_end(sym)
+            if end > limit:
+                sys.exit(f"nicebuild: the program ends at 0x{end - 1:08X}, not below --limit"
+                         f" 0x{limit:08X}")
+        try:
+            shutil.copyfile(binary, out)
+        except OSError as e:
+            sys.exit(f"nicebuild: {out}: {e.strerror}")
         if args.symbols:
             write_symbols(sym, program, base + ".sym")
 

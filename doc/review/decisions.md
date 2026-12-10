@@ -552,3 +552,26 @@ proposed again. The open items are the
     takes no value, so each use of it would change.
   - A window that the rate paces. `--speed` stays apart, and
     `--step-rate N --speed N` runs in real time.
+- **Other ways to build routines that a host calls** (#246), than
+  `nicebuild.py --entries ADDR`, whose start-up code is a table of
+  entries that each start the module at the first call:
+  - The name `--usr`. `USR` is a keyword of NiceMonMEGA65's BASIC, and
+    nothing here depends on the board.
+  - An entry that the host calls first, to start the module. A host
+    that forgets the call runs on memory that is not cleared, and
+    nothing shows it. The test in each entry costs 3 steps a call.
+  - A library module, whose memory is in the image, so that nothing
+    needs to start. It takes no floats and no constructors, it does
+    not check for the FPU, and its image holds the stack as words
+    of 0.
+  - A table that the start rewrites into jumps to the functions. It
+    would save those 3 steps, and make the code depend on a store into
+    itself.
+  - A return to the host from `exit`. Each entry would save SP and
+    R7 to R12, which a host needs back, at some 15 steps a call.
+  - A register that carries the host's putc routine, as R1 does under
+    a monitor. The arguments take R1 to R4.
+  - A printed table of the entries. `nicebuild.py` prints nothing
+    after a build that worked, and entry i is at ADDR + i by rule.
+  - A fixed address for data that a host and its routines share. A
+    function returns the address of a buffer instead.

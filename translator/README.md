@@ -126,6 +126,7 @@ of the inputs picks the language: `.c`, `.zig`, or `.rs`.
                    [--no-bounds-checks]
                    [--trust-alignment] [--byte-windows] [--memory-pages N] [--asm FILE]...
                    [--memory-bytes BYTES] [--no-trap-report] [--monitor] [--ram ADDR]
+                   [--entries ADDR --export NAME...] [--limit ADDR]
                    [--symbols] [--keep]
                    input.c... | input.zig | input.rs
 
@@ -142,6 +143,9 @@ of the inputs picks the language: `.c`, `.zig`, or `.rs`.
 | `--no-trap-report` | Leave out the trap report, so that a trap halts silently (see below). |
 | `--monitor` | Build a program for a monitor in ROM, which loads it at `0x8000` and calls it, and to which it returns (ABI.md, "Programs under a monitor"): the start-up code is `runtime/start_wasm_trap_mon.nasm`, or `start_wasm_mon.nasm` with `--no-trap-report`, and the `.bin` file starts at `0x8000`. The monitor's own routines, if the program calls them, come as stubs in a file of the monitor's, joined with `--asm`. niceemu runs such a program only behind a monitor, as it has no word at 0 ([emulator README](../emulator/README.md#usage)). |
 | `--ram ADDR` | Build a program whose code runs from a ROM, as nicewasm's `--ram ADDR` does (see [Code in a ROM](#code-in-a-rom)): the words that it writes are in RAM from ADDR, and `___wasm_start` gives them their initial values. The module is linked with `--export=__heap_base`, so that nicewasm reserves the memory up to the end of the static data. The start-up code is the same as without the option, and the `.bin` file starts at 0, for a ROM there. Not with `--monitor` or `--memory-pages`. |
+| `--entries ADDR` | Build routines for a host, which loads the file at ADDR and calls its functions, in place of a program with a `main` (see [Routines for a host](#routines-for-a-host)). ADDR is decimal, or hex with `0x`. The script writes the start-up code: a table of jumps at ADDR, one word for each `--export`, and the code that starts the module at the first call. The `.bin` file starts at ADDR, and `--memory-bytes auto` is the default. Not with `--monitor`, `--ram`, or `--memory-pages`. |
+| `--export NAME` | With `--entries`: a function of the table, which the module exports. The option repeats, and the *i*th name, counted from 0, is at ADDR + *i*. |
+| `--limit ADDR` | Fail, and write no file, if the program has a word at ADDR or above, the words that it reserves included, with "nicebuild: the program ends at 0x0000D1AB, not below --limit 0x0000D000". ADDR is decimal, or hex with `0x`. The label `___program_end`, the word after the program, is then joined as the last line, and `--symbols` lists it. Not with `--ram`, whose words in RAM end at `___wasm_ram_end`. |
 | `--symbols` | Also write the labels to `output.sym`, with the functions of the program by their names, for `niceemu --symbols`, which then names the function of a trap. A Zig program is then built with `-fno-strip`, because ReleaseSmall leaves the names out of the wasm; the `.bin` is the same. |
 | `--keep` | Leave the `.wasm`, `.nasm`, and joined `.full.nasm` files next to the output. |
 
@@ -162,7 +166,10 @@ compilers. If the compiler of the language is not installed, the script
 says so and exits with status 1. It also checks the output directory and
 the `--asm` files before it compiles. A step that fails ends the script
 with "nicebuild: NAME failed with status N", where NAME is the compiler or
-the Python script.
+the Python script. The `.bin` file is written last, after the assembler
+has run and `--limit` is checked, so a build that fails leaves the file
+of an earlier build as it was, and an output file that cannot be written
+is "nicebuild: FILE: Permission denied".
 
 A program that runs on a system with the byte windows, such as the
 emulator, is smaller and faster with `--trust-alignment --byte-windows`.
@@ -176,6 +183,51 @@ A C program that prints no floats saves another 2592 words with
 `iprintf` in place of `printf` (runtime README). Code where every word
 or cycle counts is best written in assembly by hand: `bench/hand.nasm`
 takes 46% fewer cycles than the default.
+
+### Routines for a host
+
+`--entries ADDR` builds functions that a program which is already
+running loads beside itself and calls, as a BASIC with `USR` does, in
+place of a program with a `main`. The program is the host, and
+[ABI.md](../runtime/ABI.md), "Routines for a host", is the contract.
+
+    ./nicebuild.py --entries 0xB000 --export mandel --export fill \
+                   --limit 0xDC00 -o routines.bin routines.c
+
+The host loads `routines.bin`, and calls `mandel` at `0xB000` and `fill`
+at `0xB001`, each as a function of ABI.md: the arguments in R1–R4, the
+result in R1, and R7–R13 kept.
+
+- **The names.** For C, each name is linked with `-Wl,--export=NAME`,
+  in place of the `--export=main` of a program. Zig and Rust export
+  their functions themselves, with `export fn` and
+  `#[no_mangle] pub extern "C" fn`, so there the option only orders the
+  table. A name that the module does not export as a function is an
+  error, "nicebuild: --export NAME: the module exports no function of
+  that name"; for C the linker reports it first, unless `--asm` lets
+  the link leave names undefined. A name is a C identifier that does
+  not start with `_`, as no other gets a label (WASM.md).
+- **The start.** The module starts at the first call of an entry after
+  a load, so the host calls nothing first. The static data keeps its
+  values from call to call, until the file is loaded again. C is linked
+  with `-Wl,--export=__wasm_call_ctors`, so the constructors run once,
+  at that start (WASM.md, Start-up).
+- **The room.** Only the start of the memory is reserved, as with
+  `--memory-bytes auto`, so `malloc` fails: `--memory-bytes BYTES`
+  leaves a heap. The stack of `--stack` is in that memory, 1024 words
+  by default. The runtime library is joined whole, as for a program,
+  so the file is larger than its functions. `--limit ADDR` names the
+  end of the room that the host gives, and the build fails if the file
+  reaches it.
+- **`exit`, traps, and output.** `exit` halts the processor, and so
+  does a trap, after the trap report unless `--no-trap-report` leaves
+  it out. Output goes to the console. A host's own routines, such as
+  one that writes its screen, come as stubs in a file of the host's,
+  joined with `--asm`, as under `--monitor`.
+- **The symbols.** With `--symbols`, the `.sym` file has the label
+  `___entry.NAME` at the address of each entry.
+
+niceemu runs such a file only after a host, as it has no word at 0.
 
 ### What nicebuild runs
 
@@ -602,6 +654,23 @@ status in R1. `hello.zig` is built with and without
 `--symbols`, which must give the same `.bin`, and `hellors.rs` with it.
 A Zig program that prints through `nice.zig` is built with `--monitor`
 too, and its output must come through the stand-in's putc routine.
+Routines in C are built with `--entries 0x9000`, three times, by
+default, with `--inline-fpu`, and with `--no-trap-report`, and run after
+a stand-in for a host, written by the test, which calls the entries in
+turn and stores each result. The words that the file reserves hold
+`0xDEADBEEF` first, as a host's memory is not 0, and a constructor of
+the module changes R1 to R6. So the results are right only if the
+module started once, at the first call, with that call's four arguments
+kept. R7 to R13 must come back, `exit` must halt with its status, and a
+trap must print the report, or none. The start-up code that the script
+wrote must be in the layout of `nicefmt`, the `.sym` file must have each
+entry at its address, the code of each entry must be at an even
+address, and the file must take less than a page. `--limit` at the word
+after the program must leave the `.bin` as it is, and one word lower it
+must fail and leave no file, also for a program at 0. Routines in Zig
+and in Rust are built and run the same way, with the table in another
+order than the source's, and a name that the module lacks, or exports
+as a global, must be an error.
 Every `.sym` file must name every function. In each language a program
 with floats is built three ways, and each run must give its result: by
 default; with `--inline-fpu`, whose module must write the FPU's `CMD`,

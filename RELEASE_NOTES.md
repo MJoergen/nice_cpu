@@ -45,6 +45,49 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
+## V3.4 (2026-12-10)
+
+`nicebuild.py --entries ADDR` builds C, Zig, or Rust functions into
+routines that a program which is already running loads beside itself
+and calls (#246), as the BASIC of NiceMonMEGA65 calls machine code
+with `USR`. The debug link stays version `0x10`.
+
+**Specification and documents**
+
+- ISA.md and DEVICES.md are unchanged.
+- runtime/ABI.md has "Routines for a host" (#246): the table of
+  entries, one word for each function, the start of a wasm module at
+  the first call after a load, and what `exit`, a trap, and the output
+  do there. WASM.md, translator/README.md, runtime/README.md, and
+  TOOLCHAIN.md follow.
+- doc/review/decisions.md has what #246 decided against.
+
+**Translator (`nicewasm`, `nicebuild.py`)**
+
+- `nicebuild.py --entries ADDR --export NAME...` (#246) builds
+  routines for a host, in place of a program with a `main`. The script
+  writes the start-up code: a table of jumps at ADDR, where the
+  function of the ith `--export`, counted from 0, is at ADDR + i. The
+  host calls an entry as a function of ABI.md. Each entry starts the
+  module at the first call after a load, with that call's arguments
+  kept, so the host calls nothing first, and the constructors of C run
+  once. After that an entry takes 4 steps. Only the start of the
+  memory is reserved, as with `--memory-bytes auto`, `exit` and a trap
+  halt the processor, and output goes to the console. With
+  `--symbols`, the `.sym` file has `___entry.NAME` at each entry.
+- `nicebuild.py --limit ADDR` (#246) fails, and writes no file, if the
+  program has a word at ADDR or above, the words that it reserves
+  included. It names the end of the room that a host or a monitor
+  gives, and works in every mode but `--ram`.
+- `nicebuild.py` writes its `.bin` file last, after the assembler has
+  run. An output file that cannot be written is then its own error,
+  "nicebuild: FILE: Permission denied", where it was the assembler's.
+
+**Emulator (`niceemu`)**
+
+- The message for a file that loads no word at 0 names the routines
+  of `nicebuild.py --entries` too, which run after their host (#246).
+
 ## V3.3 (2026-12-10)
 
 The functions of the FPU take fewer cycles on the cores (#164): `HYPOT`

@@ -3,9 +3,9 @@ ASM = $(PYTHON) ../assembler/niceasm.py
 EMU = ../emulator/zig-out/bin/niceemu
 BUILD = build
 
-SOURCES = src/nice_pkg.vhd src/trace_pkg.vhd src/pipe_pkg.vhd src/multicycle.vhd src/pipe_fetch.vhd src/pipe_decode.vhd src/pipe_prepare.vhd src/pipe_dbus.vhd src/pipe_write.vhd src/pipeline.vhd src/mpu.vhd src/fpu_pkg.vhd src/fpu_seq_pkg.vhd src/fpu_unit.vhd src/fpu.vhd src/opm_tables_pkg.vhd src/opm_engine.vhd src/opm.vhd src/pcm.vhd src/perf.vhd src/tod.vhd src/fetch_stats.vhd src/wb_dmux.vhd src/debug_link.vhd src/sd_regs.vhd src/net_regs.vhd src/eth_regs.vhd
+SOURCES = src/nice_pkg.vhd src/trace_pkg.vhd src/pipe_pkg.vhd src/multicycle.vhd src/pipe_fetch.vhd src/pipe_decode.vhd src/pipe_prepare.vhd src/pipe_dbus.vhd src/pipe_write.vhd src/pipeline.vhd src/mpu.vhd src/fpu_pkg.vhd src/fpu_seq_pkg.vhd src/fpu_unit.vhd src/fpu.vhd src/opm_tables_pkg.vhd src/opm_engine.vhd src/opm.vhd src/pcm.vhd src/perf.vhd src/tod.vhd src/random.vhd src/fetch_stats.vhd src/wb_dmux.vhd src/debug_link.vhd src/sd_regs.vhd src/net_regs.vhd src/eth_regs.vhd
 SIM_SOURCES = sim/wb_mem.vhd sim/trace.vhd sim/sd_sim.vhd sim/eth_sim.vhd
-TEST_SOURCES = test/tb_mem.vhd test/tb_shift.vhd test/tb_mpu.vhd test/tb_fpu_unit.vhd test/tb_fpu.vhd test/tb_opm.vhd test/tb_pcm.vhd test/tb_perf.vhd test/tb_perf_hz.vhd test/tb_tod.vhd test/tb_fetch_stats.vhd test/tb_wb_dmux.vhd test/tb_debug_link.vhd test/tb_sd_regs.vhd test/tb_net_regs.vhd test/tb_eth_regs.vhd test/tb_link.vhd \
+TEST_SOURCES = test/tb_mem.vhd test/tb_shift.vhd test/tb_mpu.vhd test/tb_fpu_unit.vhd test/tb_fpu.vhd test/tb_opm.vhd test/tb_pcm.vhd test/tb_perf.vhd test/tb_perf_hz.vhd test/tb_tod.vhd test/tb_random.vhd test/tb_fetch_stats.vhd test/tb_wb_dmux.vhd test/tb_debug_link.vhd test/tb_sd_regs.vhd test/tb_net_regs.vhd test/tb_eth_regs.vhd test/tb_link.vhd \
   test/tb_trace.vhd test/tb_core.vhd
 
 # The runs of make test and make random go in parallel: each
@@ -42,10 +42,11 @@ $(BUILD)/%.nasm: test/%_prog.py
 # tb_mem checks the memory model itself, tb_shift the ALU and the shifter of
 # src/nice_pkg.vhd, tb_mpu the math unit, tb_pcm the sample player of the
 # sound, tb_perf the performance counters,
-# tb_tod the clock of the time of day, tb_fetch_stats the fetch statistics, tb_wb_dmux
+# tb_tod the clock of the time of day, tb_random the word of random
+# numbers, tb_fetch_stats the fetch statistics, tb_wb_dmux
 # the data bus decoder, tb_sd_regs the SD card controller, tb_net_regs
 # the network station, and tb_eth_regs the port for Ethernet frames.
-UNITS = tb_mem tb_shift tb_mpu tb_pcm tb_perf tb_perf_hz tb_tod tb_fetch_stats tb_wb_dmux tb_debug_link tb_sd_regs tb_net_regs tb_eth_regs
+UNITS = tb_mem tb_shift tb_mpu tb_pcm tb_perf tb_perf_hz tb_tod tb_random tb_fetch_stats tb_wb_dmux tb_debug_link tb_sd_regs tb_net_regs tb_eth_regs
 GENERICS_tb_mem = -gG_BIN_FILE=$(abspath test/mem.bin) -gG_INPUT_FILE=$(abspath test/mem.input)
 
 $(UNITS:%=run/unit/%): run/unit/%:
@@ -497,6 +498,10 @@ endef
 # after it, which is src/perf.vhd's. It reads only what the emulator, on
 # the host's clock, and the core, on its cycles, have in common, so the
 # runs are compared as the others are. It runs again on a stalling memory.
+# test/randombus.nasm reads the word of random numbers, src/random.vhd,
+# through the same decoder, into R0, which drops it, and writes it, and
+# reads the words after it, which are src/perf.vhd's. It runs again on a
+# stalling memory.
 
 # The runs of the core $(1).
 define core_runs
@@ -534,6 +539,8 @@ $(eval $(call core_run,$(1),storewatch_stall,$(BUILD)/storewatch.bin,"-gG_WATCH_
 $(eval $(call core_run,$(1),instret,$(BUILD)/instret.bin))
 $(eval $(call core_run,$(1),todbus,$(BUILD)/todbus.bin))
 $(eval $(call core_run,$(1),todbus_stall,$(BUILD)/todbus.bin,-gG_STALL=30 -gG_SEED=57))
+$(eval $(call core_run,$(1),randombus,$(BUILD)/randombus.bin))
+$(eval $(call core_run,$(1),randombus_stall,$(BUILD)/randombus.bin,-gG_STALL=30 -gG_SEED=61))
 $(eval $(call core_run,$(1),instret_stall,$(BUILD)/instret.bin,-gG_STALL=30 -gG_SEED=17))
 $(eval $(call core_run,$(1),addwave,$(BUILD)/addwave.bin))
 $(eval $(call core_run,$(1),hazard,$(BUILD)/hazard.bin,,check_core check_selfcheck))
@@ -663,10 +670,10 @@ analyze-nvc:
 # Checks that GHDL can synthesize both cores, the math unit, the FPU and
 # its arithmetic unit, the sound, its sample player, the performance
 # counters, the clock of the time of
-# day, the fetch statistics, the data bus decoder, the debug link, the SD
+# day, the word of random numbers, the fetch statistics, the data bus decoder, the debug link, the SD
 # card controller, the network station, and the port for Ethernet frames,
 # with the generics in SYNTH_GENERICS_unit.
-SYNTH = multicycle pipeline mpu fpu_unit fpu opm pcm perf tod fetch_stats wb_dmux debug_link sd_regs net_regs eth_regs
+SYNTH = multicycle pipeline mpu fpu_unit fpu opm pcm perf tod random fetch_stats wb_dmux debug_link sd_regs net_regs eth_regs
 SYNTH_GENERICS_wb_dmux = -gG_SLAVES=4
 
 define check_synth
@@ -682,7 +689,7 @@ synth: analyze-ghdl
 # is a target formal/FILE/TASK, and they run in parallel, as the runs of
 # make test do. The work directories go in $(BUILD).
 SBY ?= sby
-FORMAL = nice_pkg multicycle tod wb_dmux pipe_fetch pipe_decode pipe_prepare pipe_dbus pipe_write pipeline perf fetch_stats mpu fpu debug_link sd_regs net_regs eth_regs opm pcm
+FORMAL = nice_pkg multicycle tod random wb_dmux pipe_fetch pipe_decode pipe_prepare pipe_dbus pipe_write pipeline perf fetch_stats mpu fpu debug_link sd_regs net_regs eth_regs opm pcm
 FORMAL_TASKS = prove cover
 # The pipelined core is checked for a bounded number of cycles only.
 FORMAL_TASKS_pipeline = bmc bmc_paused cover cover_paused

@@ -9,6 +9,8 @@ The formal checks: the checkers of the ports, and a wrapper and a SymbiYosys job
 | [core_check.vhd](core_check.vhd) | Formal properties of the ports of a core: a checker on each of its two buses, and the rules of a stopped core. |
 | [formal_multicycle.vhd](formal_multicycle.vhd) | The multi-cycle core with `core_check`. |
 | [multicycle.sby](multicycle.sby) | The SymbiYosys job for it. |
+| [formal_random.vhd](formal_random.vhd) | The word of random numbers with checks of its bus port, and that a read never returns 0. |
+| [random.sby](random.sby) | The SymbiYosys job for it. |
 | [formal_tod.vhd](formal_tod.vhd) | The clock of the time of day with checks of its bus port and of what its reads return. |
 | [tod.sby](tod.sby) | The SymbiYosys job for it. |
 | [formal_wb_dmux.vhd](formal_wb_dmux.vhd) | The data bus decoder with checks of its master and slave ports. |

@@ -1247,7 +1247,7 @@ The runtime's `nice_keys_present` and `nice_key_down` do this ([runtime README](
 
 ## 15. Random numbers
 
-The emulator maps a word of random numbers at `0xFFFFFF52`, inside the block of the performance counters (§3). A program reads it for a number that it cannot predict, and nor can anyone else: a sequence number of TCP, the ID of a DNS query, a port, a salt, or a seed. The microsecond counter (§3) is no such number, as anyone who knows about when the program started can guess it.
+The emulator and the FPGA implementation map a word of random numbers at `0xFFFFFF52`, inside the block of the performance counters (§3). A program reads it for a number that it cannot predict, and nor can anyone else: a sequence number of TCP, the ID of a DNS query, a port, a salt, or a seed. The microsecond counter (§3) is no such number, as anyone who knows about when the program started can guess it.
 
 | Address | Name | A data read returns | A write |
 |---|---|---|---|
@@ -1259,7 +1259,9 @@ The emulator maps a word of random numbers at `0xFFFFFF52`, inside the block of 
 - **Nothing resets it.** The generator runs from the load of the FPGA, or from the start of the emulator. A start of the processor leaves it, as it leaves the clock of §10, so a program that is started again sees other numbers. A reset of the system leaves it too.
 - **A write is ignored.** A program that wants to add what it knows to the word hashes the two in software.
 
-**What it promises.** A word fit for a sequence number, a transaction ID, a port, a salt, and a seed: a peer on the network, and a program that has read earlier words, cannot guess the next. The second half holds because the generator is a cipher, or the host's source of random numbers. The generator promises no more than the system feeds it. Its initial state is in the bitstream, so right after the load a word is only as hard to guess as the input so far, and §8 says for each board what feeds it. It does not promise the quality that a key of a cipher needs, as no board's source of noise is measured.
+**What it promises.** A word fit for a sequence number, a transaction ID, a port, a salt, and a seed: a peer on the network, and a program that has read earlier words, cannot guess the next. The second half holds because the FPGA implementation's generator is a cipher, and the emulator's source is the host's. The generator promises no more than the system feeds it. Its initial state is in the bitstream, so right after the load a word is only as hard to guess as the input so far, and §8 says for each board what feeds it. It does not promise the quality that a key of a cipher needs, as no board's source of noise is measured.
+
+**The FPGA implementation** has the generator in `hdl/src/random.vhd`, built beside the core ([hdl/README.md](../hdl/README.md#the-word-of-random-numbers)). It is Trivium, the stream cipher of eSTREAM's hardware portfolio, which takes 32 steps in every cycle from the load of the FPGA. The word is the 32 bits of the key stream of the cycle. The system feeds the times of its events, and the noise of a source, into the state of the cipher, a bit of each in every cycle.
 
 **The emulator** takes the word from the host's own source of random numbers.
 

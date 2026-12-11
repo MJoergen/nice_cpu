@@ -1,0 +1,26 @@
+# The bus port of the word of random numbers (formal_random.vhd). "prove"
+# proves the assertions for every cycle by k-induction, and "cover" reaches
+# each cover statement.
+
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+prove: depth 4
+cover: mode cover
+cover: depth 8
+
+[engines]
+smtbmc yices
+
+[script]
+plugin -i ghdl
+ghdl --std=08 -fpsl random.vhd wb_slave_check.vhd formal_random.vhd -e formal_random
+prep -top formal_random
+
+[files]
+../src/random.vhd
+wb_slave_check.vhd
+formal_random.vhd

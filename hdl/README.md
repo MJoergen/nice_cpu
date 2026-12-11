@@ -40,6 +40,7 @@ and `make timing` found in the release stamp
 - [The sample player](#the-sample-player)
 - [The performance counters](#the-performance-counters)
 - [The clock of the time of day](#the-clock-of-the-time-of-day)
+- [The word of random numbers](#the-word-of-random-numbers)
 - [The fetch statistics](#the-fetch-statistics)
 - [The SD card controller](#the-sd-card-controller)
 - [The network station](#the-network-station)
@@ -99,8 +100,8 @@ for `SIM`.
 
 `make test` builds the emulator, analyzes the VHDL, checks that GHDL can
 synthesize both cores, the math unit, the FPU and its arithmetic unit,
-the sound and its sample player, the performance counters, the clock of the time of day, the fetch
-statistics, the data bus decoder, the debug link, the SD card
+the sound and its sample player, the performance counters, the clock of the time of day, the word of
+random numbers, the fetch statistics, the data bus decoder, the debug link, the SD card
 controller, the network station, and the port for Ethernet frames
 (`ghdl --synth`), and runs the tests, those of the cores once for each
 core. Everything it makes goes in `build/`.
@@ -251,6 +252,10 @@ of `src/pipeline.vhd` rely on them:
   the core's outputs. It feeds the flush, and the core's timing at
   100 MHz is tight. A system that
   raises it waits for `paused_o` or `halted_o`.
+
+A system that maps the word of random numbers of DEVICES.md §15 builds
+`src/random.vhd` beside the core, and feeds its `entropy_i` from its own
+sources ([The word of random numbers](#the-word-of-random-numbers)).
 
 ### Timing
 
@@ -559,7 +564,7 @@ index of the slave, so the decoder holds no address map. In `tb_core`,
 slave 0 is the memory model, the default slave, then come the math unit,
 the performance counters, the fetch statistics, the SD card
 controller, the network station, the port for Ethernet frames, the
-clock of the time of day, and the FPU. CYC, WE, ADDR, and the write data
+clock of the time of day, the FPU, and the word of random numbers. CYC, WE, ADDR, and the write data
 go to every slave directly.
 
 The slaves answer at their own pace: the math unit holds the ACK of a read
@@ -1007,6 +1012,48 @@ the system, at power-up or when the FPGA is loaded, not the reset that a
 start over the debug link gives the core, which must leave the clock.
 `tb_core` has one reset for both.
 
+## The word of random numbers
+
+`random` holds `RANDOM` of DEVICES.md §15, the generator of random
+numbers, with one word on its bus port, a pipelined Wishbone slave with
+no address. It never stalls, and it acknowledges each request in the next
+cycle. With `G_CYCLE_COUNTER` false, `tb_core` makes the word memory
+instead, as the emulator's `--no-cycle-counter` does.
+
+The generator is Trivium, the stream cipher of eSTREAM's hardware
+portfolio, with 288 bits of state. It takes 32 steps of the cipher in
+every cycle, from the load of the FPGA, and a read returns the 32 bits of
+the key stream of the cycle that accepts it, the first in bit 0, or 1
+for a word of 0. A read has no side effect, and a write is ignored.
+Trivium uses no bit of its state until 66 steps after the bit changed, so
+in the 32 steps of a cycle each new bit of the state, and each bit of the
+word, is a function of a few bits of the state before the cycle, and the
+logic is one or two LUTs deep. One synthesis in Vivado 2025.1 for the
+MEGA65's `xc7a200tfbg484-2`, out of context with one bit of input, gave
+146 LUTs and 303 flip-flops, and 5.3 ns of slack at 10 ns
+(2026-12-11), so it needs no unit of `make timing`.
+
+| Generic | Default | What it is |
+|---|---|---|
+| `G_ENTROPY_BITS` | 1 | The bits of `entropy_i`, 1 to 96. |
+
+| Port | What it is |
+|---|---|
+| `clk_i`, `rst_i` | The clock, and the reset of the bus port, synchronous and active high. It drops an ACK owed, and leaves the generator. |
+| `entropy_i` | One bit for each source of the system, synchronous to `clk_i`. |
+| `wb_cyc_i`, `wb_stb_i`, `wb_stall_o`, `wb_ack_o`, `wb_we_i`, `wb_data_o` | The bus port. |
+
+The generator has no reset. Its state starts at Trivium's initial state
+for the key 0 and the IV 0 at the load of the FPGA, so a reset of the
+system keeps what it has gathered. Bit i of `entropy_i` is XORed into
+the new bit i / 3 of the register i mod 3 of the cipher in every cycle.
+The generator steps in every cycle, so a source that is an event, a
+frame received, a key, a byte of the UART, gives a pulse of one cycle,
+which marks its own time, and a source of noise gives its sampled bit.
+The system synchronizes the bits to the clock. Without a source, the
+input is 0, and the words are the same after each load, so anyone with
+the bitstream can compute them.
+
 ## The fetch statistics
 
 `fetch_stats` holds the fetch statistics of MICROARCH.md §8.1. Its bus
@@ -1295,6 +1342,17 @@ second after 999999, the write of `CLOCK_STATUS`, a value of 1000000 or
 more taken as 999999, the wrap of the seconds, the rate over 2020
 cycles, and that reset sets everything to 0, the staged seconds too.
 
+`tb_random` runs four generators from the load, reading in every cycle.
+It checks that the words of cycles 36 to 39 are the first 16 bytes of
+eSTREAM's key stream of Trivium for the key 0 and the IV 0, and the
+words of cycles 0 and 2, that the key stream of cycle 1, 32 zeros, reads
+as 1, that a pulse of one cycle on the one input bit of a generator, and
+on bit 95 of the 96 of another, leaves the words up to the cycle after it and changes every word
+from 5 cycles after it on, of 100 checked, that STALL is low and each
+request is acknowledged in the next cycle, and that a write and a reset
+leave the generator, against one that gets neither. A model of the cipher
+gave the cycles of the pulse.
+
 `tb_sd_regs` plays the engine and the cards of the SD card controller,
 without the held ACK, so that busy shows. It checks the start of each
 command and the writes ignored while busy, the bytes of a Read and a
@@ -1462,6 +1520,11 @@ program.
   host's clock, and the core, on its cycles, have in common, so its trace
   is compared as the others are. It runs again on a memory that stalls in
   30% of the cycles.
+- `test/randombus.nasm` reads and writes the word of random numbers
+  through `tb_core`'s bus decoder, and reads the words after it, which
+  stay the performance counters'. The words go to R0, which drops them,
+  as the emulator's differ from the core's. It runs again on a memory
+  that stalls in 30% of the cycles.
 - The hazard programs of MICROARCH.md §9, step 4, each also on a memory
   that stalls in 30% of the cycles. `test/hazard.nasm` makes each hazard
   of MICROARCH.md §5 with no padding: flags tested by the next
@@ -1736,6 +1799,7 @@ formal/UNIT/TASK` runs one task, for example `make formal/pipe_fetch/prove`.
 | `pipeline` | The ports of the pipelined core and its own assertions, for 12 cycles after reset, and for 12 from a core paused at reset. | `bmc` and `bmc_paused` of 12 cycles, ABC | 3 minutes, and 5 beside the other jobs; 1.5 for `bmc_paused` |
 | `wb_dmux` | The data bus decoder: the ACKs come back in order, from one slave at a time. | PDR | seconds |
 | `tod` | The clock of the time of day: its bus port, and the microseconds below 1000000. | k-induction of depth 10, Yices | seconds |
+| `random` | The word of random numbers: its bus port, and a read that never returns 0. | k-induction of depth 4, Yices | seconds |
 | `sd_regs` | The SD card controller's bus and engine ports, with and without the held ACK. | k-induction of depth 10, Yices | seconds |
 | `net_regs` | The network station's bus port, and what sets its addresses and `wr_o`. | k-induction of depth 10, Yices | seconds |
 | `eth_regs` | The port for Ethernet frames: its bus and station ports, with and without the held ACK. | k-induction of depth 10, Yices | seconds |
@@ -1820,6 +1884,14 @@ next cycle and never stalls, that a read of `CLOCK_USEC` returns at most
 asserts itself that the microseconds stay below 1000000, without which the
 induction starts from states that reset never leads to. The `cover` task
 shows a second that ends and the clock set.
+
+`formal_random` checks the word of random numbers with every input free,
+three bits of input among them. It asserts, with `wb_slave_check`, that
+the bus port acknowledges each request in the next cycle and never
+stalls, and that the ACK of a read never carries 0. k-induction starts
+from any state of the generator, so the proof holds for every state that
+an input leads to. The `cover` task reads the 1 of cycle 1 and another
+word.
 
 `formal_sd_regs` checks the SD card controller's registers with every
 input free, and an engine that answers only while a command runs. It

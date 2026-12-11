@@ -15,6 +15,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [fpu_unit_vectors.py](fpu_unit_vectors.py) | The vectors of `tb_fpu_unit`, from the model `emulator/test/fpu_model.py`: every operation on every operand or pair of a format of 8 bits; with `--wide`, random operands of binary64, then every distance of each shift at that width, and the products that take each bit of a product alone; or with `--odd`, `DIV`, `FMOD`, and `SQRT` on every operand or pair of a format of 8 bits whose precision is odd, as binary64's is. |
 | [tb_perf.vhd](tb_perf.vhd) | A self-checking test of the performance counters. |
 | [tb_perf_hz.vhd](tb_perf_hz.vhd) | A self-checking test of the microsecond counter at 33333333, 83333333, and 100000000 Hz, against the integer part of N·10⁶/`G_CLK_HZ`. |
+| [tb_random.vhd](tb_random.vhd) | A self-checking test of the word of random numbers, against eSTREAM's key stream of Trivium, with pulses on its input, a write, and a reset. |
 | [tb_tod.vhd](tb_tod.vhd) | A self-checking test of the clock of the time of day, at 2 MHz, so that it counts a microsecond in two cycles. |
 | [tb_fetch_stats.vhd](tb_fetch_stats.vhd) | A self-checking test of the fetch statistics. |
 | [mapfetch.nasm](mapfetch.nasm) | Stores to the map register of `sim/wb_mem.vhd` that are followed at once by a fetch of the words they change, on both cores, and checks itself. |
@@ -49,6 +50,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [predict.nasm](predict.nasm) | Predicted jumps in the shapes of loops: two back to back, flags from the instruction before, stores into the target, into the jump's offset, and into the word after it, and a nested loop. |
 | [readorder.nasm](readorder.nasm) | The number and order of the data reads of late shifts, adjusted destinations, and skipped instructions, through the read counter. |
 | [instret_late.nasm](instret_late.nasm) | The instruction counter read right after late shifts, adjusted destinations, stores, and skipped instructions. |
+| [randombus.nasm](randombus.nasm) | Reads and writes the word of random numbers through `tb_core`'s bus decoder, and reads the words after it. The words it reads go to R0, which drops them. |
 | [todbus.nasm](todbus.nasm) | Sets and reads the clock of the time of day through `tb_core`'s bus decoder, and reads `READ_LO`, the word after it. It reads only what the emulator and a core have in common. |
 | [jumpwords.nasm](jumpwords.nasm) | Jumps into constant words and to the instruction itself, with conditions on F1, and backward conditional jumps, which DECODE predicts taken. It ends at a reserved word. |
 | [condlate.nasm](condlate.nasm) | Conditional late shifts, adjusted destinations in R14, `HALT` right after two-cycle flag writes, and more forms of R15. |

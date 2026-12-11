@@ -13,7 +13,8 @@
 -- the math unit, src/mpu.vhd (DEVICES.md §2), 0xFFFFFF40-0xFFFFFF5F to the
 -- performance counters, src/perf.vhd (DEVICES.md §3), but for
 -- 0xFFFFFF46-0xFFFFFF49, the clock of the time of day, src/tod.vhd
--- (DEVICES.md §10), 0xFFFFFF60-0xFFFFFF7F
+-- (DEVICES.md §10), and 0xFFFFFF52, the word of random numbers,
+-- src/random.vhd (DEVICES.md §15), 0xFFFFFF60-0xFFFFFF7F
 -- to the fetch statistics, src/fetch_stats.vhd (MICROARCH.md §8.1),
 -- 0xFFFFFF88-0xFFFFFF8F to the FPU, src/fpu.vhd (DEVICES.md §11),
 -- 0xFFFFFFA0-0xFFFFFFAF to the SD card controller, src/sd_regs.vhd
@@ -56,11 +57,12 @@
 -- emulator has no such register, so a run with G_MAP checks itself.
 --
 -- With G_CYCLE_COUNTER false, CYCLE_LO and CYCLE_HI at 0xFFFFFF40 and
--- 0xFFFFFF41, TIME_LO and TIME_HI at 0xFFFFFF44 and 0xFFFFFF45, and the
--- clock of the time of day at 0xFFFFFF46-0xFFFFFF49 are memory, as with
--- the emulator's --no-cycle-counter. The core's cycle count
--- depends on the memory's stalls, so a program that reads it or the time
--- could not be compared with the emulator otherwise.
+-- 0xFFFFFF41, TIME_LO and TIME_HI at 0xFFFFFF44 and 0xFFFFFF45, the
+-- clock of the time of day at 0xFFFFFF46-0xFFFFFF49, and RANDOM at
+-- 0xFFFFFF52 are memory, as with the emulator's --no-cycle-counter. The
+-- core's cycle count depends on the memory's stalls, so a program that
+-- reads it or the time could not be compared with the emulator otherwise,
+-- and the generator gives other words than the emulator's.
 --
 -- With G_RETIRE_LOG, p_retire_log writes a line to that file for each
 -- step the core reports: the cycle it is reported in, counting from the
@@ -335,7 +337,8 @@ architecture simulation of tb_core is
    constant C_ETH    : natural := 6;
    constant C_TOD    : natural := 7;
    constant C_FPU    : natural := 8;
-   constant C_SLAVES : natural := 9;
+   constant C_RANDOM : natural := 9;
+   constant C_SLAVES : natural := 10;
 
    signal dbus_sel    : natural range 0 to C_SLAVES - 1;
    signal slave_stb   : std_logic_vector(C_SLAVES - 1 downto 0);
@@ -529,11 +532,13 @@ begin
    dbus_sel <= C_MPU when dbus_addr(31 downto 5) = X"FFFFFF" & "001" else
                C_TOD when G_CYCLE_COUNTER and dbus_addr(31 downto 4) = X"FFFFFF4" and
                           dbus_addr(3 downto 0) >= X"6" and dbus_addr(3 downto 0) <= X"9" else
+               C_RANDOM when G_CYCLE_COUNTER and dbus_addr = X"FFFFFF52" else
                C_PERF when dbus_addr(31 downto 5) = X"FFFFFF" & "010" and
                            (G_CYCLE_COUNTER or (dbus_addr(4 downto 1) /= "0000" and
                                                 dbus_addr(4 downto 1) /= "0010" and
                                                 dbus_addr(4 downto 1) /= "0011" and
-                                                dbus_addr(4 downto 1) /= "0100")) else
+                                                dbus_addr(4 downto 1) /= "0100" and
+                                                dbus_addr(4 downto 0) /= "10010")) else
                C_SD when dbus_addr(31 downto 4) = X"FFFFFFA" else
                C_NET when dbus_addr(31 downto 4) = X"FFFFFFB" else
                C_ETH when dbus_addr(31 downto 4) = X"FFFFFFC" else
@@ -686,6 +691,22 @@ begin
          wb_data_i  => dbus_data_out,
          wb_data_o  => slave_data(32 * C_TOD + 31 downto 32 * C_TOD)
       ); -- i_tod
+
+
+   -- The word of random numbers, with no source of entropy. Its reset,
+   -- the testbench's, leaves the generator.
+   i_random : entity work.random
+      port map (
+         clk_i      => clk,
+         rst_i      => rst,
+         entropy_i  => "0",
+         wb_cyc_i   => dbus_cyc,
+         wb_stb_i   => slave_stb(C_RANDOM),
+         wb_stall_o => slave_stall(C_RANDOM),
+         wb_ack_o   => slave_ack(C_RANDOM),
+         wb_we_i    => dbus_we,
+         wb_data_o  => slave_data(32 * C_RANDOM + 31 downto 32 * C_RANDOM)
+      ); -- i_random
 
 
    i_fetch_stats : entity work.fetch_stats

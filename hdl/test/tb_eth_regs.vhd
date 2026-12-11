@@ -9,11 +9,22 @@
 --   of ETH_TX_LEN sends nothing.
 -- * Once enabled, frames enter the queue only when whole: ETH_RX_LEN
 --   reads 0 while the first is being written. Bits 31..16 of word 0 read
---   0. Four frames fill the queue, and a fifth is dropped and counted.
+--   0.
 -- * The window reads the head's frame by chunk, chunk 48 and up reads 0,
 --   and a write to the queue's buffer changes nothing.
+-- * The queue in chunks: 5 frames of 1514 bytes, a sixth that does not
+--   fit dropped and counted, a frame of 16 chunks after it that fits,
+--   around the end of the RAM, and one of 1 chunk that then does not.
+--   Every word of each frame is read back.
 -- * A release while a frame is being written lets that frame in at the
---   right slot, and a release of an empty queue is ignored.
+--   tail, and a release of an empty queue is ignored.
+-- * A frame whose chunks are not free writes no word into the frames that
+--   wait, and is dropped, also when a release while it is written frees
+--   enough, as the port notes the free chunks at rx_start_i.
+-- * A release in the cycle of rx_start_i counts for the next frame only.
+-- * C_RANDOM steps of frames of random lengths, a frame or a release
+--   each, some releases while a frame is written, against a model of the
+--   queue: the lengths, a word of each frame at random, and ETH_DROPPED.
 -- * A write of ETH_CSR with bit 0 at 0 while a frame is being written
 --   empties the queue, sets ETH_DROPPED to 0, and drops the frame.
 -- * "No broadcasts", bit 3 of ETH_CSR: read back, a frame whose words 0
@@ -32,6 +43,7 @@
 library ieee;
    use ieee.std_logic_1164.all;
    use ieee.numeric_std_unsigned.all;
+   use ieee.math_real.all;
 
    use std.env.all;
 
@@ -46,6 +58,9 @@ architecture simulation of tb_eth_regs is
    constant C_CHUNK   : natural := 3;
    constant C_DROPPED : natural := 4;
    constant C_BUF0    : natural := 8;
+
+   -- The steps of the random part, each a frame or a release
+   constant C_RANDOM : natural := 3000;
 
    signal clk : std_logic;
    signal rst : std_logic := '1';
@@ -182,15 +197,18 @@ begin
 
       -- The station begins a frame, and writes its words: word w is
       -- tag * 0x1000000 + w, but word 0, which is w0, and word 1, which
-      -- is w1 when given.
+      -- is w1 when given. Without start, rx_start_i has come already.
       procedure frame_begin(tag : natural; words : natural;
                             w0 : std_logic_vector(31 downto 0) := X"FFFFFFFF";
                             w1 : std_logic_vector(31 downto 0) := X"00000000";
-                            bc : boolean                       := false) is
+                            bc : boolean                       := false;
+                            start : boolean                    := true) is
       begin
-         rx_start <= '1';
-         wait until rising_edge(clk);
-         rx_start <= '0';
+         if start then
+            rx_start <= '1';
+            wait until rising_edge(clk);
+            rx_start <= '0';
+         end if;
          for w in 0 to words - 1 loop
             rx_we   <= '1';
             rx_addr <= to_slv(w, 9);
@@ -231,11 +249,62 @@ begin
          frame_to(tag, len, X"0000FFFF", X"FFFFFFFF");
       end procedure frame_bc;
 
-      type t_lens is array (1 to 4) of natural;
+      -- The word w of a frame of tag as frame_begin writes it, as the
+      -- window reads it.
+      function frame_word(tag : natural; w : natural) return std_logic_vector is
+      begin
+         if w = 0 then
+            return X"0000FFFF";
+         end if;
+         return to_slv(tag, 8) & to_slv(w, 24);
+      end function frame_word;
 
-      -- The lengths of frames 1 to 4
-      constant C_LENS : t_lens := (60, 20, 30, 40);
+      -- The frame at the head is tag's, of len bytes: its length, and every
+      -- word of its chunks that holds a byte of it.
+      procedure check_frame(tag : natural; len : natural) is
+      begin
+         check_word(C_RX_LEN, len, "the length of frame " & integer'image(tag));
+         for w in 0 to (len + 5) / 4 - 1 loop
+            if w mod 8 = 0 then
+               write_word(C_CHUNK, w / 8);
+            end if;
+            check_word(C_BUF0 + w mod 8, frame_word(tag, w),
+                       "word " & integer'image(w) & " of frame " & integer'image(tag));
+         end loop;
+         write_word(C_CHUNK, 0);
+      end procedure check_frame;
 
+      -- The same, for one word of the frame, at random.
+      procedure check_frame_word(tag : natural; len : natural;
+                                 s1 : inout positive; s2 : inout positive) is
+         variable r_v : real;
+         variable w_v : natural;
+      begin
+         check_word(C_RX_LEN, len, "the length of frame " & integer'image(tag));
+         uniform(s1, s2, r_v);
+         w_v := integer(trunc(r_v * real((len + 5) / 4)));
+         write_word(C_CHUNK, w_v / 8);
+         check_word(C_BUF0 + w_v mod 8, frame_word(tag, w_v),
+                    "word " & integer'image(w_v) & " of frame " & integer'image(tag));
+         write_word(C_CHUNK, 0);
+      end procedure check_frame_word;
+
+      type t_model is array (0 to 255) of natural;
+
+      -- The model of the queue: the frames' lengths and tags, from the head
+      variable m_len     : t_model;
+      variable m_tag     : t_model;
+      variable m_head    : natural;
+      variable m_frames  : natural;
+      variable m_used    : natural;
+      variable m_dropped : natural;
+
+      variable seed1_v  : positive := 1;
+      variable seed2_v  : positive := 2;
+      variable r_v      : real;
+      variable len_v    : natural;
+      variable tag_v    : natural;
+      variable free_v   : natural;
       variable starts_v : natural;
 
    begin
@@ -285,33 +354,143 @@ begin
       write_word(C_BUF0 + 7, X"12345678");
       check_word(C_BUF0 + 7, X"01000007", "a write to the queue's buffer");
 
-      -- Fill the queue, then drop and count.
-      frame(2, 4, 20);
-      frame(3, 4, 30);
-      frame(4, 4, 40);
-      frame(5, 4, 50);
-      check_word(C_DROPPED, 1, "the fifth frame");
-      for t in 1 to 4 loop
-         check_word(C_RX_LEN, C_LENS(t), "frame " & integer'image(t));
-         check_word(C_BUF0 + 3, to_slv(t, 8) & X"000003", "word 3 of frame " & integer'image(t));
-         write_word(C_RX_LEN, 0);
-         -- A frame written while the queue has room again goes in at the tail.
-         if t = 2 then
-            frame_begin(6, 4);
-            write_word(C_RX_LEN, 0);
-            frame_end(66);
-            exit;
-         end if;
-      end loop;
-      -- The queue now holds frames 4 and 6.
-      check_word(C_RX_LEN, 40, "frame 4");
+      -- The queue in chunks. Frame 1 is released, and 5 of the longest
+      -- take 240 chunks. A sixth does not fit and is counted, one of 16
+      -- chunks after it fits, around the end of the RAM, and one of 1
+      -- chunk then does not.
       write_word(C_RX_LEN, 0);
-      check_word(C_RX_LEN, 66, "frame 6, written during a release");
-      check_word(C_BUF0 + 3, X"06000003", "word 3 of frame 6");
+      for t in 2 to 7 loop
+         frame(t, 379, 1514);
+      end loop;
+      check_word(C_DROPPED, 1, "a long frame that does not fit");
+      frame(8, 124, 494);
+      frame(9, 4, 14);
+      check_word(C_DROPPED, 2, "a short frame at a full queue");
+      check_word(C_CSR, 3, "ETH_CSR at a full queue");
+      for t in 2 to 3 loop
+         check_frame(t, 1514);
+         write_word(C_RX_LEN, 0);
+      end loop;
+      -- A frame written during a release goes in at the tail.
+      frame_begin(10, 379);
+      write_word(C_RX_LEN, 0);
+      frame_end(1514);
+      for t in 5 to 6 loop
+         check_frame(t, 1514);
+         write_word(C_RX_LEN, 0);
+      end loop;
+      check_frame(8, 494);
+      write_word(C_RX_LEN, 0);
+      check_frame(10, 1514);
       write_word(C_RX_LEN, 0);
       check_word(C_RX_LEN, 0, "the queue emptied");
       write_word(C_RX_LEN, 0);
       check_word(C_CSR, 1, "a release of an empty queue");
+
+      -- A frame whose chunks are not free writes none of the chunks of the
+      -- frames that wait, and is dropped, also when a release while it is
+      -- written frees enough.
+      for t in 11 to 15 loop
+         frame(t, 379, 1514);
+      end loop;
+      frame(16, 379, 1514);
+      check_frame(11, 1514);
+      frame_begin(17, 379);
+      write_word(C_RX_LEN, 0);
+      frame_end(1514);
+      check_word(C_DROPPED, 4, "frames 16 and 17");
+      frame(18, 124, 494);
+      for t in 12 to 15 loop
+         check_frame(t, 1514);
+         write_word(C_RX_LEN, 0);
+      end loop;
+      check_frame(18, 494);
+      write_word(C_RX_LEN, 0);
+
+      -- Frames of random lengths, with random releases, against a model.
+      m_head := 0;
+      m_frames := 0;
+      m_used := 0;
+      m_dropped := 4;
+      for i in 1 to C_RANDOM loop
+         uniform(seed1_v, seed2_v, r_v);
+         if r_v < 0.55 then
+            uniform(seed1_v, seed2_v, r_v);
+            if r_v < 0.6 then
+               uniform(seed1_v, seed2_v, r_v);
+               len_v := 14 + integer(trunc(r_v * 120.0));
+            else
+               uniform(seed1_v, seed2_v, r_v);
+               len_v := 14 + integer(trunc(r_v * 1501.0));
+            end if;
+            tag_v  := i mod 256;
+            free_v := 256 - m_used;
+            frame_begin(tag_v, (len_v + 5) / 4);
+            -- Now and then, a release while the frame is written.
+            uniform(seed1_v, seed2_v, r_v);
+            if r_v < 0.2 and m_frames > 0 then
+               write_word(C_RX_LEN, 0);
+               m_used   := m_used - (m_len(m_head) + 33) / 32;
+               m_head   := (m_head + 1) mod 256;
+               m_frames := m_frames - 1;
+            end if;
+            frame_end(len_v);
+            if (len_v + 33) / 32 <= free_v then
+               m_len((m_head + m_frames) mod 256) := len_v;
+               m_tag((m_head + m_frames) mod 256) := tag_v;
+               m_frames := m_frames + 1;
+               m_used   := m_used + (len_v + 33) / 32;
+            else
+               m_dropped := m_dropped + 1;
+            end if;
+         elsif m_frames > 0 then
+            check_frame_word(m_tag(m_head), m_len(m_head), seed1_v, seed2_v);
+            write_word(C_RX_LEN, 0);
+            m_used   := m_used - (m_len(m_head) + 33) / 32;
+            m_head   := (m_head + 1) mod 256;
+            m_frames := m_frames - 1;
+         else
+            check_word(C_RX_LEN, 0, "the model's empty queue");
+         end if;
+         check_word(C_DROPPED, m_dropped, "ETH_DROPPED against the model");
+      end loop;
+      while m_frames > 0 loop
+         check_frame(m_tag(m_head), m_len(m_head));
+         write_word(C_RX_LEN, 0);
+         m_used   := m_used - (m_len(m_head) + 33) / 32;
+         m_head   := (m_head + 1) mod 256;
+         m_frames := m_frames - 1;
+      end loop;
+      check_word(C_CSR, 1, "the queue emptied after the random frames");
+
+      -- A release in the cycle of rx_start_i counts for the next frame
+      -- only: the frame that it would make room for is dropped.
+      for t in 30 to 34 loop
+         frame(t, 4, 1514);
+      end loop;
+      frame(35, 4, 494);
+      check_word(C_CSR, 3, "the queue full again");
+      cyc      <= '1';
+      stb      <= '1';
+      we       <= '1';
+      addr     <= to_slv(C_RX_LEN, 4);
+      rx_start <= '1';
+      wait until rising_edge(clk);
+      cyc      <= '0';
+      stb      <= '0';
+      rx_start <= '0';
+      frame_begin(36, 4, start => false);
+      frame_end(1514);
+      check_word(C_DROPPED, m_dropped + 1, "a frame that a release in its first cycle made room for");
+      frame(37, 4, 1514);
+      check_word(C_DROPPED, m_dropped + 1, "the frame after it");
+      for t in 31 to 35 loop
+         write_word(C_RX_LEN, 0);
+      end loop;
+      check_word(C_RX_LEN, 1514, "frame 37");
+      check_word(C_BUF0 + 3, X"25000003", "word 3 of frame 37");
+      write_word(C_RX_LEN, 0);
+      check_word(C_CSR, 1, "the queue emptied");
 
       -- A disable while a frame is being written drops it.
       frame(7, 4, 14);
@@ -336,12 +515,19 @@ begin
       frame_to(12, 64, X"0000FFFF", X"7FFFFFFF");
       frame(13, 4, 65);
       check_word(C_CSR, 16#B#, "ETH_CSR with a frame waiting and no broadcasts");
-      frame_bc(14, 66);
-      check_word(C_DROPPED, 0, "a broadcast at a full queue is not counted");
-      frame(15, 4, 67);
-      check_word(C_DROPPED, 1, "a frame to the station at a full queue");
+      -- 11 chunks, and 240 more: 5 free.
+      for t in 20 to 24 loop
+         frame(t, 4, 1514);
+      end loop;
+      frame_bc(14, 1514);
+      check_word(C_DROPPED, 0, "a broadcast that does not fit is not counted");
+      frame(15, 4, 1514);
+      check_word(C_DROPPED, 1, "a frame to the station that does not fit");
       for t in 10 to 13 loop
          check_word(C_RX_LEN, 52 + t, "frame " & integer'image(t) & " not to everyone");
+         write_word(C_RX_LEN, 0);
+      end loop;
+      for t in 20 to 24 loop
          write_word(C_RX_LEN, 0);
       end loop;
       write_word(C_CSR, 1);

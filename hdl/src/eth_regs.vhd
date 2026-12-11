@@ -1,24 +1,34 @@
 -- The port for Ethernet frames of DEVICES.md §7: 16 words of I/O, a queue
--- of 4 frames received, a send buffer, and a port to the station, which
--- writes the frames received and reads the frame to send.
+-- of frames received in 256 chunks, a send buffer, and a port to the
+-- station, which writes the frames received and reads the frame to send.
 --
 --   0  ETH_CSR      2  ETH_TX_LEN   4  ETH_DROPPED   8-15  ETH_BUF0-7
 --   1  ETH_RX_LEN   3  ETH_CHUNK    5-7  read 0
 --
 -- THEORY OF OPERATION
--- The queue is a RAM of 4 slots of 512 words, a frame in each slot as
--- the program reads it: big-endian, from byte 2. The head is the slot
--- that ETH_RX_LEN and the window show, and a frame enters at the tail,
--- head + count. The station writes a frame in three steps: rx_start_i
--- when it begins, rx_we_i with rx_addr_i and rx_data_i for each word, and
--- rx_done_i with rx_len_i when the frame is whole and good. At rx_start_i
--- the port notes whether it is enabled and whether the queue has room.
--- The words of a frame without room are not written. At rx_done_i, a
--- frame to everyone while "no broadcasts" is 1 is neither taken nor
--- counted; else the port takes the frame if it had room, and drops and
--- counts it if it was enabled without room. The destination comes from
--- words 0 and 1 as the station writes them, also those of a frame
--- without room. So the station need not know whether the program wants
+-- The queue is a RAM of 2048 words, 256 chunks of 8, with the frames as
+-- the program reads them: big-endian, from byte 2. They lie one after
+-- the other, around the end, each from a chunk of its own. A frame of N
+-- bytes takes (N + 33) / 32 chunks. head_r is the first chunk of the
+-- frame that ETH_RX_LEN and the window show, used_r counts the chunks
+-- that hold frames, and a frame enters at tail_r, which is always
+-- head_r + used_r modulo 256. The lengths and the chunks of the frames
+-- are in lens_r, by the first chunk of each, a RAM read without a clock
+-- at head_r. A release frees the head's chunks. The window reads chunk head_r + ETH_CHUNK, a
+-- sum of two registers, and the bus's 3 address bits are joined on.
+--
+-- The station writes a frame in three steps: rx_start_i when it begins,
+-- rx_we_i with rx_addr_i and rx_data_i for each word, and rx_done_i with
+-- rx_len_i when the frame is whole and good. At rx_start_i the port notes
+-- whether it is enabled, and how many chunks are free as the cycle
+-- begins, in free_r: a release in that cycle counts for the next frame.
+-- Word w goes to chunk tail_r + w / 8, if w / 8 is below free_r, so a
+-- write never lands in a frame that waits: releases only free more
+-- chunks, and no frame enters before this one's rx_done_i. At rx_done_i, a frame to
+-- everyone while "no broadcasts" is 1 is neither taken nor counted; else
+-- the port takes the frame if its chunks were free, and drops and counts
+-- it if not. The destination comes from words 0 and 1 as the station
+-- writes them. So the station need not know whether the program wants
 -- frames. The frame becomes the queue's at rx_done_i, so ETH_RX_LEN
 -- never shows a frame half written. Bits 31..16 of word 0 are written
 -- as 0, the bytes before the frame.
@@ -35,7 +45,9 @@
 -- light.
 --
 -- With G_FORMAL, the invariants that tie busy and the held ACKs to the
--- station's port are proven too, for formal/formal_eth_regs.vhd.
+-- station's port are proven too, for formal/formal_eth_regs.vhd, and
+-- those of the queue: at most 256 chunks are used, the tail is the head
+-- plus the chunks used, and a write of the station lands in a free chunk.
 --
 -- The port is a pipelined Wishbone slave. It acknowledges each request in
 -- the cycle after it accepts it. With G_HOLD_ACK, the write of ETH_CSR
@@ -52,7 +64,9 @@
 -- b) STB is high only for requests to this unit: the bus decoder decodes
 --    the address bits above bit 3.
 -- c) The station's frames do not overlap: each rx_start_i is followed by
---    its words and at most one rx_done_i, before the next rx_start_i.
+--    its words and at most one rx_done_i, before the next rx_start_i,
+--    which comes in a later cycle. A frame that starts in the cycle of
+--    an rx_done_i is not taken.
 --    rx_len_i is 14 to 1514, and rx_addr_i is below 384. The station
 --    writes words 0 and 1 of every frame before its rx_done_i.
 -- d) The station raises tx_done_i once for each tx_start_o, in a cycle
@@ -62,8 +76,9 @@
 --
 -- RESET
 -- Synchronous, the reset that a start of the processor gives (DEVICES.md
--- §7): "enabled" and "no broadcasts" are 0, the queue is empty, ETH_DROPPED and ETH_CHUNK are
--- 0, a frame being written is not taken, and any ACK owed is dropped. A
+-- §7): "enabled" and "no broadcasts" are 0, the queue is empty from chunk
+-- 0, ETH_DROPPED and ETH_CHUNK are 0, a frame being written is not taken,
+-- and any ACK owed is dropped. A
 -- frame being sent goes on until tx_done_i, and a write of ETH_TX_LEN in
 -- the cycle of reset sends nothing. The send buffer keeps its contents.
 
@@ -120,22 +135,32 @@ architecture synthesis of eth_regs is
    constant C_CHUNKS : natural := 48;
 
    type t_ram is array (natural range <>) of std_logic_vector(31 downto 0);
-   type t_lens is array (0 to 3) of std_logic_vector(10 downto 0);
+   -- A frame's length in bits 16..6, and its chunks in bits 5..0
+   type t_lens is array (0 to 255) of std_logic_vector(16 downto 0);
+
+   -- The chunks that a frame of len bytes takes, (len + 33) / 32
+   function chunks(len : std_logic_vector(10 downto 0)) return std_logic_vector is
+      variable sum_v : std_logic_vector(10 downto 0);
+   begin
+      sum_v := len + 33;
+      return sum_v(10 downto 5);
+   end function chunks;
 
    signal rx_ram : t_ram(0 to 2047) := (others => (others => '0'));
    signal tx_ram : t_ram(0 to 511)  := (others => (others => '0'));
 
    signal enabled_r : std_logic                     := '0';
    signal no_bc_r   : std_logic                     := '0';
-   signal head_r    : std_logic_vector(1 downto 0)  := (others => '0');
-   signal count_r   : std_logic_vector(2 downto 0)  := (others => '0');
+   signal head_r    : std_logic_vector(7 downto 0)  := (others => '0');
+   signal tail_r    : std_logic_vector(7 downto 0)  := (others => '0');
+   signal used_r    : std_logic_vector(8 downto 0)  := (others => '0');
    signal lens_r    : t_lens                        := (others => (others => '0'));
+   -- The chunks free at rx_start_i, which the frame being written may use
+   signal free_r    : std_logic_vector(8 downto 0)  := (others => '0');
    signal dropped_r : std_logic_vector(31 downto 0) := (others => '0');
    signal chunk_r   : std_logic_vector(5 downto 0)  := (others => '0');
    signal sel_r     : std_logic                     := '0';
    signal take_r    : std_logic                     := '0';
-   -- The frame being written found the queue full while enabled
-   signal rx_full_r : std_logic                     := '0';
    -- Words 0 and 1 of the frame being written are those of a broadcast
    signal dest_bc_r : std_logic_vector(1 downto 0)  := (others => '0');
    signal busy_r    : std_logic                     := '0';
@@ -155,7 +180,9 @@ architecture synthesis of eth_regs is
    signal hold     : std_logic;
    signal accept   : std_logic;
    signal buf_word : std_logic_vector(8 downto 0);
-   signal tail     : std_logic_vector(1 downto 0);
+   signal rx_chunk : std_logic_vector(7 downto 0);
+   signal rx_in    : std_logic;
+   signal rx_wr    : std_logic_vector(10 downto 0);
    signal tx_we    : std_logic;
 
 begin
@@ -167,9 +194,14 @@ begin
    tx_len_o   <= len_r;
    busy_o     <= busy_r;
 
-   -- The word of the window, as ETH_CHUNK and the address choose it
+   -- The word of the window in the send buffer, and the chunk of the
+   -- queue that it shows, as ETH_CHUNK and the address choose them. The
+   -- station's word in the queue, and whether its chunk is free.
    buf_word <= chunk_r & wb_addr_i(2 downto 0);
-   tail     <= head_r + count_r(1 downto 0);
+   rx_chunk <= head_r + chunk_r;
+   rx_wr    <= (tail_r + rx_addr_i(8 downto 3)) & rx_addr_i(2 downto 0);
+   rx_in    <= take_r when rx_addr_i(8 downto 3) < free_r else
+               '0';
    tx_we    <= accept and wb_we_i and wb_addr_i(3) and sel_r and not busy_r
                when chunk_r < C_CHUNKS else
                '0';
@@ -185,14 +217,14 @@ begin
       variable data_v : std_logic_vector(31 downto 0);
    begin
       if rising_edge(clk_i) then
-         if rx_we_i = '1' and take_r = '1' then
+         if rx_we_i = '1' and rx_in = '1' then
             data_v := rx_data_i;
             if rx_addr_i = 0 then
                data_v(31 downto 16) := (others => '0');
             end if;
-            rx_ram(to_integer(tail & rx_addr_i)) <= data_v;
+            rx_ram(to_integer(rx_wr)) <= data_v;
          end if;
-         rx_q <= rx_ram(to_integer(head_r & buf_word));
+         rx_q <= rx_ram(to_integer(rx_chunk & wb_addr_i(2 downto 0)));
       end if;
    end process p_rx_ram;
 
@@ -211,35 +243,39 @@ begin
 
 
    p_regs : process (clk_i)
-      variable count_v : std_logic_vector(2 downto 0);
-      variable head_v  : std_logic_vector(1 downto 0);
-      variable en_v    : std_logic;
+      variable head_v : std_logic_vector(7 downto 0);
+      variable tail_v : std_logic_vector(7 downto 0);
+      variable used_v : std_logic_vector(8 downto 0);
+      variable n_v    : std_logic_vector(5 downto 0);
+      variable left_v : std_logic_vector(9 downto 0);
+      variable en_v   : std_logic;
    begin
       if rising_edge(clk_i) then
          wb_ack_o   <= accept;
          enable_o   <= '0';
          tx_start_o <= '0';
-         count_v    := count_r;
          head_v     := head_r;
+         tail_v     := tail_r;
+         used_v     := used_r;
          en_v       := enabled_r;
 
          if accept = '1' and wb_we_i = '0' then
             rd_buf_r  <= wb_addr_i(3);
             rd_tx_r   <= sel_r;
-            rd_zero_r <= '1' when chunk_r >= C_CHUNKS or (sel_r = '0' and count_r = 0) else
+            rd_zero_r <= '1' when chunk_r >= C_CHUNKS or (sel_r = '0' and used_r = 0) else
                          '0';
             case wb_addr_i is
                when X"0" =>
                   rdata_r    <= (others => '0');
                   rdata_r(0) <= enabled_r;
-                  rdata_r(1) <= or count_r;
+                  rdata_r(1) <= or used_r;
                   rdata_r(2) <= busy_r;
                   rdata_r(3) <= no_bc_r;
 
                when X"1" =>
                   rdata_r <= (others => '0');
-                  if count_r /= 0 then
-                     rdata_r(10 downto 0) <= lens_r(to_integer(head_r));
+                  if used_r /= 0 then
+                     rdata_r(10 downto 0) <= lens_r(to_integer(head_r))(16 downto 6);
                   end if;
 
                when X"3" =>
@@ -260,19 +296,21 @@ begin
             dest_bc_r(1) <= and rx_data_i;
          end if;
 
-         -- A frame that the station has written enters the queue, or is
-         -- dropped and counted, unless it is a broadcast kept out.
+         -- A frame that the station has written enters the queue if its
+         -- chunks were free, or is dropped and counted, unless it is a
+         -- broadcast kept out.
          if rx_done_i = '1' then
+            n_v := chunks(rx_len_i);
             if no_bc_r = '1' and dest_bc_r = "11" then
                null;
+            elsif take_r = '1' and n_v <= free_r then
+               lens_r(to_integer(tail_r)) <= rx_len_i & n_v;
+               tail_v                     := tail_r + n_v;
+               used_v                     := used_v + n_v;
             elsif take_r = '1' then
-               lens_r(to_integer(tail)) <= rx_len_i;
-               count_v                  := count_v + 1;
-            elsif rx_full_r = '1' then
                dropped_r <= dropped_r + 1;
             end if;
-            take_r    <= '0';
-            rx_full_r <= '0';
+            take_r <= '0';
          end if;
 
          if accept = '1' and wb_we_i = '1' then
@@ -292,17 +330,29 @@ begin
                   else
                      en_v      := '0';
                      enabled_r <= '0';
-                     count_v   := (others => '0');
                      head_v    := (others => '0');
+                     tail_v    := (others => '0');
+                     used_v    := (others => '0');
                      dropped_r <= (others => '0');
                      take_r    <= '0';
-                     rx_full_r <= '0';
                   end if;
 
                when X"1" =>
-                  if count_r /= 0 then
-                     head_v  := head_v + 1;
-                     count_v := count_v - 1;
+                  -- The head's chunks are freed, and never more than are
+                  -- used, which a queue that the port filled never has.
+                  -- used_v holds a frame that enters in this cycle, a
+                  -- sum beside the read of lens_r, so a single
+                  -- subtraction follows the read.
+                  if used_r /= 0 then
+                     n_v    := lens_r(to_integer(head_r))(5 downto 0);
+                     left_v := ('0' & used_r) - n_v;
+                     if left_v(9) = '1' then
+                        head_v := tail_r;
+                        used_v := used_v - used_r;
+                     else
+                        head_v := head_r + n_v;
+                        used_v := used_v - n_v;
+                     end if;
                   end if;
 
                when X"2" =>
@@ -326,22 +376,18 @@ begin
             end case;
          end if;
 
-         -- The station begins a frame: note whether the queue has room, as
-         -- the write of this cycle leaves "enabled" and the queue.
+         -- The station begins a frame: note whether the port takes frames,
+         -- as the write of this cycle leaves "enabled", and the chunks free
+         -- as the cycle begins. A release in this cycle counts for the next
+         -- frame only, which keeps the release out of the path to free_r.
          if rx_start_i = '1' then
-            take_r    <= '0';
-            rx_full_r <= '0';
-            if en_v = '1' then
-               if count_v = 4 then
-                  rx_full_r <= '1';
-               else
-                  take_r <= '1';
-               end if;
-            end if;
+            take_r <= en_v and not rx_done_i;
+            free_r <= "100000000" - used_r;
          end if;
 
-         count_r <= count_v;
-         head_r  <= head_v;
+         head_r <= head_v;
+         tail_r <= tail_v;
+         used_r <= used_v;
 
          if busy_r = '1' and tx_done_i = '1' then
             busy_r <= '0';
@@ -364,12 +410,12 @@ begin
             enabled_r <= '0';
             no_bc_r   <= '0';
             head_r    <= (others => '0');
-            count_r   <= (others => '0');
+            tail_r    <= (others => '0');
+            used_r    <= (others => '0');
             dropped_r <= (others => '0');
             chunk_r   <= (others => '0');
             sel_r     <= '0';
             take_r    <= '0';
-            rx_full_r <= '0';
             -- A frame being sent goes on, but none starts.
             if busy_r = '0' then
                busy_r     <= '0';
@@ -404,9 +450,12 @@ begin
 
       -- psl default clock is rising_edge(clk_i);
       -- psl f_busy : assert always f_sending = (busy_r and not tx_start_o);
-      -- psl f_count : assert always count_r <= 4;
-      -- psl f_take : assert always take_r -> (count_r < 4 and enabled_r = '1');
-      -- psl f_full : assert always rx_full_r -> (enabled_r = '1' and take_r = '0');
+      -- psl f_used : assert always used_r <= 256;
+      -- psl f_tail : assert always tail_r = head_r + used_r(7 downto 0);
+      -- psl f_take : assert always take_r -> enabled_r;
+      -- psl f_free : assert always take_r -> ('0' & free_r) + used_r <= 256;
+      -- psl f_write : assert always (rx_we_i and rx_in) ->
+      --    ('0' & (rx_wr(10 downto 3) - head_r)) >= used_r;
 
       gen_hold : if G_HOLD_ACK generate
          -- psl f_enabler : assume always enable_done_i -> f_enabling;

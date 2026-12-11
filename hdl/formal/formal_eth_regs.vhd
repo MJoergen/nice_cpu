@@ -26,7 +26,9 @@
 --
 -- eth_regs's G_FORMAL proves the invariants that the induction needs: the
 -- held ACK of a write that enabled lasts from enable_o to enable_done_i,
--- that of a send while busy, and the queue holds at most 4 frames. With
+-- that of a send while busy, and those of the queue: at most 256 chunks
+-- are used, the tail is the head plus the chunks used, and a word of the
+-- station lands only in a chunk that no frame waiting holds. With
 -- G_HOLD_ACK, it assumes that the station raises enable_done_i only for
 -- an enable_o it serves, and asserts that no enable_o comes meanwhile.
 --

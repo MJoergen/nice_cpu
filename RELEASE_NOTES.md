@@ -53,7 +53,9 @@ and calls (#246), as the BASIC of NiceMonMEGA65 calls machine code
 with `USR`. A sprite may be mirrored, magnified, and drawn behind the
 foreground of the screen (#232). Bit 9 of the screen's mode word
 turns on an underline and a blink for each character of the text
-(#245). The debug link stays version `0x10`.
+(#245). A word at `0xFFFFFF52`, `RANDOM`, gives 32 bits that cannot
+be predicted, from Trivium on the cores and from the host in the
+emulator (#249). The debug link stays version `0x10`.
 
 **Specification and documents**
 
@@ -83,6 +85,17 @@ turns on an underline and a blink for each character of the text
   program finds the attributes by writing `0x200` and reading it back.
   §8 says that NiceMonMEGA65 has them on the MEGA65 from its `V3.4`
   (MJoergen/NiceMonMEGA65#202), and the Nexys4DDR not.
+- DEVICES.md §15 has the word of random numbers (#249): `RANDOM` at
+  `0xFFFFFF52`, 32 bits that cannot be predicted, never 0, with no
+  side effect on a read. A write is ignored, and nothing resets the
+  generator, not even a reset of the system. A system without it
+  reads 0 there, so a program falls back to the clock. §3 and the
+  memory map name the word, and `0xFFFFFF53`–`0xFFFFFF5E` read 0. §8
+  says what feeds the generator on each board, and that NiceMonMEGA65
+  has none yet (MJoergen/NiceMonMEGA65#211). DEBUG.md §3 and §6 have
+  the link's read of the word and a start.
+- doc/review/decisions.md has what #249 decided against: a write that
+  mixes into the generator, and a `rand()` that seeds itself.
 - runtime/ABI.md has "Routines for a host" (#246): the table of
   entries, one word for each function, the start of a wasm module at
   the first call after a load, and what `exit`, a trap, and the output
@@ -126,6 +139,12 @@ turns on an underline and a blink for each character of the text
   reset, and has SGR 4 for an underlined character and 5 for a
   blinking one. A program of `V3.3` that writes `0x200` to the mode
   word reads 0 there, and here `0x200`.
+- `RANDOM`, `0xFFFFFF52`, reads a word of the host's random numbers
+  (#249), where 0. With `--step-time` or `--step-rate`, the word is a
+  function of the steps since niceemu started and of the reads of the
+  step, so a run reads the same each time, and a start over the link
+  does not repeat the numbers. `--no-cycle-counter` makes the word
+  memory.
 
 **Runtime (`runtime/`)**
 
@@ -147,6 +166,12 @@ turns on an underline and a blink for each character of the text
   (#245): white on black without the underline. Its foreground shows
   only under a cursor, as blue `0xEE` where `0xFF`, and as `0xFF` with
   the attributes on.
+- `nice.h` has `nice_random()`, and `nice.zig` and `nice.rs`
+  `random()`, which read `RANDOM`, 0 on a system without it (#249).
+  A new `unistd.h` has `getentropy()`, which fills up to 256 bytes,
+  and fails with `EINVAL` for more, and with `ENOSYS`, new in
+  `errno.h`, where the word reads 0. `rand()` still starts as
+  `srand(1)`.
 
 **Demo (`demo/`)**
 
@@ -157,6 +182,18 @@ turns on an underline and a blink for each character of the text
 - The whites of the bars, the menu, and the typed text have a blue of
   `0xE`, without the bits of the attributes, which shows as white with
   the attributes on, and as a faint tint with them off.
+
+**FPGA cores (`hdl/`)**
+
+- `src/random.vhd` is the word of random numbers (#249), built beside
+  the core: Trivium at 32 steps a cycle from the load of the FPGA,
+  with no reset of its state, and an input of up to 96 bits that a
+  system feeds from its events and its noise. It takes 146 LUTs and
+  303 flip-flops in one synthesis, a few levels of logic deep.
+  `tb_random` checks it against eSTREAM's key stream, and
+  `formal/random.sby` proves its bus port and that a read never
+  returns 0. `tb_core` decodes it, and makes it memory with
+  `G_CYCLE_COUNTER` false.
 
 ## V3.3 (2026-12-10)
 

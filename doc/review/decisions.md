@@ -624,3 +624,14 @@ proposed again. The open items are the
   numbers of `srand(1)` from a program that calls no `srand()`, and the
   tests count on them. A program that wants other numbers on each run
   calls `srand(nice_random())`.
+- **A station that keeps out the ARP requests for other addresses**
+  (#250), instead of bit 3 of `ETH_CSR`. It needs no bit, but it
+  changes what every program of today sees, it does nothing while
+  `NET_IP` is 0, as the station then parses nothing, and it leaves the
+  other broadcasts.
+- **"No broadcasts" decided in the station** (#250), with a port from
+  `eth_regs.vhd` to it. The port decides from words 0 and 1 of the
+  frame as the station writes them, so the rule is in this repository
+  alone, with its test and its proof, and a board gets it with the
+  core. A port to the station would go through five files of
+  NiceMonMEGA65, and through `sim/eth_sim.vhd`.

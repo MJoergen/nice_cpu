@@ -458,7 +458,7 @@ address twice and a file with no words are errors.
 | `0xFFFFFF90`–`0xFFFFFF9F` | 16 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 | `0xFFFFFFA0`–`0xFFFFFFAF` | 16 | SD card controller (DEVICES.md §5). Two slots, with the images of `--sd0` and `--sd1`. |
 | `0xFFFFFFB0`–`0xFFFFFFBF` | 16 | Network station (DEVICES.md §6). The IP and MAC addresses, counts of frames that read 0, and the state of `--link`. |
-| `0xFFFFFFC0`–`0xFFFFFFCF` | 16 | Ethernet frames (DEVICES.md §7). A queue of 4 frames and a send buffer, with the frames of `--eth-in` and `--eth-udp`. |
+| `0xFFFFFFC0`–`0xFFFFFFCF` | 16 | Ethernet frames (DEVICES.md §7). A queue of 4 frames, a filter for broadcasts, and a send buffer, with the frames of `--eth-in` and `--eth-udp`. |
 | `0xFFFFFFD0`–`0xFFFFFFFF` | 48 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 
 ### Screen
@@ -830,17 +830,19 @@ niceemu next looks, every 1024 steps, and between the chunks of steps of
 `--window` and `--link`. Before the queue, the station answers an ARP
 request for `NET_IP` and a ping to it, while `NET_IP` is not 0, and keeps
 TCP to the port of `--link`. It drops frames to other MAC addresses
-without counting them. Its counts in `0xFFFFFFB3`–`B5` stay 0. Reset, at
+without counting them, and the queue keeps out frames to everyone while
+bit 3 of `ETH_CSR` is 1. Its counts in `0xFFFFFFB3`–`B5` stay 0. Reset, at
 a start of the debug link, keeps the send buffer and the lines that have
 not arrived.
 
 `test/eth.nasm` checks the registers, the queue filled and emptied, the
-window and its chunks, a frame sent, an ARP reply, and a line that waits
-for a frame sent, with `test/eth.in`; the frames sent must be those of
+window and its chunks, a frame sent, an ARP reply, a line that waits
+for a frame sent, and the broadcasts kept out and let in by bit 3 of
+`ETH_CSR`, with `test/eth.in`; the frames sent must be those of
 `test/eth.frames.expected`. The unit tests in `src/eth.zig` check the
 layout of a frame in the buffer, the lengths, the ping reply and its
-checksums, TCP to the link's port, an IP address of 0, and the lines of
-`--eth-in`. `test/udp.py` checks the socket, with a peer that sends an ARP
+checksums, TCP to the link's port, an IP address of 0, bit 3 of
+`ETH_CSR`, and the lines of `--eth-in`. `test/udp.py` checks the socket, with a peer that sends an ARP
 request and a frame that the program sends back.
 
 ### A real network

@@ -56,6 +56,8 @@ const Frame = struct {
 
 pub const Eth = struct {
     enabled: bool = false,
+    /// Bit 3 of `ETH_CSR`: no frame to everyone enters the queue.
+    no_broadcasts: bool = false,
     queue: [queue_len]Frame = undefined,
     head: u2 = 0,
     count: u3 = 0,
@@ -76,6 +78,7 @@ pub const Eth = struct {
     /// frames sent stay.
     pub fn reset(self: *Eth) void {
         self.enabled = false;
+        self.no_broadcasts = false;
         self.head = 0;
         self.count = 0;
         self.dropped = 0;
@@ -86,7 +89,8 @@ pub const Eth = struct {
     /// The value a data read of word `i` returns. Reads have no side effect.
     pub fn read(self: *const Eth, i: u4) u32 {
         return switch (i) {
-            0 => @as(u32, @intFromBool(self.enabled)) | @as(u32, @intFromBool(self.count != 0)) << 1,
+            0 => @as(u32, @intFromBool(self.enabled)) | @as(u32, @intFromBool(self.count != 0)) << 1 |
+                @as(u32, @intFromBool(self.no_broadcasts)) << 3,
             1 => if (self.count != 0) self.queue[self.head].len else 0,
             3 => self.chunk | @as(u32, @intFromBool(self.tx_sel)) << 8,
             4 => self.dropped,
@@ -106,12 +110,14 @@ pub const Eth = struct {
     pub fn write(self: *Eth, i: u4, value: u32, st: Station) void {
         switch (i) {
             0 => if (value & 1 != 0) {
+                self.no_broadcasts = value & 8 != 0;
                 if (!self.enabled) {
                     self.enabled = true;
                     self.arrive(st);
                 }
             } else {
                 self.enabled = false;
+                self.no_broadcasts = value & 8 != 0;
                 self.head = 0;
                 self.count = 0;
                 self.dropped = 0;
@@ -155,6 +161,7 @@ pub const Eth = struct {
         if (dest != st.mac and dest != broadcast) return;
         if (self.serve(frame, st)) return;
         if (!self.enabled) return;
+        if (self.no_broadcasts and dest == broadcast) return;
         if (self.count == queue_len) {
             self.dropped +%= 1;
             return;
@@ -404,6 +411,45 @@ test "the queue: enable, receive, release, drop, and disable (DEVICES §7)" {
     try testing.expectEqual(0, eth.read(0));
     try testing.expectEqual(0, eth.read(1));
     try testing.expectEqual(0, eth.read(4));
+}
+
+test "no broadcasts: bit 3 of ETH_CSR (DEVICES §7)" {
+    var sink: Sink = .{};
+    defer sink.deinit();
+    var eth: Eth = .{ .wire = sink.wire() };
+    var buf: [max_len]u8 = undefined;
+    eth.write(0, 1, test_st);
+    eth.receive(testFrame(&buf, broadcast, 60, 0), test_st); // stays when the bit is set
+    eth.write(0, 9, test_st); // sets the bit while enabled
+    try testing.expectEqual(0b1011, eth.read(0));
+    try testing.expectEqual(60, eth.read(1));
+    eth.receive(testFrame(&buf, broadcast, 61, 0), test_st); // kept out
+    eth.receive(testFrame(&buf, test_st.mac, 62, 0), test_st);
+    try testing.expectEqual(0, eth.read(4));
+    // The ARP request for NET_IP is a broadcast, and the station answers it.
+    const arp = [_]u8{
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02, 0, 0,    0, 0,   1,   0x08, 0x06,
+        0,    1,    0x08, 0x00, 6,    4,    0,    1, 0x02, 0, 0,   0,   0,    1,
+        192,  168,  1,    10,   0,    0,    0,    0, 0,    0, 192, 168, 1,    65,
+    };
+    eth.receive(&arp, test_st);
+    try testing.expectEqual(1, sink.frames.items.len);
+    eth.receive(testFrame(&buf, test_st.mac, 63, 0), test_st);
+    eth.receive(testFrame(&buf, test_st.mac, 64, 0), test_st);
+    try testing.expectEqual(4, eth.count);
+    eth.receive(testFrame(&buf, broadcast, 65, 0), test_st); // a full queue: not counted either
+    try testing.expectEqual(0, eth.read(4));
+    eth.receive(testFrame(&buf, test_st.mac, 66, 0), test_st);
+    try testing.expectEqual(1, eth.read(4));
+    eth.write(0, 1, test_st); // a write of 1 clears it
+    try testing.expectEqual(0b0011, eth.read(0));
+    eth.write(1, 0, test_st);
+    eth.receive(testFrame(&buf, broadcast, 67, 0), test_st);
+    try testing.expectEqual(4, eth.count);
+    eth.write(0, 8, test_st); // a disable keeps bit 3 too
+    try testing.expectEqual(0b1000, eth.read(0));
+    eth.reset();
+    try testing.expectEqual(0, eth.read(0));
 }
 
 test "the window: chunks, the select bit, and ignored writes (DEVICES §7)" {

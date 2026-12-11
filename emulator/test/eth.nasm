@@ -45,15 +45,38 @@
 ;   0x21C  ETH_BUF4                     0xA1A2A3A4
 ;   0x21D  ETH_BUF3, the send buffer    0x450088B5
 ;
-; Last, a write of 0 to ETH_CSR:
+; Then "no broadcasts", bit 3. F is released, a write of 9 sets the bit,
+; and the second frame sent brings the lines "2:": G, to everyone, is
+; kept out and not counted, H enters, the station still answers the ARP
+; request, a broadcast, I, J, and K fill the queue, L, to everyone, finds
+; it full and is not counted, and M is dropped and counted.
 ;
-;   0x21E  ETH_CSR                      0
-;   0x21F  ETH_RX_LEN                   0
-;   0x220  ETH_DROPPED                  0
+;   0x21E  ETH_CSR                      9
+;   0x21F  ETH_CSR                      0xB         a frame waits
+;   0x220  ETH_RX_LEN                   14          H
+;   0x221  ETH_BUF3                     0x000888B5
+;   0x222  ETH_DROPPED                  2           E and M
+;
+; A write of 1 clears the bit, and the queue stays. H is released, and
+; the third frame sent brings N, to everyone, which enters. A write of 9
+; sets the bit again, and N stays. I, J, and K are released:
+;
+;   0x223  ETH_CSR                      3
+;   0x224  ETH_CSR                      0xB
+;   0x225  ETH_RX_LEN                   20          N
+;   0x226  ETH_BUF3                     0x000E88B5
+;   0x227  ETH_RX_LEN                   0           N released
+;
+; Last, a write of 0 to ETH_CSR, which clears bit 3 too:
+;
+;   0x228  ETH_CSR                      0
+;   0x229  ETH_RX_LEN                   0
+;   0x22A  ETH_DROPPED                  0
 ;
 ; The dump of the port at the end shows ETH_CHUNK 0x100, and the send
 ; buffer's first 4 words through ETH_BUF0-3. eth.frames.expected has the
-; ARP reply and the frame sent, and nothing for the sends that failed.
+; ARP reply, the first frame sent, the second, the second ARP reply, and
+; the third frame sent, and nothing for the sends that failed.
 NET_IP          .EQU    0xFFFFFFB0
 ETH_CSR         .EQU    0xFFFFFFC0
 ETH_RX_LEN      .EQU    0xFFFFFFC1
@@ -114,6 +137,29 @@ ETH_BUF4        .EQU    0xFFFFFFCC
                 MOVE    @R1++, @ETH_BUF4
                 MOVE    @ETH_CHUNK, 0x100
                 MOVE    @R1++, @ETH_BUF3
+                MOVE    @ETH_CHUNK, 0
+                MOVE    @ETH_RX_LEN, 0
+                MOVE    @ETH_CSR, 9
+                MOVE    @R1++, @ETH_CSR
+                MOVE    @ETH_TX_LEN, 14
+                MOVE    @R1++, @ETH_CSR
+                MOVE    @R1++, @ETH_RX_LEN
+                MOVE    @R1++, @ETH_BUF3
+                MOVE    @R1++, @ETH_DROPPED
+                MOVE    @ETH_CSR, 1
+                MOVE    @R1++, @ETH_CSR
+                MOVE    @ETH_RX_LEN, 0
+                MOVE    @ETH_TX_LEN, 14
+                MOVE    @ETH_CSR, 9
+                MOVE    @ETH_RX_LEN, 0
+                MOVE    @ETH_RX_LEN, 0
+                MOVE    @ETH_RX_LEN, 0
+                MOVE    @R1++, @ETH_CSR
+                MOVE    @R1++, @ETH_RX_LEN
+                MOVE    @R1++, @ETH_BUF3
+                MOVE    @ETH_RX_LEN, 0
+                MOVE    @R1++, @ETH_RX_LEN
+                MOVE    @ETH_CHUNK, 0x100
                 MOVE    @ETH_CSR, 0
                 MOVE    @R1++, @ETH_CSR
                 MOVE    @R1++, @ETH_RX_LEN

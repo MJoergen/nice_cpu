@@ -15,3 +15,17 @@ ffffffffffff 020000000001 0806 0001 0800 06 04 0001 020000000001 c0a8010a 000000
 024e49434500 020000000005 88b5
 # F, to everyone, after the first frame sent.
 1: ffffffffffff 020000000006 88b5 a1a2a3a4a5a6
+# With "no broadcasts" set, after the second frame sent: G, to everyone,
+# is kept out and not counted, H enters, the ARP request for NET_IP is
+# answered, I, J, and K fill the queue, L, to everyone, is kept out and
+# not counted, and M is dropped and counted.
+2: ffffffffffff 020000000007 88b5
+2: 024e49434500 020000000008 88b5
+2: ffffffffffff 020000000001 0806 0001 0800 06 04 0001 020000000001 c0a8010a 000000000000 c0a80141
+2: 024e49434500 020000000009 88b5
+2: 024e49434500 02000000000a 88b5
+2: 024e49434500 02000000000b 88b5
+2: ffffffffffff 02000000000c 88b5
+2: 024e49434500 02000000000d 88b5
+# N, to everyone, after the third frame sent, with the bit cleared.
+3: ffffffffffff 02000000000e 88b5 a1a2a3a4a5a6

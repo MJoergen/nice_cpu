@@ -6,12 +6,14 @@ the colors of a screen word (DEVICES.md §1.1): a foreground, FG, in bits
 19..8, and a background, BG, in bits 31..20. Each must have the same
 colors with the same values, each color must have both, the background
 the foreground's components 12 bits higher, and the blank of the screen
-must be a space in white on black, 0x000FFF20.
+must be a space in white on black without the underline, 0x000FFE20.
+Each also names the three attributes of DEVICES.md §1.1, with their
+values.
 
 nice.h, nice.zig, and nice.rs also name the screen's mode word, its
 three modes, the sizes of the screen in pixels, the palette, the frame
 counter, the sprites, and the keys held down (DEVICES.md §1.10-§1.12,
-§13, §14). Each must have the 37 names, with the values of DEVICES.md.
+§13, §14). Each must have the 38 names, with the values of DEVICES.md.
 """
 
 import os
@@ -31,11 +33,23 @@ FILES = {
     "nice.rs": r"^pub const (FG|BG)_(\w+): u32 = 0x([0-9A-F_]+);$",
 }
 
-# The blank of the screen in each file, which must be white on black.
+# The blank of the screen in each file, which must be white on black,
+# without the underline of DEVICES.md §1.1.
 BLANKS = {
-    "libc/include/nice.h": "#define NICE_SCREEN_BLANK (NICE_FG_WHITE | NICE_BG_BLACK | ' ')",
-    "nice.zig": "pub const screen_blank: u32 = fg_white | bg_black | ' ';",
-    "nice.rs": "pub const SCREEN_BLANK: u32 = FG_WHITE | BG_BLACK | ' ' as u32;",
+    "lib.nasm": "__nice.blank    .EQU    0x000FFE20      ; a blank in white on black (DEVICES.md §1.1, §1.4)",
+    "libc/include/nice.h": "#define NICE_SCREEN_BLANK ((NICE_FG_WHITE & ~NICE_ATTR_UNDERLINE) | NICE_BG_BLACK | ' ')",
+    "nice.zig": "pub const screen_blank: u32 = fg_white & ~attr_underline | bg_black | ' ';",
+    "nice.rs": "pub const SCREEN_BLANK: u32 = FG_WHITE & !ATTR_UNDERLINE | BG_BLACK | ' ' as u32;",
+}
+
+# The attributes of DEVICES.md §1.1, and the pattern of a line of one in
+# each file.
+ATTRS = {"UNDERLINE": 0x00000100, "BLINK": 0x00100000, "MASK": 0x00100100}
+ATTR_FILES = {
+    "colors.nasm": r"^NICE_ATTR_(\w+) +\.EQU +0x([0-9A-F_]+)$",
+    "libc/include/nice.h": r"^#define NICE_ATTR_(\w+) 0x([0-9A-F_]+)u$",
+    "nice.zig": r"^pub const attr_(\w+): u32 = 0x([0-9A-F_]+);$",
+    "nice.rs": r"^pub const ATTR_(\w+): u32 = 0x([0-9A-F_]+);$",
 }
 
 
@@ -48,6 +62,7 @@ MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "PIXEL_COLS": 160, "PIXEL_ROWS": 128, "MODE_BITMAP": 2,
         "BITMAP_COLS": 320, "BITMAP_ROWS": 256, "BITMAP_WORDS": 20480,
         "PALETTE": 0xFFFD2000, "FRAMES": 0xFFFFFF10, "MODE_SPRITES": 0x100,
+        "MODE_ATTRS": 0x200,
         "SPRITES": 0xFFFD0000, "SPRITE_PALETTES": 0xFFFD1000,
         "SPRITE_BITMAPS": 0xFFFD4000, "SPRITE_SHOW": 0x80000000,
         "SPRITE_COUNT": 128, "SPRITE_SIZE": 32, "SPRITE_BITMAP_WORDS": 128,
@@ -123,6 +138,12 @@ def main() -> None:
         with open(os.path.join(RUNTIME, path), encoding="utf-8") as f:
             if line not in f.read().splitlines():
                 problems.append(f"{path}: the blank is not {line}")
+    for path, pattern in ATTR_FILES.items():
+        with open(os.path.join(RUNTIME, path), encoding="utf-8") as f:
+            found_attrs = {m.group(1).upper(): int(m.group(2).replace("_", ""), 16)
+                           for m in (re.match(pattern, line.rstrip("\n")) for line in f) if m}
+        if found_attrs != ATTRS:
+            problems.append(f"{path}: the attributes are {found_attrs}, not {ATTRS}")
     for path, pattern in MODE_FILES.items():
         problems += mode_problems(path, pattern)
     for p in problems:

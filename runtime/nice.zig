@@ -118,8 +118,10 @@ pub const screen_cols = 80;
 pub const screen_rows = 32;
 /// The blank that screenClear writes: a space in white on black, the
 /// colors a board's monitor writes in, so that a cursor, which swaps the
-/// colors of its cell, shows on it (doc/DEVICES.md §1.4).
-pub const screen_blank: u32 = fg_white | bg_black | ' ';
+/// colors of its cell, shows on it (doc/DEVICES.md §1.4). Its white has
+/// no attr_underline, so that the blank has no underline with the
+/// attributes of §1.1 on.
+pub const screen_blank: u32 = fg_white & ~attr_underline | bg_black | ' ';
 
 /// The screen's mode word (doc/DEVICES.md §1.10): poke mode_chunky to it
 /// and peek it back, to find out whether the system has 160x128 pixels,
@@ -147,6 +149,10 @@ pub const frames: u32 = 0xFFFFFF10;
 /// `sprite_palettes` + 16n + i, and row r of bitmap b at
 /// `sprite_bitmaps` + 128b + 4r.
 pub const mode_sprites: u32 = 0x100;
+/// Bit 9 of the mode word turns on the attributes of the text
+/// (doc/DEVICES.md §1.1): poke mode_attrs and peek it back, to find out
+/// whether the system has them.
+pub const mode_attrs: u32 = 0x200;
 pub const sprites: u32 = 0xFFFD0000;
 pub const sprite_palettes: u32 = 0xFFFD1000;
 pub const sprite_bitmaps: u32 = 0xFFFD4000;
@@ -218,6 +224,15 @@ pub const bg_light_green: u32 = 0x8E800000;
 pub const bg_light_blue: u32 = 0x0DF00000;
 pub const bg_navy: u32 = 0x00A00000;
 pub const bg_dark_blue: u32 = 0x03600000;
+/// The attributes of a character, while mode_attrs turns them on in the
+/// text (doc/DEVICES.md §1.1, §1.10): the lowest bit of the foreground's
+/// blue underlines it, and that of the background's blue makes it blink.
+/// The colors above with a blue of 0xF have them set, so a program with
+/// the attributes on clears them where it wants neither, as in
+/// `fg_white & ~attr_mask`.
+pub const attr_underline: u32 = 0x00000100;
+pub const attr_blink: u32 = 0x00100000;
+pub const attr_mask: u32 = 0x00100100;
 
 /// Writes c, the character in bits 7..0 and its colors above (doc/DEVICES.md
 /// §1), to a column, 0 to 79, of a row, 0 to 31.

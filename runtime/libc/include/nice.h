@@ -102,8 +102,10 @@ int nice_key_down(int id);
 // The blank that nice_screen_clear writes: a space in white on black, the
 // colors a board's monitor writes in, so that the cursor of DEVICES.md §1.4,
 // which swaps the colors of its cell, shows on it. A blank of color 0 is
-// black on black, and so is the cursor on it.
-#define NICE_SCREEN_BLANK (NICE_FG_WHITE | NICE_BG_BLACK | ' ')
+// black on black, and so is the cursor on it. Its white has no
+// NICE_ATTR_UNDERLINE, so that the blank has no underline with the
+// attributes of §1.1 on: its blue is 0xE, which shows as 0xF with them.
+#define NICE_SCREEN_BLANK ((NICE_FG_WHITE & ~NICE_ATTR_UNDERLINE) | NICE_BG_BLACK | ' ')
 
 // The colors of a screen word (DEVICES.md §1.1): NICE_FG_* in bits 19..8, the
 // foreground, and NICE_BG_* in bits 31..20, the background. A color is a
@@ -140,6 +142,15 @@ int nice_key_down(int id);
 #define NICE_BG_LIGHT_BLUE 0x0DF00000u
 #define NICE_BG_NAVY 0x00A00000u
 #define NICE_BG_DARK_BLUE 0x03600000u
+// The attributes of a character, while NICE_MODE_ATTRS turns them on in the
+// text (DEVICES.md §1.1, §1.10): the lowest bit of the foreground's blue
+// underlines it, and that of the background's blue makes it blink. The
+// colors above with a blue of 0xF have them set, so a program with the
+// attributes on clears them where it wants neither, as in
+// NICE_FG_WHITE & ~NICE_ATTR_MASK.
+#define NICE_ATTR_UNDERLINE 0x00000100u
+#define NICE_ATTR_BLINK 0x00100000u
+#define NICE_ATTR_MASK 0x00100100u
 
 // The devices' addresses and bits (DEVICES.md §1, §3, §10), for nice.c. The
 // console is read here; it is written through nice_putc.
@@ -183,6 +194,10 @@ int nice_key_down(int id);
 // NICE_SPRITE_PALETTES + 16n + i, and row r of bitmap b at
 // NICE_SPRITE_BITMAPS + 128b + 4r.
 #define NICE_MODE_SPRITES 0x100u
+// Bit 9 of the mode word turns on the attributes of the text (DEVICES.md
+// §1.1): poke NICE_MODE_ATTRS and peek it back, to find out whether the
+// system has them.
+#define NICE_MODE_ATTRS 0x200u
 #define NICE_SPRITES 0xFFFD0000u
 #define NICE_SPRITE_PALETTES 0xFFFD1000u
 #define NICE_SPRITE_BITMAPS 0xFFFD4000u

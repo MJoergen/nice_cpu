@@ -67,7 +67,7 @@ __nice.cycle_hi .EQU    0xFFFFFF41
 __nice.instr_lo .EQU    0xFFFFFF42
 __nice.instr_hi .EQU    0xFFFFFF43
 __nice.screen   .EQU    0xFFFF0000      ; 80 columns, 32 rows
-__nice.blank    .EQU    0x000FFF20      ; a blank in white on black (DEVICES.md §1.4)
+__nice.blank    .EQU    0x000FFE20      ; a blank in white on black (DEVICES.md §1.1, §1.4)
 __nice.frames   .EQU    0xFFFFFF10      ; the frame counter (DEVICES.md §1.11)
 __nice.palette  .EQU    0xFFFD2000      ; the bitmap mode's palette (DEVICES.md §1.12)
 __nice.mode     .EQU    0xFFFFFF87      ; the screen's mode word (DEVICES.md §1.10)
@@ -168,11 +168,13 @@ _nice_screen_put
                 MOVE    @__nice.screen[R2], R3
                 RET
 
-; nice_screen_clear: writes a blank in white on black, 0x000FFF20, to the
+; nice_screen_clear: writes a blank in white on black, 0x000FFE20, to the
 ; 2560 words of the screen, from the last down to the first. The colors
 ; are a board's monitor's, so that a cursor, which swaps the colors of its
 ; cell, shows on the blank; on one of color 0 it is black on black too
-; (DEVICES.md §1.4). 7682 steps. Uses R1.
+; (DEVICES.md §1.4). The foreground's blue is 0xE, so that the blank has
+; no underline with the attributes on, and shows as white with them
+; (§1.1). 7682 steps. Uses R1.
                 .ALIGN  2
 _nice_screen_clear
                 MOVE    R1, 2560

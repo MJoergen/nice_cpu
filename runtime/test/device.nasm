@@ -15,7 +15,7 @@
 ; return -1. Those four results follow the counters in results. nice_putc
 ; echoes the two bytes, and a newline ends the output: "Hi", then "ab".
 ;
-; The screen. nice_screen_clear writes 0x000FFF20, a blank in white on
+; The screen. nice_screen_clear writes 0x000FFE20, a blank in white on
 ; black, to all 2560 words, then nice_screen_put writes "O" and "K" to
 ; row 0, columns 0 and 1, "!" with a color, 0xC80FF021, to row 1, column
 ; 2, at 0xFFFF0000 + 80 + 2 = 0xFFFF0052, and "Z" to row 31, column 79,

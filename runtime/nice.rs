@@ -181,8 +181,10 @@ pub const SCREEN_COLS: u32 = 80;
 pub const SCREEN_ROWS: u32 = 32;
 /// The blank that screen_clear writes: a space in white on black, the
 /// colors a board's monitor writes in, so that a cursor, which swaps the
-/// colors of its cell, shows on it (doc/DEVICES.md §1.4).
-pub const SCREEN_BLANK: u32 = FG_WHITE | BG_BLACK | ' ' as u32;
+/// colors of its cell, shows on it (doc/DEVICES.md §1.4). Its white has
+/// no ATTR_UNDERLINE, so that the blank has no underline with the
+/// attributes of §1.1 on.
+pub const SCREEN_BLANK: u32 = FG_WHITE & !ATTR_UNDERLINE | BG_BLACK | ' ' as u32;
 
 /// The screen's mode word (doc/DEVICES.md §1.10): poke MODE_CHUNKY to it
 /// and peek it back, to find out whether the system has 160x128 pixels,
@@ -210,6 +212,10 @@ pub const FRAMES: u32 = 0xFFFF_FF10;
 /// SPRITE_PALETTES + 16n + i, and row r of bitmap b at
 /// SPRITE_BITMAPS + 128b + 4r.
 pub const MODE_SPRITES: u32 = 0x100;
+/// Bit 9 of the mode word turns on the attributes of the text
+/// (doc/DEVICES.md §1.1): poke MODE_ATTRS and peek it back, to find out
+/// whether the system has them.
+pub const MODE_ATTRS: u32 = 0x200;
 pub const SPRITES: u32 = 0xFFFD_0000;
 pub const SPRITE_PALETTES: u32 = 0xFFFD_1000;
 pub const SPRITE_BITMAPS: u32 = 0xFFFD_4000;
@@ -281,6 +287,15 @@ pub const BG_LIGHT_GREEN: u32 = 0x8E80_0000;
 pub const BG_LIGHT_BLUE: u32 = 0x0DF0_0000;
 pub const BG_NAVY: u32 = 0x00A0_0000;
 pub const BG_DARK_BLUE: u32 = 0x0360_0000;
+/// The attributes of a character, while MODE_ATTRS turns them on in the
+/// text (doc/DEVICES.md §1.1, §1.10): the lowest bit of the foreground's
+/// blue underlines it, and that of the background's blue makes it blink.
+/// The colors above with a blue of 0xF have them set, so a program with
+/// the attributes on clears them where it wants neither, as in
+/// `FG_WHITE & !ATTR_MASK`.
+pub const ATTR_UNDERLINE: u32 = 0x0000_0100;
+pub const ATTR_BLINK: u32 = 0x0010_0000;
+pub const ATTR_MASK: u32 = 0x0010_0100;
 
 /// Writes c, the character in bits 7..0 and its color above, to a column,
 /// 0 to 79, of a row, 0 to 31.

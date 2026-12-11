@@ -12,13 +12,16 @@
 -- head + count. The station writes a frame in three steps: rx_start_i
 -- when it begins, rx_we_i with rx_addr_i and rx_data_i for each word, and
 -- rx_done_i with rx_len_i when the frame is whole and good. At rx_start_i
--- the port takes the frame if it is enabled and the queue has room; if it
--- is enabled and the queue is full, it drops the frame and counts it.
--- The words of a frame it does not take, and its rx_done_i, are ignored.
--- So the station need not know whether the program wants frames. The
--- frame becomes the queue's at rx_done_i, so ETH_RX_LEN never shows a
--- frame half written. Bits 31..16 of word 0 are written as 0, the
--- bytes before the frame.
+-- the port notes whether it is enabled and whether the queue has room.
+-- The words of a frame without room are not written. At rx_done_i, a
+-- frame to everyone while "no broadcasts" is 1 is neither taken nor
+-- counted; else the port takes the frame if it had room, and drops and
+-- counts it if it was enabled without room. The destination comes from
+-- words 0 and 1 as the station writes them, also those of a frame
+-- without room. So the station need not know whether the program wants
+-- frames. The frame becomes the queue's at rx_done_i, so ETH_RX_LEN
+-- never shows a frame half written. Bits 31..16 of word 0 are written
+-- as 0, the bytes before the frame.
 --
 -- The send buffer is a RAM of 512 words, of which a program reaches 384.
 -- A write of 14 to 1514 to ETH_TX_LEN while enabled and not busy raises
@@ -50,7 +53,8 @@
 --    the address bits above bit 3.
 -- c) The station's frames do not overlap: each rx_start_i is followed by
 --    its words and at most one rx_done_i, before the next rx_start_i.
---    rx_len_i is 14 to 1514, and rx_addr_i is below 384.
+--    rx_len_i is 14 to 1514, and rx_addr_i is below 384. The station
+--    writes words 0 and 1 of every frame before its rx_done_i.
 -- d) The station raises tx_done_i once for each tx_start_o, in a cycle
 --    after it. With G_HOLD_ACK, it raises enable_done_i once for each
 --    enable_o, in a cycle after it, and rst_i is not raised while STALL
@@ -58,7 +62,7 @@
 --
 -- RESET
 -- Synchronous, the reset that a start of the processor gives (DEVICES.md
--- §7): "enabled" is 0, the queue is empty, ETH_DROPPED and ETH_CHUNK are
+-- §7): "enabled" and "no broadcasts" are 0, the queue is empty, ETH_DROPPED and ETH_CHUNK are
 -- 0, a frame being written is not taken, and any ACK owed is dropped. A
 -- frame being sent goes on until tx_done_i, and a write of ETH_TX_LEN in
 -- the cycle of reset sends nothing. The send buffer keeps its contents.
@@ -122,6 +126,7 @@ architecture synthesis of eth_regs is
    signal tx_ram : t_ram(0 to 511)  := (others => (others => '0'));
 
    signal enabled_r : std_logic                     := '0';
+   signal no_bc_r   : std_logic                     := '0';
    signal head_r    : std_logic_vector(1 downto 0)  := (others => '0');
    signal count_r   : std_logic_vector(2 downto 0)  := (others => '0');
    signal lens_r    : t_lens                        := (others => (others => '0'));
@@ -129,6 +134,10 @@ architecture synthesis of eth_regs is
    signal chunk_r   : std_logic_vector(5 downto 0)  := (others => '0');
    signal sel_r     : std_logic                     := '0';
    signal take_r    : std_logic                     := '0';
+   -- The frame being written found the queue full while enabled
+   signal rx_full_r : std_logic                     := '0';
+   -- Words 0 and 1 of the frame being written are those of a broadcast
+   signal dest_bc_r : std_logic_vector(1 downto 0)  := (others => '0');
    signal busy_r    : std_logic                     := '0';
    signal len_r     : std_logic_vector(10 downto 0) := (others => '0');
    -- The held ACK of a write that enabled, or of one that sent
@@ -225,6 +234,7 @@ begin
                   rdata_r(0) <= enabled_r;
                   rdata_r(1) <= or count_r;
                   rdata_r(2) <= busy_r;
+                  rdata_r(3) <= no_bc_r;
 
                when X"1" =>
                   rdata_r <= (others => '0');
@@ -242,16 +252,33 @@ begin
             end case;
          end if;
 
-         -- A frame that the station has written enters the queue.
-         if rx_done_i = '1' and take_r = '1' then
-            lens_r(to_integer(tail)) <= rx_len_i;
-            count_v                  := count_v + 1;
-            take_r                   <= '0';
+         -- The destination of the frame being written.
+         if rx_we_i = '1' and rx_addr_i = 0 then
+            dest_bc_r(0) <= and rx_data_i(15 downto 0);
+         end if;
+         if rx_we_i = '1' and rx_addr_i = 1 then
+            dest_bc_r(1) <= and rx_data_i;
+         end if;
+
+         -- A frame that the station has written enters the queue, or is
+         -- dropped and counted, unless it is a broadcast kept out.
+         if rx_done_i = '1' then
+            if no_bc_r = '1' and dest_bc_r = "11" then
+               null;
+            elsif take_r = '1' then
+               lens_r(to_integer(tail)) <= rx_len_i;
+               count_v                  := count_v + 1;
+            elsif rx_full_r = '1' then
+               dropped_r <= dropped_r + 1;
+            end if;
+            take_r    <= '0';
+            rx_full_r <= '0';
          end if;
 
          if accept = '1' and wb_we_i = '1' then
             case wb_addr_i is
                when X"0" =>
+                  no_bc_r <= wb_data_i(3);
                   if wb_data_i(0) = '1' then
                      if enabled_r = '0' then
                         en_v      := '1';
@@ -269,6 +296,7 @@ begin
                      head_v    := (others => '0');
                      dropped_r <= (others => '0');
                      take_r    <= '0';
+                     rx_full_r <= '0';
                   end if;
 
                when X"1" =>
@@ -298,13 +326,14 @@ begin
             end case;
          end if;
 
-         -- The station begins a frame: take it, or drop and count it, as
+         -- The station begins a frame: note whether the queue has room, as
          -- the write of this cycle leaves "enabled" and the queue.
          if rx_start_i = '1' then
-            take_r <= '0';
+            take_r    <= '0';
+            rx_full_r <= '0';
             if en_v = '1' then
                if count_v = 4 then
-                  dropped_r <= dropped_r + 1;
+                  rx_full_r <= '1';
                else
                   take_r <= '1';
                end if;
@@ -333,12 +362,14 @@ begin
             hold_tx_r <= '0';
             enable_o  <= '0';
             enabled_r <= '0';
+            no_bc_r   <= '0';
             head_r    <= (others => '0');
             count_r   <= (others => '0');
             dropped_r <= (others => '0');
             chunk_r   <= (others => '0');
             sel_r     <= '0';
             take_r    <= '0';
+            rx_full_r <= '0';
             -- A frame being sent goes on, but none starts.
             if busy_r = '0' then
                busy_r     <= '0';
@@ -375,6 +406,7 @@ begin
       -- psl f_busy : assert always f_sending = (busy_r and not tx_start_o);
       -- psl f_count : assert always count_r <= 4;
       -- psl f_take : assert always take_r -> (count_r < 4 and enabled_r = '1');
+      -- psl f_full : assert always rx_full_r -> (enabled_r = '1' and take_r = '0');
 
       gen_hold : if G_HOLD_ACK generate
          -- psl f_enabler : assume always enable_done_i -> f_enabling;

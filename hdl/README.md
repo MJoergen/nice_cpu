@@ -1126,10 +1126,13 @@ system: a start of the processor leaves the station as it is.
 words, the queue of 4 frames, a RAM of 4 slots of 512 words, and the
 send buffer, a RAM of 512 words. The bus decoder selects it for
 `0xFFFFFFC0`–`0xFFFFFFCF`. A station writes a frame received with
-`rx_start_i`, one `rx_we_i` per word, and `rx_done_i` with the length;
-the port decides at `rx_start_i` whether it takes the frame, or drops and
-counts it, so the station need not know what the program wants. A frame
-enters the queue only when whole. A send raises `tx_start_o` with the
+`rx_start_i`, one `rx_we_i` per word, and `rx_done_i` with the length,
+and writes words 0 and 1 of every frame. The port notes at `rx_start_i`
+whether the queue has room, reads the destination from words 0 and 1,
+and decides at `rx_done_i` whether it takes the frame, drops and counts
+it, or keeps out a broadcast while bit 3 of `ETH_CSR` is 1, so the
+station need not know what the program wants. A frame enters the queue
+only when whole. A send raises `tx_start_o` with the
 length, the station reads the buffer through `tx_addr_i` and `tx_data_o`,
 and `tx_done_i` ends it; `busy_o` is high meanwhile. With `G_HOLD_ACK`,
 the ACK of the write that enables the port waits for `enable_done_i`,

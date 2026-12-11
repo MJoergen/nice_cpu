@@ -16,6 +16,11 @@
 --   right slot, and a release of an empty queue is ignored.
 -- * A write of ETH_CSR with bit 0 at 0 while a frame is being written
 --   empties the queue, sets ETH_DROPPED to 0, and drops the frame.
+-- * "No broadcasts", bit 3 of ETH_CSR: read back, a frame whose words 0
+--   and 1 are all ones in bits 15..0 and 31..0 kept out and not counted,
+--   with room and at a full queue, one with a 0 in either word taken, a
+--   frame that waits kept, and the bit cleared by a write of 1. Reset
+--   clears it.
 -- * A send: tx_start_o with the length, busy in ETH_CSR until tx_done_i,
 --   the buffer on tx_data_o, writes to it and a second send ignored while
 --   busy, lengths 13 and 1515 ignored, and none after a reset that came
@@ -176,8 +181,12 @@ begin
       end procedure check_word;
 
       -- The station begins a frame, and writes its words: word w is
-      -- tag * 0x1000000 + w, but word 0, which is all ones.
-      procedure frame_begin(tag : natural; words : natural) is
+      -- tag * 0x1000000 + w, but word 0, which is w0, and word 1, which
+      -- is w1 when given.
+      procedure frame_begin(tag : natural; words : natural;
+                            w0 : std_logic_vector(31 downto 0) := X"FFFFFFFF";
+                            w1 : std_logic_vector(31 downto 0) := X"00000000";
+                            bc : boolean                       := false) is
       begin
          rx_start <= '1';
          wait until rising_edge(clk);
@@ -185,7 +194,8 @@ begin
          for w in 0 to words - 1 loop
             rx_we   <= '1';
             rx_addr <= to_slv(w, 9);
-            rx_data <= X"FFFFFFFF" when w = 0 else
+            rx_data <= w0 when w = 0 else
+                       w1 when w = 1 and bc else
                        to_slv(tag, 8) & to_slv(w, 24);
             wait until rising_edge(clk);
          end loop;
@@ -205,6 +215,21 @@ begin
          frame_begin(tag, words);
          frame_end(len);
       end procedure frame;
+
+      -- A frame whose words 0 and 1 are w0 and w1.
+      procedure frame_to(tag : natural; len : natural;
+                         w0 : std_logic_vector(31 downto 0);
+                         w1 : std_logic_vector(31 downto 0)) is
+      begin
+         frame_begin(tag, 4, w0, w1, true);
+         frame_end(len);
+      end procedure frame_to;
+
+      -- A frame to everyone.
+      procedure frame_bc(tag : natural; len : natural) is
+      begin
+         frame_to(tag, len, X"0000FFFF", X"FFFFFFFF");
+      end procedure frame_bc;
 
       type t_lens is array (1 to 4) of natural;
 
@@ -299,6 +324,36 @@ begin
       write_word(C_CSR, 1);
       check_word(C_RX_LEN, 0, "the frame written across a disable");
 
+      -- No broadcasts. Bits 31..16 of word 0 do not count.
+      write_word(C_CSR, 9);
+      check_word(C_CSR, 9, "ETH_CSR with no broadcasts");
+      frame_bc(9, 60);
+      frame_to(9, 61, X"FFFFFFFF", X"FFFFFFFF");
+      check_word(C_RX_LEN, 0, "a broadcast kept out");
+      check_word(C_DROPPED, 0, "a broadcast kept out is not counted");
+      frame_to(10, 62, X"0000FFFE", X"FFFFFFFF");
+      frame_to(11, 63, X"0000FFFF", X"FFFFFFFE");
+      frame_to(12, 64, X"0000FFFF", X"7FFFFFFF");
+      frame(13, 4, 65);
+      check_word(C_CSR, 16#B#, "ETH_CSR with a frame waiting and no broadcasts");
+      frame_bc(14, 66);
+      check_word(C_DROPPED, 0, "a broadcast at a full queue is not counted");
+      frame(15, 4, 67);
+      check_word(C_DROPPED, 1, "a frame to the station at a full queue");
+      for t in 10 to 13 loop
+         check_word(C_RX_LEN, 52 + t, "frame " & integer'image(t) & " not to everyone");
+         write_word(C_RX_LEN, 0);
+      end loop;
+      write_word(C_CSR, 1);
+      check_word(C_CSR, 1, "a write of 1 clears no broadcasts");
+      frame_bc(16, 68);
+      write_word(C_CSR, 9);
+      check_word(C_RX_LEN, 68, "a broadcast that entered stays");
+      check_word(C_BUF0 + 1, X"FFFFFFFF", "word 1 of the broadcast");
+      write_word(C_RX_LEN, 0);
+      write_word(C_CSR, 0);
+      write_word(C_CSR, 1);
+
       -- A send.
       write_word(C_CHUNK, 16#100#);
       write_word(C_BUF0, X"0000AAAA");
@@ -332,7 +387,9 @@ begin
       tx_done <= '0';
       check_word(C_CSR, 1, "ETH_CSR after the send");
 
-      -- A reset while a frame is sent lets it finish, and keeps the buffer.
+      -- A reset while a frame is sent lets it finish, keeps the buffer,
+      -- and clears no broadcasts.
+      write_word(C_CSR, 9);
       write_word(C_TX_LEN, 14);
       rst <= '1';
       wait until rising_edge(clk);

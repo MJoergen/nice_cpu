@@ -348,25 +348,32 @@ KEPT = ["~R4  [0-9a-f]{8} R5  [0-9a-f]{8} R6  [0-9a-f]{8} R7  00000077",
         "~R12 000000cc R13 ffffff00 R14 [0-9a-f]{8} R15 [0-9a-f]{8}"]
 
 
-def host_nasm(calls: List[Tuple[int, List[int]]]) -> str:
+def host_nasm(calls: List[Tuple[int, List[int]]], fpu: bool = False) -> str:
     """NICE assembly of a stand-in for a host, at 0: a program that calls
     routines at ENTRIES. It sets SP, gives R7 to R12 the values of KEPT,
     and for each (i, arguments) of calls puts the arguments in R1 to R4,
     calls entry i, and stores its result, R1, in the next word from
-    RESULTS on. Then it halts."""
+    RESULTS on. Then it halts. With fpu, it has one value on the FPU's
+    stack (DEVICES.md §11) at each call, and stores the depth of that
+    stack after the call in place of the result."""
     lines = ["                MOVE    R13, 0xFFFFFF00"]
     for r, mark in zip(range(7, 13), (0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC)):
         lines.append(f"                MOVE    R{r}, 0x{mark:02X}")
     for n, (entry, arguments) in enumerate(calls):
+        if fpu:
+            lines.append("                MOVE    @0xFFFFFF8C, 0x101      ; FPU_CMD: CLEAR 1")
+            lines.append("                MOVE    @0xFFFFFF8B, 7          ; FPU_X_W: a write pushes")
         for k, value in enumerate(arguments):
             lines.append(f"                MOVE    R{k + 1}, 0x{value & 0xFFFFFFFF:08X}")
         lines.append(f"                CALL    0x{ENTRIES + entry:08X}")
+        if fpu:
+            lines.append("                AND     R1, @0xFFFFFF8D, 0x1F   ; FPU_STATUS: the depth")
         lines.append(f"                MOVE    @0x{RESULTS + n:08X}, R1")
     lines.append("                HALT")
     return "\n".join(lines) + "\n"
 
 
-def after_host(program: str, name: str, calls: List[Tuple[int, List[int]]]) -> str:
+def after_host(program: str, name: str, calls: List[Tuple[int, List[int]]], fpu: bool = False) -> str:
     """The routines of --entries after the stand-in for a host that makes
     the calls, in one .bin file, as a host's image and its routines' are
     in one memory. The words that the routines reserve and their image
@@ -375,7 +382,7 @@ def after_host(program: str, name: str, calls: List[Tuple[int, List[int]]]) -> s
     data that starts as 0."""
     base = f"{program[:-4]}.{name}"
     with open(base + ".nasm", "w") as f:
-        f.write(host_nasm(calls))
+        f.write(host_nasm(calls, fpu))
     subprocess.run([sys.executable, NICEASM, "-o", base + ".host.bin", base + ".nasm"], check=True)
     with open(program) as f:
         image = f.read()
@@ -395,10 +402,12 @@ def results(words: List[int]) -> str:
     return f"{RESULTS:08x}: " + " ".join(f"{w & 0xFFFFFFFF:08x}" for w in words)
 
 
-def run_host(program: str, name: str, calls: List[Tuple[int, List[int]]]) -> subprocess.CompletedProcess[str]:
+def run_host(program: str, name: str, calls: List[Tuple[int, List[int]]],
+             fpu: bool = False) -> subprocess.CompletedProcess[str]:
     """Runs the routines after the stand-in for a host, and dumps the
-    results of the calls."""
-    return run(after_host(program, name, calls), options=["-d", f"0x{RESULTS:x}:{len(calls)}"])
+    results of the calls, or with fpu the depth of the FPU's stack after
+    each."""
+    return run(after_host(program, name, calls, fpu), options=["-d", f"0x{RESULTS:x}:{len(calls)}"])
 
 
 # Routines in C. tally keeps a table that starts as 0, in no data segment,
@@ -479,13 +488,17 @@ def test_c_entries(tmp: str) -> None:
     started once, at the first call, with that call's four arguments
     kept, which the constructor changes; R7 to R13 come back; exit halts
     with its status; and a trap prints the report, or with
-    --no-trap-report halts without it. The same holds with --inline-fpu. The generated start-up code is laid out as nicefmt
-    lays it out, and the .sym file has the entries at their addresses.
-    Only the start of the memory is reserved, and the code of each entry
-    is at an even address. --limit at the word after the program changes
-    nothing, and one word lower it fails and leaves no file, also for a
-    program at 0. A name that no file defines is the linker's to report,
-    or nicebuild's where --asm lets the link leave it undefined."""
+    --no-trap-report halts without it. The same holds with --inline-fpu.
+    A value that the host has on the FPU's stack is gone after the first
+    call, as the start of a module with floats empties that stack, and is
+    there after the second (ABI.md). The generated start-up code is laid
+    out as nicefmt lays it out, and the .sym file has the entries at
+    their addresses. Only the start of the memory is reserved, and the
+    code of each entry is at an even address. --limit at the word after
+    the program changes nothing, and one word lower it fails and leaves
+    no file, also for a program at 0. A name that no file defines is the
+    linker's to report, or nicebuild's where --asm lets the link leave it
+    undefined."""
     src = os.path.join(tmp, "entries")
     os.makedirs(src)
     source = os.path.join(src, "entries.c")
@@ -506,6 +519,8 @@ def test_c_entries(tmp: str) -> None:
             continue
         check_run(what, run_host(out, "calls", ENTRIES_C_CALLS), 0,
                   ["entry 42", "~Halted \\(HALT\\) after .*", results(ENTRIES_C_RESULTS)] + KEPT)
+        check_run(what + ", the FPU's stack", run_host(out, "fpu", [(0, [5]), (0, [5])], fpu=True), 0,
+                  ["~Halted \\(HALT\\) after .*", results([0, 1])])
         check_run(what + ", exit", run_host(out, "exit", [(3, [3])]), 0,
                   ["~Halted \\(HALT\\) after .*", "~R0  00000000 R1  00000003 .*", results([0])])
         check_run(what + ", a trap", run_host(out, "trap", [(4, [])]), 2,

@@ -99,8 +99,9 @@ emulator (#249). The debug link stays version `0x10`.
 - runtime/ABI.md has "Routines for a host" (#246): the table of
   entries, one word for each function, the start of a wasm module at
   the first call after a load, and what `exit`, a trap, and the output
-  do there. WASM.md, translator/README.md, runtime/README.md, and
-  TOOLCHAIN.md follow.
+  do there. The start of a module that uses the FPU empties the FPU's
+  stack, so a host keeps no value on it across a call. WASM.md,
+  translator/README.md, runtime/README.md, and TOOLCHAIN.md follow.
 - doc/review/decisions.md has what #246 decided against.
 
 **Translator (`nicewasm`, `nicebuild.py`)**

@@ -211,7 +211,9 @@ result in R1, and R7–R13 kept.
   a load, so the host calls nothing first. The static data keeps its
   values from call to call, until the file is loaded again. C is linked
   with `-Wl,--export=__wasm_call_ctors`, so the constructors run once,
-  at that start (WASM.md, Start-up).
+  at that start (WASM.md, Start-up). The start of a module that uses
+  the FPU checks for it, which empties the FPU's stack and clears its
+  flags, so the host keeps no value on that stack across a call.
 - **The room.** Only the start of the memory is reserved, as with
   `--memory-bytes auto`, so `malloc` fails: `--memory-bytes BYTES`
   leaves a heap. The stack of `--stack` is in that memory, 1024 words
@@ -662,15 +664,17 @@ turn and stores each result. The words that the file reserves hold
 the module changes R1 to R6. So the results are right only if the
 module started once, at the first call, with that call's four arguments
 kept. R7 to R13 must come back, `exit` must halt with its status, and a
-trap must print the report, or none. The start-up code that the script
-wrote must be in the layout of `nicefmt`, the `.sym` file must have each
-entry at its address, the code of each entry must be at an even
-address, and the file must take less than a page. `--limit` at the word
-after the program must leave the `.bin` as it is, and one word lower it
-must fail and leave no file, also for a program at 0. Routines in Zig
-and in Rust are built and run the same way, with the table in another
-order than the source's, and a name that the module lacks, or exports
-as a global, must be an error.
+trap must print the report, or none. A value that the stand-in has on
+the FPU's stack must be gone after the first call of a float routine,
+which starts the module, and must be there after the second. The
+start-up code that the script wrote must be in the layout of `nicefmt`,
+the `.sym` file must have each entry at its address, the code of each
+entry must be at an even address, and the file must take less than a
+page. `--limit` at the word after the program must leave the `.bin` as
+it is, and one word lower it must fail and leave no file, also for a
+program at 0. Routines in Zig and in Rust are built and run the same
+way, with the table in another order than the source's, and a name that
+the module lacks, or exports as a global, must be an error.
 Every `.sym` file must name every function. In each language a program
 with floats is built three ways, and each run must give its result: by
 default; with `--inline-fpu`, whose module must write the FPU's `CMD`,

@@ -1099,11 +1099,27 @@ to the engine, a byte at a time, and `busy_o` is high. `present_i` and
 generic `G_SLOTS` the number of slots. Reset lets a Write that runs finish,
 and abandons any other command with `abort_o`.
 
+The buffer is also the block of DEVICES.md §5, at `0xFFFB0000`–`0xFFFB007F`,
+for a system that decodes it. Its request has the select `wb_buf_i` high
+and the word's number on `wb_word_i`, 7 bits, and is acknowledged as a
+register's. The generic `G_BUFFER` is the word that `SD_BUFFER` reads,
+`0xFFFB0000` for such a system. A system without the block leaves the two
+inputs and the generic at their defaults, `'0'`, 0, and 0: it builds as
+before, and its `SD_BUFFER` reads 0. The buffer's address then takes one
+more input, the select, in front of its LUTs. Out of context in Vivado,
+on the MEGA65's part at 10 ns, the unit has 148 LUTs with the block
+against 141 without, the same 161 registers and 2 block RAM tiles, and
+slack 5.7 ns against 5.5, which is within placement's noise.
+
 With the generic `G_HOLD_ACK`, the ACK of a write to `SD_CSR` that starts
 the engine waits until the command ends, with STALL high, so no access
 sees busy 1, as in the emulator. `tb_core` sets it, with the engine
 `sim/sd_sim.vhd`, which holds the images of its generics `G_SD0_FILE` and
-`G_SD1_FILE` in memory and writes nothing back. A board leaves it false,
+`G_SD1_FILE` in memory and writes nothing back. `tb_core` decodes the
+block of the buffer too, so the emulator needs no option for the trace
+comparisons, and an instruction fetch from the block reads the memory
+model's words there, which no store reaches, so 0, as in the emulator.
+A board leaves it false,
 as an Init may take hundreds of milliseconds, and adds its own engine.
 
 ## The network station
@@ -1367,7 +1383,11 @@ command and the writes ignored while busy, the bytes of a Read and a
 Write, the checks that refuse a command, an engine error and a failed
 Init, a card taken out and put in, and the two kinds of reset: one that
 abandons a Read, and one that lets a Write on slot 1 run on and report
-nothing.
+nothing. And it checks the block of the buffer: `SD_BUFFER`, words read
+and written through the block and through the chunks, a Write of what
+the block wrote, a block write while busy, and that a request for the
+block leaves `SD_CHUNK` and `SD_CSR` whatever its `wb_addr_i`; and that
+a unit with the defaults reads 0 at `SD_BUFFER`.
 
 `tb_net_regs` checks the network station's reset values, the counts and
 the status that follow their inputs, the writes of the addresses with
@@ -1906,9 +1926,12 @@ input free, and an engine that answers only while a command runs. It
 asserts that no command starts while one runs, that a command's slot and
 sector hold until it ends, and that `busy_o` follows it. With the held
 ACK, it asserts what `formal_mpu` asserts of a port that may wait; the
-task `prove_nohold`, without it, adds `wb_slave_check`. The `cover` task
-shows a held command that ends with its ACK, a Write that runs on through
-a reset, and a Read that reset abandons.
+task `prove_nohold`, without it, adds `wb_slave_check`. A request may be
+for the block of the buffer, with any `wb_addr_i`: it asserts that such a
+request is acknowledged in the next cycle and starts no command. The
+`cover` task shows a held command that ends with its ACK, a Write that
+runs on through a reset, a Read that reset abandons, and a write of the
+block.
 
 `formal_net_regs` checks the network station's registers with every
 input free. It asserts that a write of an address sets it, with `wr_o`

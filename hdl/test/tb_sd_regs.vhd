@@ -19,6 +19,13 @@
 -- * An engine error is reported, and a failed Init leaves "ready" 0.
 -- * Reset abandons a Read with abort_o, and lets a Write on slot 1 run on
 --   that slot, with busy 1 until it ends and nothing reported.
+-- * The block of the buffer: SD_BUFFER reads G_BUFFER, and ignores a
+--   write. A word read and written through the block is the word of the
+--   chunks, a Write gives back what the block wrote, and an access to the
+--   block leaves SD_CHUNK and the other registers, whatever wb_addr_i is.
+--   A write of the block while busy is ignored.
+-- * A unit without the block, with G_BUFFER and the two inputs left at
+--   their defaults: SD_BUFFER reads 0.
 -- The run stops with status 0 when every check passes, and 1 at the first
 -- that fails.
 
@@ -53,6 +60,13 @@ architecture simulation of tb_sd_regs is
    signal addr     : std_logic_vector(3 downto 0)  := (others => '0');
    signal data_out : std_logic_vector(31 downto 0) := (others => '0');
    signal data_in  : std_logic_vector(31 downto 0);
+   signal blk      : std_logic                     := '0';
+   signal word     : std_logic_vector(6 downto 0)  := (others => '0');
+
+   -- The unit without the block
+   signal stb0     : std_logic                     := '0';
+   signal ack0     : std_logic;
+   signal data_in0 : std_logic_vector(31 downto 0);
 
    signal present  : std_logic_vector(1 downto 0)  := "01";
    signal wp       : std_logic_vector(1 downto 0)  := "00";
@@ -86,7 +100,8 @@ begin
    i_sd_regs : entity work.sd_regs
       generic map (
          G_SLOTS    => 2,
-         G_HOLD_ACK => false
+         G_HOLD_ACK => false,
+         G_BUFFER   => X"FFFB0000"
       )
       port map (
          clk_i      => clk,
@@ -99,6 +114,8 @@ begin
          wb_addr_i  => addr,
          wb_data_i  => data_out,
          wb_data_o  => data_in,
+         wb_buf_i   => blk,
+         wb_word_i  => word,
          present_i  => present,
          wp_i       => wp,
          busy_o     => open,
@@ -116,6 +133,40 @@ begin
          buf_data_i => buf_wr,
          buf_data_o => buf_rd
       ); -- i_sd_regs
+
+
+   i_plain : entity work.sd_regs
+      generic map (
+         G_SLOTS => 1
+      )
+      port map (
+         clk_i      => clk,
+         rst_i      => rst,
+         wb_cyc_i   => cyc,
+         wb_stb_i   => stb0,
+         wb_stall_o => open,
+         wb_ack_o   => ack0,
+         wb_we_i    => we,
+         wb_addr_i  => addr,
+         wb_data_i  => data_out,
+         wb_data_o  => data_in0,
+         present_i  => "0",
+         wp_i       => "0",
+         busy_o     => open,
+         start_o    => open,
+         abort_o    => open,
+         cmd_o      => open,
+         slot_o     => open,
+         lba_o      => open,
+         done_i     => '0',
+         error_i    => X"0",
+         last_i     => X"00000000",
+         type_i     => "00",
+         buf_addr_i => (others => '0'),
+         buf_we_i   => '0',
+         buf_data_i => X"00",
+         buf_data_o => open
+      ); -- i_plain
 
 
    p_count : process (clk)
@@ -142,12 +193,16 @@ begin
 
       -- A request, accepted at the next clock edge. Right after that edge,
       -- ACK is high and the data holds the word as it was before the edge.
-      procedure access_word(w : std_logic; a : natural; d : std_logic_vector(31 downto 0);
-                            q : out std_logic_vector(31 downto 0)) is
+      -- With b, it is for word n of the block, and wb_addr_i is a.
+      procedure request(w : std_logic; b : std_logic; n : natural; a : natural;
+                        d : std_logic_vector(31 downto 0);
+                        q : out std_logic_vector(31 downto 0)) is
       begin
          cyc      <= '1';
          stb      <= '1';
          we       <= w;
+         blk      <= b;
+         word     <= to_slv(n, 7);
          addr     <= to_slv(a, 4);
          data_out <= d;
          wait until rising_edge(clk);
@@ -156,12 +211,38 @@ begin
          end if;
          stb <= '0';
          cyc <= '0';
+         blk <= '0';
          wait for 1 ns;
          if ack /= '1' then
             fail("no ACK in the cycle after the request");
          end if;
          q := data_in;
+      end procedure request;
+
+      procedure access_word(w : std_logic; a : natural; d : std_logic_vector(31 downto 0);
+                            q : out std_logic_vector(31 downto 0)) is
+      begin
+         request(w, '0', 0, a, d, q);
       end procedure access_word;
+
+      -- A write of word n of the block, with wb_addr_i at a, whose write
+      -- the unit must not take.
+      procedure write_block(n : natural; a : natural; d : std_logic_vector(31 downto 0)) is
+         variable q_v : std_logic_vector(31 downto 0);
+      begin
+         request('1', '1', n, a, d, q_v);
+      end procedure write_block;
+
+      -- A read of word n of the block, with wb_addr_i at SD_CHUNK.
+      procedure check_block(n : natural; want : std_logic_vector(31 downto 0); what : string) is
+         variable got_v : std_logic_vector(31 downto 0);
+      begin
+         request('0', '1', n, C_CHUNK, X"00000000", got_v);
+         if got_v /= want then
+            fail(what & ": word " & integer'image(n) & " of the block = " & to_hstring(got_v) &
+                 ", expected " & to_hstring(want));
+         end if;
+      end procedure check_block;
 
       procedure write_word(a : natural; d : std_logic_vector(31 downto 0)) is
          variable q_v : std_logic_vector(31 downto 0);
@@ -272,12 +353,35 @@ begin
       end loop;
       buf_we <= '0';
       write_word(C_BUF0, X"DEADBEEF");
+      write_block(25, C_LBA, X"DEADBEEF");
       finish(X"0");
       -- Chunk 3: bytes 96 to 127, word 0 is bytes 96 to 99.
       check(C_BUF0, X"39383B3A", "chunk 3, word 0");
       check(C_BUF0 + 7, X"25242726", "chunk 3, word 7");
+      -- The block: word 24 is word 0 of chunk 3, and the write of word 25
+      -- while busy was ignored.
+      check_block(24, X"39383B3A", "the block, word 24");
+      check_block(25, X"3D3C3F3E", "the block, word 25");
+      check_block(127, X"A5A4A7A6", "the block, word 127");
+      check(C_CHUNK, X"00000003", "SD_CHUNK after the block's reads");
+      check(7, X"FFFB0000", "SD_BUFFER");
+      write_word(7, X"12345678");
+      check(7, X"FFFB0000", "SD_BUFFER after a write");
       write_word(C_CHUNK, X"0000000F");
       check(C_BUF0 + 7, X"A5A4A7A6", "chunk 15, word 7");
+
+      -- A word through the chunks is read through the block, and back.
+      write_word(C_BUF0 + 6, X"55667788");
+      check_block(126, X"55667788", "the block, word 126");
+      write_block(1, C_CSR, X"CAFEF001");
+      write_block(2, C_CHUNK, X"00000004");
+      check(C_CHUNK, X"0000000F", "SD_CHUNK after the block's writes");
+      write_word(C_CHUNK, X"00000000");
+      check(C_BUF0 + 1, X"CAFEF001", "chunk 0, word 1");
+      check(C_BUF0 + 2, X"00000004", "chunk 0, word 2");
+      write_word(C_CHUNK, X"0000000F");
+      check(C_CSR, X"0000020C", "SD_CSR after the block's writes");
+      check(C_LBA, X"00000002", "SD_LBA after the block's writes");
 
       -- A Write gives the bytes back, a cycle after their address.
       write_word(C_BUF0 + 7, X"11223344");
@@ -293,6 +397,16 @@ begin
       clocks(1);
       if buf_rd /= X"11" then
          fail("byte 511 is " & to_hstring(buf_rd));
+      end if;
+      buf_addr <= to_slv(4, 9);
+      clocks(1);
+      if buf_rd /= X"01" then
+         fail("byte 4 is " & to_hstring(buf_rd));
+      end if;
+      buf_addr <= to_slv(7, 9);
+      clocks(1);
+      if buf_rd /= X"CA" then
+         fail("byte 7 is " & to_hstring(buf_rd));
       end if;
       finish(X"0");
 
@@ -368,6 +482,19 @@ begin
       finish(X"5");
       check(C_CSR, X"00000014", "after the Write");
       check(C_ERROR, X"00000000", "the Write reports nothing");
+
+      -- The unit without the block: SD_BUFFER reads 0.
+      cyc  <= '1';
+      stb0 <= '1';
+      we   <= '0';
+      addr <= X"7";
+      wait until rising_edge(clk);
+      stb0 <= '0';
+      cyc  <= '0';
+      wait for 1 ns;
+      if ack0 /= '1' or data_in0 /= X"00000000" then
+         fail("SD_BUFFER without the block");
+      end if;
 
       report "tb_sd_regs: all checks passed";
       stop(0);

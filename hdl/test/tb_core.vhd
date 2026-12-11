@@ -17,7 +17,8 @@
 -- src/random.vhd (DEVICES.md §15), 0xFFFFFF60-0xFFFFFF7F
 -- to the fetch statistics, src/fetch_stats.vhd (MICROARCH.md §8.1),
 -- 0xFFFFFF88-0xFFFFFF8F to the FPU, src/fpu.vhd (DEVICES.md §11),
--- 0xFFFFFFA0-0xFFFFFFAF to the SD card controller, src/sd_regs.vhd
+-- 0xFFFFFFA0-0xFFFFFFAF and the block of its buffer, 0xFFFB0000-0xFFFB007F,
+-- to the SD card controller, src/sd_regs.vhd
 -- (DEVICES.md §5), 0xFFFFFFB0-0xFFFFFFBF to the network station,
 -- src/net_regs.vhd (DEVICES.md §6), 0xFFFFFFC0-0xFFFFFFCF to the port for
 -- Ethernet frames, src/eth_regs.vhd (DEVICES.md §7), and the rest to the
@@ -368,6 +369,7 @@ architecture simulation of tb_core is
    signal eth_tx_done     : std_logic;
 
    -- The SD card controller and its engine
+   signal sd_block     : std_logic;
    signal sd_present   : std_logic_vector(1 downto 0);
    signal sd_wp        : std_logic_vector(1 downto 0);
    signal sd_start     : std_logic;
@@ -529,6 +531,10 @@ begin
    core_ack      <= dbus_ack and not patch_cyc;
 
 
+   -- The block of the SD card's buffer (DEVICES.md §5)
+   sd_block <= '1' when dbus_addr(31 downto 7) = X"FFFB00" & '0' else
+               '0';
+
    dbus_sel <= C_MPU when dbus_addr(31 downto 5) = X"FFFFFF" & "001" else
                C_TOD when G_CYCLE_COUNTER and dbus_addr(31 downto 4) = X"FFFFFF4" and
                           dbus_addr(3 downto 0) >= X"6" and dbus_addr(3 downto 0) <= X"9" else
@@ -539,7 +545,7 @@ begin
                                                 dbus_addr(4 downto 1) /= "0011" and
                                                 dbus_addr(4 downto 1) /= "0100" and
                                                 dbus_addr(4 downto 0) /= "10010")) else
-               C_SD when dbus_addr(31 downto 4) = X"FFFFFFA" else
+               C_SD when dbus_addr(31 downto 4) = X"FFFFFFA" or sd_block = '1' else
                C_NET when dbus_addr(31 downto 4) = X"FFFFFFB" else
                C_ETH when dbus_addr(31 downto 4) = X"FFFFFFC" else
                C_STATS when dbus_addr(31 downto 5) = X"FFFFFF" & "011" else
@@ -732,7 +738,8 @@ begin
    i_sd_regs : entity work.sd_regs
       generic map (
          G_SLOTS    => 2,
-         G_HOLD_ACK => true
+         G_HOLD_ACK => true,
+         G_BUFFER   => X"FFFB0000"
       )
       port map (
          clk_i      => clk,
@@ -745,6 +752,8 @@ begin
          wb_addr_i  => dbus_addr(3 downto 0),
          wb_data_i  => dbus_data_out,
          wb_data_o  => slave_data(32 * C_SD + 31 downto 32 * C_SD),
+         wb_buf_i   => sd_block,
+         wb_word_i  => dbus_addr(6 downto 0),
          present_i  => sd_present,
          wp_i       => sd_wp,
          busy_o     => open,

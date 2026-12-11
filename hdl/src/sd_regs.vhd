@@ -2,7 +2,10 @@
 -- 16 words of I/O, and a port to a protocol engine that talks to the card.
 --
 --   0  SD_CSR     2  SD_CHUNK   4  SD_SELECT  6  SD_SLOTS  8-15  SD_BUF0-7
---   1  SD_LBA     3  SD_ERROR   5  SD_LAST    7  reads 0
+--   1  SD_LBA     3  SD_ERROR   5  SD_LAST    7  SD_BUFFER
+--
+-- and the 128 words of the buffer as a block of memory, for a system that
+-- decodes the block of DEVICES.md §5.
 --
 -- THEORY OF OPERATION
 -- This unit holds everything a program sees, and makes every check of
@@ -19,9 +22,15 @@
 -- of word n (DEVICES.md §5). While the engine runs, the buffer is its own,
 -- through buf_addr_i, buf_we_i, and buf_data_i, and buf_data_o, which
 -- holds the byte of buf_addr_i of the cycle before. Otherwise it is the
--- bus's, through SD_BUF0-7 and SD_CHUNK. The two never share a cycle, as
--- the bus's writes to the buffer are ignored while busy, and its reads
--- then return what the engine's address selects, which DEVICES.md §5 allows.
+-- bus's, through SD_BUF0-7 and SD_CHUNK, or through the block: a request
+-- with wb_buf_i high reaches word wb_word_i of the buffer, and neither
+-- uses nor changes SD_CHUNK. The two never share a cycle, as the bus's
+-- writes to the buffer are ignored while busy, and its reads then return
+-- what the engine's address selects, which DEVICES.md §5 allows.
+--
+-- SD_BUFFER reads G_BUFFER, the address at which the system decodes the
+-- block, 0xFFFB0000, or 0 by default, for a system without it. Such a
+-- system leaves wb_buf_i and wb_word_i open.
 --
 -- "Changed" is one bit per slot, set when present_i of the slot rises.
 -- "Ready" is one bit for the controller: it falls when the selected slot
@@ -38,7 +47,9 @@
 -- INTERFACE CONTRACTS -- these are requirements on the environment:
 -- a) The master holds STB and the request while STALL is high.
 -- b) STB is high only for requests to this unit: the bus decoder decodes
---    the address bits above bit 3.
+--    the address bits above bit 3. wb_buf_i is high only with a request
+--    for one of the block's 128 words, which the decoder decodes, and
+--    wb_word_i is then its number. wb_addr_i is not used then.
 -- c) The engine raises done_i once for each start_o, in a cycle after it,
 --    and never after abort_o until the next start_o. Its buf_we_i is low
 --    while no command runs. present_i and wp_i are the card detect and the
@@ -60,7 +71,10 @@ entity sd_regs is
       -- The number of slots, SD_SLOTS
       G_SLOTS    : positive range 1 to 16 := 2;
       -- Hold the ACK of a write that starts a command until it ends
-      G_HOLD_ACK : boolean                := false
+      G_HOLD_ACK : boolean                := false;
+      -- The address of the block of the buffer, as SD_BUFFER reads it, or
+      -- 0 for a system without the block
+      G_BUFFER   : std_logic_vector(31 downto 0) := X"00000000"
    );
    port (
       clk_i      : in  std_logic;
@@ -74,6 +88,9 @@ entity sd_regs is
       wb_addr_i  : in  std_logic_vector(3 downto 0);
       wb_data_i  : in  std_logic_vector(31 downto 0);
       wb_data_o  : out std_logic_vector(31 downto 0);
+      -- A request for word wb_word_i of the block of the buffer
+      wb_buf_i   : in  std_logic                            := '0';
+      wb_word_i  : in  std_logic_vector(6 downto 0)         := (others => '0');
 
       -- The cards
       present_i  : in  std_logic_vector(G_SLOTS - 1 downto 0);
@@ -185,10 +202,14 @@ begin
                             '0';
          end loop;
       else
-         ram_addr <= chunk_r & wb_addr_i(2 downto 0);
+         if wb_buf_i = '1' then
+            ram_addr <= wb_word_i;
+         else
+            ram_addr <= chunk_r & wb_addr_i(2 downto 0);
+         end if;
          for j in 0 to 3 loop
             ram_wdata(j) <= wb_data_i(8 * j + 7 downto 8 * j);
-            ram_we(j)    <= accept and wb_we_i and wb_addr_i(3);
+            ram_we(j)    <= accept and wb_we_i and (wb_addr_i(3) or wb_buf_i);
          end loop;
       end if;
    end process p_ram_port;
@@ -221,7 +242,7 @@ begin
          lane_r   <= buf_addr_i(1 downto 0);
 
          if accept = '1' and wb_we_i = '0' then
-            rd_buf_r <= wb_addr_i(3);
+            rd_buf_r <= wb_addr_i(3) or wb_buf_i;
             case wb_addr_i is
                when X"0" =>
                   rdata_r                <= (others => '0');
@@ -239,12 +260,13 @@ begin
                when X"4"   => rdata_r <= X"0000000" & select_r;
                when X"5"   => rdata_r <= last_r when ready_r = '1' else X"00000000";
                when X"6"   => rdata_r <= to_slv(G_SLOTS, 32);
+               when X"7"   => rdata_r <= G_BUFFER;
                when others => rdata_r <= (others => '0');
             end case;
          end if;
 
          -- SD_CHUNK takes a write at any time, the others only while idle.
-         if accept = '1' and wb_we_i = '1' then
+         if accept = '1' and wb_we_i = '1' and wb_buf_i = '0' then
             if wb_addr_i = X"2" then
                chunk_r <= wb_data_i(3 downto 0);
             end if;

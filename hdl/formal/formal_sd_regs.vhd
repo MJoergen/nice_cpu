@@ -16,9 +16,12 @@
 -- comes only when one is owed, that STALL is high exactly while one waits,
 -- and that every request but a write of SD_CSR is acknowledged in the next
 -- cycle. Without it, wb_slave_check says that the port never stalls and
--- acknowledges each request in the next cycle. The covers show a held
--- command that ends with its ACK, a Write that runs on through a reset,
--- and a Read that reset abandons.
+-- acknowledges each request in the next cycle. wb_buf_i and wb_word_i
+-- are free too, so a request may be for the block of the buffer, with any
+-- wb_addr_i: such a request is acknowledged in the next cycle, and starts
+-- no command. The covers show a held command that ends with its ACK, a
+-- Write that runs on through a reset, a Read that reset abandons, and a
+-- write of the block.
 --
 -- RESET
 -- The first cycle is a reset.
@@ -38,6 +41,8 @@ entity formal_sd_regs is
       wb_we_i    : in  std_logic;
       wb_addr_i  : in  std_logic_vector(3 downto 0);
       wb_data_i  : in  std_logic_vector(31 downto 0);
+      wb_buf_i   : in  std_logic;
+      wb_word_i  : in  std_logic_vector(6 downto 0);
       present_i  : in  std_logic_vector(1 downto 0);
       wp_i       : in  std_logic_vector(1 downto 0);
       done_i     : in  std_logic;
@@ -71,7 +76,7 @@ architecture synthesis of formal_sd_regs is
 begin
 
    accept <= wb_cyc_i and wb_stb_i and not wb_stall;
-   fast   <= '0' when wb_we_i = '1' and wb_addr_i = X"0" else
+   fast   <= '0' when wb_we_i = '1' and wb_addr_i = X"0" and wb_buf_i = '0' else
              '1';
 
 
@@ -106,9 +111,12 @@ begin
    -- psl f_busy : assert always f_running = ((busy and not start) or abandon);
    -- psl f_command_holds : assert always
    --    {f_running and not start} |-> {stable(cmd) and stable(slot) and stable(lba)};
+   -- psl f_block_no_start : assert always
+   --    {accept and wb_buf_i and not rst_i} |=> {not start};
 
    -- psl c_write_reset : cover {start = '1' and cmd = "10"; rst_i; (not rst_i)[*2]; done_i};
    -- psl c_read_abort : cover {start = '1' and cmd = "01"; rst_i; abandon};
+   -- psl c_block_write : cover {accept and wb_buf_i and wb_we_i and not busy and not rst_i; wb_ack};
 
 
    gen_hold : if G_HOLD_ACK generate
@@ -116,7 +124,7 @@ begin
       -- psl f_hold : assume always
       --    {wb_cyc_i and wb_stb_i and wb_stall and not rst_i} |=>
       --    {wb_cyc_i = '1' and wb_stb_i = '1' and stable(wb_we_i) and stable(wb_addr_i) and
-      --     stable(wb_data_i)};
+      --     stable(wb_data_i) and stable(wb_buf_i) and stable(wb_word_i)};
 
       -- psl f_owed_max : assert always f_owed <= 1;
       -- psl f_ack_owed : assert always wb_ack -> f_owed = 1;
@@ -145,7 +153,8 @@ begin
    i_sd_regs : entity work.sd_regs
       generic map (
          G_SLOTS    => 2,
-         G_HOLD_ACK => G_HOLD_ACK
+         G_HOLD_ACK => G_HOLD_ACK,
+         G_BUFFER   => X"FFFB0000"
       )
       port map (
          clk_i      => clk_i,
@@ -158,6 +167,8 @@ begin
          wb_addr_i  => wb_addr_i,
          wb_data_i  => wb_data_i,
          wb_data_o  => wb_data,
+         wb_buf_i   => wb_buf_i,
+         wb_word_i  => wb_word_i,
          present_i  => present_i,
          wp_i       => wp_i,
          busy_o     => busy,

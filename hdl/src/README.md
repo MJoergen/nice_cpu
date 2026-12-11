@@ -25,7 +25,7 @@ The synthesizable VHDL: the two cores, their shared packages, and the devices. [
 | [perf.vhd](perf.vhd) | The performance counters of DEVICES.md §3, a Wishbone slave. |
 | [random.vhd](random.vhd) | The word of random numbers of DEVICES.md §15, Trivium at 32 steps a cycle, a Wishbone slave whose generator has no reset. |
 | [tod.vhd](tod.vhd) | The clock of the time of day of DEVICES.md §10, a Wishbone slave that its own reset, the system's, alone sets to 0. |
-| [sd_regs.vhd](sd_regs.vhd) | The registers and the buffer of the SD card controller of DEVICES.md §5, a Wishbone slave with a port to a protocol engine. |
+| [sd_regs.vhd](sd_regs.vhd) | The registers and the buffer of the SD card controller of DEVICES.md §5, a Wishbone slave with a port to a protocol engine, and the buffer's block for a system that decodes it. |
 | [net_regs.vhd](net_regs.vhd) | The registers of the network station of DEVICES.md §6, a Wishbone slave with the addresses as outputs and the counts and status as inputs. |
 | [eth_regs.vhd](eth_regs.vhd) | The port for Ethernet frames of DEVICES.md §7: the registers, the queue of frames in 256 chunks, and the send buffer, a Wishbone slave with a port to the station. |
 | [fetch_stats.vhd](fetch_stats.vhd) | The fetch statistics of MICROARCH.md §8.1, counters of the causes of the pipelined core's cycles and flushes, a Wishbone slave. |

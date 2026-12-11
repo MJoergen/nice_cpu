@@ -124,7 +124,7 @@ goes through these steps on a small program, and a
 | `--eth-peer [ADDR:]PORT` | Send the frames sent to this address, one UDP datagram each, padded to 60 bytes. It needs `--eth-udp`. |
 | `--symbols FILE` | Read the labels of `niceasm.py --symbols` from FILE, and name the location of a halt other than `HALT`, of the step limit, and of a wasm trap (see Symbols file below). |
 | `--stack` | After the halt or the step limit, print the first value of R13, the lowest since, and the words between them (see Stack below). |
-| `--no-cycle-counter` | Make the cycle counter, the microsecond counter, the clock of the time of day, and the frame counter, `0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, and `0xFFFFFF10`, ordinary memory (see Performance counters and Frame counter below). |
+| `--no-cycle-counter` | Make the cycle counter, the microsecond counter, the clock of the time of day, `RANDOM`, and the frame counter, `0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, `0xFFFFFF52`, and `0xFFFFFF10`, ordinary memory (see Performance counters, Random numbers, and Frame counter below). |
 | `--no-fpu` | Make the floating-point unit, `0xFFFFFF88`–`0xFFFFFF8F`, ordinary memory, as on a system without one (see Floating-point unit below). |
 | `--keys FILE` | Hold and release the keys held down of DEVICES.md §14 at the frames of FILE (see Keys held down below). Needs `--step-time`. An error with `--no-keys` or `--link`. |
 | `--no-keys` | Make the keys held down and their signature, `0xFFFC0000`–`0xFFFC0008`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Keys held down below). |
@@ -133,7 +133,7 @@ goes through these steps on a small program, and a
 | `--pcm-wav FILE` | Write the samples of the sample player to FILE, as `--wav`, at the rate of its first sample (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--no-font` | Make the font RAM and the character ROM, `0xFFFE0000`–`0xFFFE3FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Window below). |
 | `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, and the sprites' words in `0xFFFD0000`–`0xFFFD7FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12, §13). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2, the sprites with bit 8 set, and the attributes of the text with bit 9 set. |
-| `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters, Frame counter, and Skipping time below). |
+| `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps, and make `RANDOM`, `0xFFFFFF52`, a function of the steps (see Performance counters, Random numbers, Frame counter, and Skipping time below). |
 | `--step-rate N` | Like `--step-time`, at N steps a second: the microsecond counter reads C·10⁶ / N after C steps, rounded down, and what follows it, the frame counter, the clock, and the sound's samples, follows the rate with it, and a write of M to `TIME_SKIP` skips the wait steps of M microseconds (see Step rate below). `--step-time` alone is `--step-rate 1000000`. N is from 1 to 4294967295. |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
 | `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
@@ -451,7 +451,7 @@ address twice and a file with no words are errors.
 | `0xFFFFFF10` | 1 | Frame counter (DEVICES.md §1.11). Read-only. With `--no-cycle-counter`, ordinary memory. |
 | `0xFFFFFF11`–`0xFFFFFF1F` | 15 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (DEVICES.md §2). Multiplies and divides A and B and counts the bits of A, and divides C and D and takes the square root of C. |
-| `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (DEVICES.md §3). Cycles, instructions, microseconds, data reads, stores, skips, and jumps, 64 bits each, and `0xFFFFFF52`–`0xFFFFFF5E`, which read 0. The clock of the time of day, at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES.md §10). `TIME_SKIP` at `0xFFFFFF5F`, for `--step-time`. The fetch statistics of the FPGA core, at `0xFFFFFF60`–`0xFFFFFF7F`, read 0. |
+| `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (DEVICES.md §3). Cycles, instructions, microseconds, data reads, stores, skips, and jumps, 64 bits each, `RANDOM` at `0xFFFFFF52` (DEVICES.md §15), and `0xFFFFFF53`–`0xFFFFFF5E`, which read 0. The clock of the time of day, at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES.md §10). `TIME_SKIP` at `0xFFFFFF5F`, for `--step-time`. The fetch statistics of the FPGA core, at `0xFFFFFF60`–`0xFFFFFF7F`, read 0. |
 | `0xFFFFFF80`–`0xFFFFFF86` | 7 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. `--window` draws its cursor from `0xFFFFFF80`–`0xFFFFFF82` (DEVICES.md §1.4), and takes its font base from `0xFFFFFF86` (DEVICES.md §1.8). |
 | `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode, and each with bit 8 set for the sprites (§13) and bit 9 for the attributes of the text (§1.1). A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFFFF88`–`0xFFFFFF8F` | 8 | Floating-point unit (DEVICES.md §11): a stack of 16 doubles, the views of X, and the commands. With `--no-fpu`, ordinary memory. |
@@ -540,15 +540,17 @@ clock, and a skip at 1500000 and at 3000000 steps a second.
 
 The event counters, at `0xFFFFFF4A`–`0xFFFFFF51`, count the data reads,
 the stores, the skipped instructions, and the jumps, as every FPGA core
-counts them. The words `0xFFFFFF52`–`0xFFFFFF5E` read 0 and ignore
-writes. `test/events.nasm` checks each, and that `0xFFFFFF52` reads 0,
-and the FPGA cores run it too.
+counts them. `0xFFFFFF52` is `RANDOM` (Random numbers below). The words
+`0xFFFFFF53`–`0xFFFFFF5E` read 0 and ignore writes. `test/events.nasm`
+checks each counter, and that `0xFFFFFF53` reads 0, and the FPGA cores
+run it too.
 The emulator has none of the FPGA core's fetch statistics, at
 `0xFFFFFF60`–`0xFFFFFF7F`: their words read 0 and ignore writes.
 
 `--no-cycle-counter` makes the words of the cycle counter, the
-microsecond counter, and the clock of the time of day, `0xFFFFFF40`,
-`0xFFFFFF41`, and `0xFFFFFF44`–`0xFFFFFF49`, ordinary memory, like the rest of the I/O range. A program that reads them then
+microsecond counter, the clock of the time of day, and `RANDOM`,
+`0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, and `0xFFFFFF52`,
+ordinary memory, like the rest of the I/O range. A program that reads them then
 runs the same on the emulator and on an FPGA core whose cycle count
 cannot be predicted, so their traces can be compared. The random programs
 of the HDL tests run this way ([hdl/README.md](../hdl/README.md)). The
@@ -568,6 +570,23 @@ the read, with no work in each step. A read of it is an idle read, as
 one of `TIME_LO` is (Window above). A write is ignored, and `--dump` shows
 the count. `test/frames.nasm` checks it with `--step-time`, and with
 `--no-cycle-counter`, where it is memory.
+
+### Random numbers
+
+`RANDOM`, at `0xFFFFFF52`, gives a word of random numbers, never 0
+(DEVICES.md §15). niceemu takes it from the host's source of random
+numbers, at each read. A read has no side effect, so `--dump` and the
+debug link read the word as the program does, and a write is ignored.
+With `--step-time` or `--step-rate`, the word is instead a function of
+the steps since niceemu started and of the data reads of the step before
+the read, k: the low 32 bits of SplitMix64's mixer of the seed
+`0x4E49434552414E44` plus (16 × steps + k) × `0x9E3779B97F4A7C15`, or 1
+where they are 0. A wait step of a skip is a step, and a start over the
+link does not reset the count, so a start does not repeat the numbers. A
+program must not count on these values, which may change. `test/random.nasm`
+checks them, and `test/randomword.py` computes the words of its
+`.expected` files from the definition. `--no-cycle-counter` makes the
+word ordinary memory, as `random_mem` checks.
 
 ### Keys held down
 
@@ -1088,7 +1107,11 @@ while the program runs. And it checks the screen's mode word, the
 palette, and a sprite's words over the link, that a clear makes them
 0, and that `--no-screen-mode` holds after a clear. And it checks that
 a write of the keys held down or of their signature is ignored, that a
-clear keeps the signature, and that `--no-keys` makes them memory.
+clear keeps the signature, and that `--no-keys` makes them memory. And it
+checks that a link read of `RANDOM` with `--step-time` returns the word
+that the program then reads, that a start does not repeat the words,
+that the host's words differ and are not 0, and that
+`--no-cycle-counter` makes the word memory.
 Then `test/wav.py` checks the files of `--wav` and `--pcm-wav` (Sound
 above), and `test/snap.py` the PNG of `--snap` (Snapshots and video
 above): it

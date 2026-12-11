@@ -662,9 +662,30 @@ const time_skip_word: u6 = 0x1F;
 
 /// Whether word `i` of the performance counters belongs to a clock-driven
 /// counter, the cycle counter, the microsecond counter, or the clock of
-/// the time of day, which `--no-cycle-counter` turns into memory.
+/// the time of day, or is `RANDOM`, which `--no-cycle-counter` turns into
+/// memory.
 fn clockWord(i: u6) bool {
-    return i < 2 or (i >= 4 and i <= 9);
+    return i < 2 or (i >= 4 and i <= 9) or i == random_word;
+}
+
+/// The word of the performance counters of `RANDOM`, 0xFFFFFF52 (DEVICES §15).
+const random_word: u6 = 0x12;
+pub const random_addr: u32 = perf_base + random_word;
+
+/// The seed of the words of `RANDOM` with `--step-time`, "NICERAND".
+pub const random_seed: u64 = 0x4E49_4345_5241_4E44;
+
+/// The word of `RANDOM` with `--step-time` (DEVICES §15): a function of the
+/// steps since the emulator started and of the data reads of the step
+/// before the read, k. SplitMix64's mixer of seed + (16·steps + k)·γ, its
+/// low 32 bits, and 1 for 0. emulator/test/randomword.py computes the same.
+pub fn stepRandom(steps: u64, k: u8) u32 {
+    var z = random_seed +% (steps *% 16 +% k) *% 0x9E37_79B9_7F4A_7C15;
+    z = (z ^ (z >> 30)) *% 0xBF58_476D_1CE4_E5B9;
+    z = (z ^ (z >> 27)) *% 0x94D0_49BB_1331_11EB;
+    z ^= z >> 31;
+    const w: u32 = @truncate(z);
+    return if (w == 0) 1 else w;
 }
 
 /// The first of the 16 words of the SD card controller (DEVICES §5).
@@ -984,6 +1005,14 @@ pub const Cpu = struct {
     perf: Perf,
     /// The clock of the time of day, inside them, which `reset` leaves alone.
     tod: Tod,
+    /// The host's source of random numbers for `RANDOM`, or null for the
+    /// words of `stepRandom` (`--step-time`, and the unit tests).
+    random_io: ?std.Io,
+    /// The steps since the emulator started, a wait step of a skip
+    /// included, for `stepRandom`. `reset` leaves them (DEVICES §15).
+    random_steps: u64,
+    /// The data reads of the current step so far.
+    step_reads: u8,
     /// The SD card controller at `sd_base`.
     sd: Sd,
     /// The network station at `net_base`, which `reset` leaves alone.
@@ -1053,6 +1082,9 @@ pub const Cpu = struct {
             .window_frames = false,
             .perf = .{},
             .tod = .{},
+            .random_io = null,
+            .random_steps = 0,
+            .step_reads = 0,
             .sd = .{},
             .net = .{},
             .eth = .{},
@@ -1265,6 +1297,7 @@ pub const Cpu = struct {
             return self.readSound(i);
         }
         if (self.todDevice(addr)) |i| return self.tod.read(i);
+        if (self.randomDevice(addr)) return self.randomRead(self.step_reads);
         if (self.frameDevice(addr)) {
             self.idle_reads +%= 1;
             self.time_reads +%= 1;
@@ -1296,6 +1329,24 @@ pub const Cpu = struct {
     /// names one and it is a device, not memory (`--no-cycle-counter`).
     fn todDevice(self: *const Cpu, addr: u32) ?u2 {
         return if (self.cycle_counter) todWord(addr) else null;
+    }
+
+    /// Whether `addr` is `RANDOM`, and it is a device, not memory
+    /// (`--no-cycle-counter`).
+    fn randomDevice(self: *const Cpu, addr: u32) bool {
+        return self.cycle_counter and addr == random_addr;
+    }
+
+    /// A word of `RANDOM` (DEVICES §15): from the host's source, or with
+    /// `--step-time` that of the current step after `k` data reads.
+    fn randomRead(self: *const Cpu, k: u8) u32 {
+        const io = self.random_io orelse return stepRandom(self.random_steps, k);
+        while (true) {
+            var b: [4]u8 = undefined;
+            io.random(&b);
+            const w = std.mem.readInt(u32, &b, .little);
+            if (w != 0) return w;
+        }
     }
 
     /// Whether `addr` is the frame counter, and it is a device: it counts
@@ -1339,6 +1390,8 @@ pub const Cpu = struct {
         // The sound as far as it has computed: a peek takes no time.
         if (self.soundDevice(addr)) |i| return self.readSound(i);
         if (self.todDevice(addr)) |i| return self.tod.peek(i);
+        // A read of RANDOM has no side effect, so it is its own peek.
+        if (self.randomDevice(addr)) return self.randomRead(0);
         if (self.frameDevice(addr)) return self.frameCount();
         if (self.perfDevice(addr)) |i| {
             var p = self.perf;
@@ -1417,8 +1470,10 @@ pub const Cpu = struct {
     /// the clock.
     pub fn step(self: *Cpu) Error!void {
         if (self.halted()) return;
+        self.step_reads = 0;
         defer {
             self.perf.cycles +%= 1;
+            self.random_steps +%= 1;
             if (self.clock) |c| {
                 if (self.halted()) c.stop();
                 self.tod.tick(1);
@@ -1472,6 +1527,7 @@ pub const Cpu = struct {
         read_count: u32,
         perf: Perf,
         tod: Tod,
+        random_steps: u64,
     };
 
     pub fn save(self: *const Cpu) Saved {
@@ -1481,6 +1537,7 @@ pub const Cpu = struct {
             .read_count = self.read_count,
             .perf = self.perf,
             .tod = self.tod,
+            .random_steps = self.random_steps,
         };
     }
 
@@ -1490,6 +1547,7 @@ pub const Cpu = struct {
         self.read_count = s.read_count;
         self.perf = s.perf;
         self.tod = s.tod;
+        self.random_steps = s.random_steps;
     }
 
     /// Whether the next step is a wait step of a skip of `TIME_SKIP`
@@ -1505,6 +1563,7 @@ pub const Cpu = struct {
         const k = @min(n, self.time_skip);
         self.time_skip -= @intCast(k);
         self.perf.cycles +%= k;
+        self.random_steps +%= k;
         if (self.clock == null) self.countMicros(k) else self.tod.tick(k);
     }
 
@@ -1513,6 +1572,7 @@ pub const Cpu = struct {
     fn dataRead(self: *Cpu, addr: u32) u32 {
         const v = self.read(addr);
         self.perf.reads +%= 1;
+        self.step_reads +%= 1;
         if (!self.stopped) self.watch.check(addr, false);
         return v;
     }
@@ -2733,11 +2793,11 @@ test "the counters count instructions and steps, and ignore writes (DEVICES §3)
     try cpu.write(perf_base + 3, 99);
     try testing.expectEqual(7, cpu.peek(perf_base + 2));
     try testing.expectEqual(0, cpu.peek(perf_base + 3));
-    // INTR_LO and INTR_HI count nothing (#162), and the fetch statistics
-    // are not memory: they ignore writes and read 0.
-    try cpu.write(perf_base + 0x12, 3);
-    try testing.expectEqual(0, cpu.read(perf_base + 0x12));
+    // The words after RANDOM, 0x13 and 0x14, and the fetch statistics are
+    // not memory: they ignore writes and read 0.
+    try cpu.write(perf_base + 0x13, 3);
     try testing.expectEqual(0, cpu.read(perf_base + 0x13));
+    try testing.expectEqual(0, cpu.read(perf_base + 0x14));
     try cpu.write(perf_base + 0x10, 3);
     try cpu.write(perf_base + 0x3F, 99);
     try testing.expectEqual(0, cpu.read(perf_base + 0x10));
@@ -2818,6 +2878,65 @@ test "without the cycle counter, its words and the microsecond counter's are mem
     try testing.expectEqual(0, cpu.perf.micros_snap);
     cpu.cycle_counter = true;
     try testing.expectEqual(0, cpu.read(perf_base)); // the counter again, not the memory
+}
+
+test "RANDOM with --step-time follows the steps and the reads before it, and a reset leaves it (DEVICES §15)" {
+    // 0: XOR R1, @RANDOM, @RANDOM;  3: MOVE R2, @RANDOM;  5: HALT
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    try load(&cpu, 0, &.{
+        alu_iw(.always, XOR, .none, reg(1), ind_imm(0), ind_imm(0)), random_addr, random_addr,
+        alu_iw(.always, MOVE, .none, reg(2), ind_imm(0), reg(0)),    random_addr, HALT,
+    });
+    // A peek is the first read of the next step, and changes nothing.
+    try testing.expectEqual(stepRandom(0, 0), cpu.peek(random_addr));
+    try testing.expectEqual(stepRandom(0, 0), cpu.peek(random_addr));
+    try cpu.write(random_addr, 5); // ignored
+    try cpu.step();
+    try testing.expectEqual(stepRandom(0, 0) ^ stepRandom(0, 1), cpu.regs[1]);
+    try testing.expect(cpu.regs[1] != 0); // the two reads differ
+    try cpu.step();
+    try testing.expectEqual(stepRandom(1, 0), cpu.regs[2]);
+    // A reset, as by a start over the debug link, does not repeat them.
+    try runToHalt(&cpu);
+    cpu.reset();
+    try runToHalt(&cpu);
+    try testing.expectEqual(stepRandom(3, 0) ^ stepRandom(3, 1), cpu.regs[1]);
+    try testing.expectEqual(stepRandom(4, 0), cpu.regs[2]);
+    try testing.expectEqual(6, cpu.random_steps);
+}
+
+test "the words of stepRandom are never 0, and differ (DEVICES §15)" {
+    try testing.expectEqual(0xC4C4_E541, stepRandom(0, 0)); // test/randomword.py
+    for (0..4096) |s| {
+        for (0..4) |k| try testing.expect(stepRandom(s, @intCast(k)) != 0);
+        try testing.expect(stepRandom(s, 0) != stepRandom(s, 1));
+        try testing.expect(stepRandom(s, 0) != stepRandom(s + 1, 0));
+    }
+}
+
+test "RANDOM from the host's source is never 0, and differs from read to read (DEVICES §15)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    cpu.random_io = testing.io;
+    var words: [64]u32 = undefined;
+    for (&words, 0..) |*w, i| {
+        w.* = if (i % 2 == 0) cpu.read(random_addr) else cpu.peek(random_addr);
+        try testing.expect(w.* != 0);
+        for (words[0..i]) |v| try testing.expect(v != w.*);
+    }
+}
+
+test "without the cycle counter, RANDOM is memory (--no-cycle-counter)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    cpu.cycle_counter = false;
+    try testing.expectEqual(0, cpu.read(random_addr));
+    try cpu.write(random_addr, 5);
+    try testing.expectEqual(5, cpu.read(random_addr));
+    try testing.expectEqual(5, cpu.peek(random_addr));
+    try cpu.write(random_addr + 1, 6); // the next word reads 0, as before
+    try testing.expectEqual(0, cpu.read(random_addr + 1));
 }
 
 test "a reset of the processor leaves the clock of the time of day (DEVICES §10)" {

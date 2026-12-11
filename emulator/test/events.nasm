@@ -1,7 +1,7 @@
 ; The event counters (DEVICES.md §3). A read of a counter returns the
 ; events before it, but for the data reads of its own instruction before
 ; it. A store counts also when the device ignores it. SPARE, the first
-; word after the counters, counts nothing and reads 0. Every core counts
+; word after RANDOM, counts nothing and reads 0. Every core counts
 ; the same, so the trace is the same on all.
 ;
 ;   step  reads stores skips jumps, after the step
@@ -33,7 +33,7 @@ READ_HI         .EQU    0xFFFFFF4B
 STORE_LO        .EQU    0xFFFFFF4C
 SKIP_LO         .EQU    0xFFFFFF4E
 JUMP_LO         .EQU    0xFFFFFF50
-SPARE           .EQU    0xFFFFFF52
+SPARE           .EQU    0xFFFFFF53
 PC              .EQU    R15
                 MOVE    R1, @READ_LO    ; words 0,1
                 ADD     R2, @READ_LO, @READ_LO  ; words 2-4

@@ -76,6 +76,14 @@ STOP = """
                 HALT
 """
 
+# Copies two words of RANDOM to 0x100 and 0x101 (DEVICES.md §15).
+RANDOM2 = """
+RANDOM          .EQU    0xFFFFFF52
+                MOVE    @0x100, @RANDOM
+                MOVE    @0x101, @RANDOM
+                HALT
+"""
+
 # Halt reason 2 (ISA.md §5.3): reserved control words, commands 31, 2,
 # and 1.
 RESERVED = """
@@ -189,6 +197,7 @@ HELLO = b"\xffb10#C3"
 PAUSED = b"\xffp#70"
 CYCLE_LO = 0xFFFFFF40
 TIME_LO = 0xFFFFFF44
+RANDOM = 0xFFFFFF52
 
 
 def assemble(tmp: str, name: str, text: str) -> List[int]:
@@ -1468,6 +1477,47 @@ def test_keys() -> None:
     e.stop()
 
 
+def test_random(random2: List[int]) -> None:
+    """RANDOM over the link (DEVICES.md §15, DEBUG.md §3). With
+    --step-time, a link read changes nothing for the program: it reads
+    the word that the program's next read gets, and a start does not
+    repeat the numbers, as the steps go on. Without it, the host's words
+    are never 0, and differ. With --no-cycle-counter, the word is
+    memory."""
+    sys.path.insert(0, HERE)
+    from randomword import word as w
+
+    e = Emu(["--step-time"])
+    e.take(len(HELLO))
+    e.send(write(0, random2))
+    e.expect("random load", ok(0, len(random2)))
+    first, again = word(e, RANDOM), word(e, RANDOM)
+    expect("random link read", bytes([first == again == w(0, 0)]), b"\x01")
+    e.send(write(CONTROL, [0x8]))
+    e.expect("random run", ok(CONTROL, 1) + HALTED)
+    e.send(read(0x100, 2))
+    e.expect("random after a link read", answer(0x100, [w(0, 0), w(1, 0)]))
+    # The run took 3 steps, and a hold and a start do not reset the count.
+    e.send(write(CONTROL, [0x9]) + write(CONTROL, [0x8]))
+    e.expect("random run again", ok(CONTROL, 1) + ok(CONTROL, 1) + HALTED)
+    e.send(read(0x100, 2) + read(RANDOM, 1))
+    e.expect("random after a start", answer(0x100, [w(3, 0), w(4, 0)]) + answer(RANDOM, [w(6, 0)]))
+    e.stop()
+
+    e = Emu()
+    e.take(len(HELLO))
+    words = [word(e, RANDOM) for _ in range(8)]
+    if 0 in words or len(set(words)) != len(words):
+        failures.append(f"random: the host's words {[hex(v) for v in words]}")
+    e.stop()
+
+    e = Emu(["--no-cycle-counter"])
+    e.take(len(HELLO))
+    e.send(read(RANDOM, 1) + write(RANDOM, [5]) + read(RANDOM, 1))
+    e.expect("--no-cycle-counter: memory", answer(RANDOM, [0]) + ok(RANDOM, 1) + answer(RANDOM, [5]))
+    e.stop()
+
+
 def test_start_reset() -> None:
     """A start gives the FPU its reset values (§6, DEVICES.md §11): an
     empty stack with no flags. 0xFFFFFF02, a reserved word of the I/O
@@ -1559,6 +1609,7 @@ def main() -> None:
         reserved = assemble(tmp, "reserved", RESERVED)
         cmd2 = assemble(tmp, "cmd2", CMD2)
         cmd1 = assemble(tmp, "cmd1", CMD1)
+        random2 = assemble(tmp, "random2", RANDOM2)
         tests: List[Callable[[], None]] = [
             test_example, test_errors, lambda: test_run(echo), lambda: test_reconnect(echo_on),
             lambda: test_overflow(spin), lambda: test_flood(echo, spin),
@@ -1570,7 +1621,7 @@ def main() -> None:
             lambda: test_write_regs(regs, at20, count),
             lambda: test_time_skip(skipper), lambda: test_reserved_regs(count),
             lambda: test_old_host(stop, echo), lambda: test_net(spin), test_fpu, test_screen_mode,
-            test_keys, test_start_reset,
+            test_keys, lambda: test_random(random2), test_start_reset,
             test_address, test_usage, lambda: test_not_at_0(tmp),
         ]
         for t in tests:

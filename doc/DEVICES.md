@@ -61,6 +61,7 @@ data read returns.
   - [14.1 Memory](#141-memory)
   - [14.2 The emulator](#142-the-emulator)
   - [14.3 Programs](#143-programs)
+- [15. Random numbers](#15-random-numbers)
 
 ## Memory map
 
@@ -82,7 +83,7 @@ its ordinary memory, is in [emulator/README.md](../emulator/README.md).
 | `0xFFFFFF10` | 1 | The frame counter (§1.11). With `--no-cycle-counter`, the emulator makes it ordinary memory. |
 | `0xFFFFFF11`–`0xFFFFFF1F` | 15 | Reserved for I/O (§4). |
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (§2). |
-| `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (§3), but for `0xFFFFFF46`–`0xFFFFFF49`, the clock of the time of day (§10). |
+| `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (§3), but for `0xFFFFFF46`–`0xFFFFFF49`, the clock of the time of day (§10), and `0xFFFFFF52`, the random numbers (§15). |
 | `0xFFFFFF80`–`0xFFFFFF82` | 3 | Reserved for I/O. The emulator's window draws its cursor from them (§1.4). |
 | `0xFFFFFF83`–`0xFFFFFF85` | 3 | Reserved for I/O. |
 | `0xFFFFFF86` | 1 | Reserved for I/O. The emulator's window takes its font base from it (§1.8). |
@@ -304,7 +305,7 @@ These are RISC-V's results for the two special cases. Software never needs to wa
 
 ## 3. Performance counters
 
-The emulator and the FPGA implementation map performance counters at `0xFFFFFF40`–`0xFFFFFF7F`: three 64-bit counters of cycles, instructions, and time, four 64-bit counters of the events of a program, and the fetch statistics of the FPGA implementation.
+The emulator and the FPGA implementation map performance counters at `0xFFFFFF40`–`0xFFFFFF7F`: three 64-bit counters of cycles, instructions, and time, four 64-bit counters of the events of a program, and the fetch statistics of the FPGA implementation. The clock of the time of day (§10) and the word of random numbers (§15) are among them.
 
 | Address | Name | A data read returns | A write |
 |---|---|---|---|
@@ -323,7 +324,8 @@ The emulator and the FPGA implementation map performance counters at `0xFFFFFF40
 | `0xFFFFFF4F` | `SKIP_HI` | bits 63..32 of the skip counter's snapshot | is ignored |
 | `0xFFFFFF50` | `JUMP_LO` | bits 31..0 of the jump counter, and takes a snapshot of it | is ignored |
 | `0xFFFFFF51` | `JUMP_HI` | bits 63..32 of the jump counter's snapshot | is ignored |
-| `0xFFFFFF52`–`0xFFFFFF5E` | | 0 | is ignored |
+| `0xFFFFFF52` | `RANDOM` | 32 bits that cannot be predicted, never 0 (§15) | is ignored |
+| `0xFFFFFF53`–`0xFFFFFF5E` | | 0 | is ignored |
 | `0xFFFFFF5F` | `TIME_SKIP` | 0 | is ignored, but with `--step-time` the emulator counts a skip of the wait steps of that many microseconds (below) |
 | `0xFFFFFF60`–`0xFFFFFF7F` | | the fetch statistics (MICROARCH.md §8.1), or 0 in the emulator | as MICROARCH.md §8.1 says, or is ignored in the emulator |
 
@@ -561,6 +563,7 @@ A board that wraps the FPGA core, such as [NiceMonMEGA65](https://github.com/MJo
 - **FPU.** A system may leave out the FPU of §11. Then it has nothing at `0xFFFFFF88`–`0xFFFFFF8F`, and runs integer programs only: the float library, `runtime/float_fpu.nasm`, uses the FPU. A program that nicewasm translates looks for the FPU at start-up, if it uses floats or a function of `math.h` that the float library holds, and traps with code 9 when it finds none ([WASM.md](../translator/WASM.md), Start-up). The check writes `0xFFFFFF88`, `0xFFFFFF8C`, and `0xFFFFFF8D` before it reads `0xFFFFFF8D`. A program written in assembly that joins `runtime/float_fpu.nasm` does not look for the FPU: on a system without one it reads what the system has at those words, and computes wrong results. NiceMonMEGA65 has the FPU from its `V2.2` on, on the MEGA65 and the Nexys4DDR (MJoergen/NiceMonMEGA65#136). Its releases before that have none, and their screen registers are at those words, so a program that uses floats does not run there.
 - **Sound.** A system may leave out the sound of §12. Then it has nothing at `0xFFFFFF08`–`0xFFFFFF0F`, and a program finds that out from `OPM_STATUS`, whose bits 31..16 read `0x2151` only where the sound is (§12.1). A system with the sound may leave out its sample player (§12.7), whose words then read 0. A system that has the sound mixes the samples and converts them to the rate of its output (§12.3). NiceMonMEGA65 has the sound from its `V3.1` on (MJoergen/NiceMonMEGA65#176): the synthesizer and the sample player on the MEGA65, and the synthesizer alone on the Nexys4DDR, where the player's words read 0. On its releases before that, `0xFFFFFF08`–`0xFFFFFF0F` are memory.
 - **Keys.** A system may leave out the bitmap of the keys held down of §14, and a program finds that out from its signature (§14.3). A system with it shows the keys of its keyboard there, by their USB HID usage IDs, and may not show every combination of keys held at once (§14.1). NiceMonMEGA65 has it from its `V3.2` on, on the MEGA65 and the Nexys4DDR (MJoergen/NiceMonMEGA65#191). On its releases before that, `0xFFFC0000`–`0xFFFC00FF` reach the RAM, which repeats through the address space (**Aliasing** below), so the signature reads back what was written.
+- **Random numbers.** A system may leave out the generator of §15, and its `0xFFFFFF52` then reads 0, so a program finds out. A system with it feeds the generator from sources of its own, the times of its events and the noise of a source, and its documents say which (§15). NiceMonMEGA65 has no generator yet (MJoergen/NiceMonMEGA65#211), and its word reads 0 from its `V1.9` on. On its releases before that, the word is a fetch statistic of its core, but those have the core of `V2.6` or older, and do not run the programs of this release (**Core** above).
 - **ROM.** A system may map a ROM at 0 that it can hide, so that a program loads at 0 as in the emulator.
 - **Memory map.** A register whose write changes what memory an address reaches, such as one that hides the ROM, follows [ISA.md §8.2](ISA.md): a board names it in its documents, and the next instruction runs from the memory that the write left. A board builds the pipelined core with the generics `G_MAP_BASE` and `G_MAP_MASK` set to such registers ([hdl/README.md](../hdl/README.md#integrating-the-core)). The emulator has no such register. NiceMonMEGA65 has one at `0xFFFFFF9D`, which hides its ROM (MJoergen/NiceMonMEGA65#177), and builds the core with the generics set to it from its `V3.2` on (MJoergen/NiceMonMEGA65#188). On its releases before that, a program reaches the words that the write changes with a jump, a call, or a return, at least six instructions after the write.
 - **Font.** A board that shows the screen on a display draws it from the font of §1.8, with the same font RAM, character ROM, and base, and its clear makes the font RAM and the base 0. An instruction fetch from `0xFFFE0000`–`0xFFFE3FFF` may reach the board's RAM there instead, as an alias (**Aliasing** below). NiceMonMEGA65 has the font RAM, the character ROM, and the base from its V1.6 (MJoergen/NiceMonMEGA65#71), on the MEGA65 and the Nexys4DDR; there an instruction fetch from the range reads the RAM it aliases. Its ROM has the blocks and arrows of §1.8 at `0x80`–`0x99` from its `V2.6` on (MJoergen/NiceMonMEGA65#171). In its releases before that they are blank, and `0xFFFE3000` reads 0.
@@ -1241,3 +1244,31 @@ To find the bitmap, and then to test the key Left, 0x50, bit 16 of word 2:
             ?!Z     JMP     left_held
 
 The runtime's `nice_keys_present` and `nice_key_down` do this ([runtime README](../runtime/README.md#device-routines)).
+
+## 15. Random numbers
+
+The emulator maps a word of random numbers at `0xFFFFFF52`, inside the block of the performance counters (§3). A program reads it for a number that it cannot predict, and nor can anyone else: a sequence number of TCP, the ID of a DNS query, a port, a salt, or a seed. The microsecond counter (§3) is no such number, as anyone who knows about when the program started can guess it.
+
+| Address | Name | A data read returns | A write |
+|---|---|---|---|
+| `0xFFFFFF52` | `RANDOM` | 32 bits that cannot be predicted, never 0 | is ignored |
+
+- **A read has no side effect.** The generator runs on its own, as a counter does, and a read only looks at it. So the debug link reads the word as the processor does ([DEBUG.md §3](DEBUG.md#3-requests-and-answers)), and a paused program that the host inspected goes on as it would have.
+- **Two reads give two words** that share no bits of the generator, however close the reads are. That holds for the two reads of one instruction too, as in `CMP @RANDOM, @RANDOM`.
+- **Never 0.** A word of the generator that would be 0 reads as 1. The word reads 0 on every system without the generator that runs the programs of this release (§8), so a 0 tells a program that the system has none, and it falls back to the clock.
+- **Nothing resets it.** The generator runs from the load of the FPGA, or from the start of the emulator. A start of the processor leaves it, as it leaves the clock of §10, so a program that is started again sees other numbers. A reset of the system leaves it too.
+- **A write is ignored.** A program that wants to add what it knows to the word hashes the two in software.
+
+**What it promises.** A word fit for a sequence number, a transaction ID, a port, a salt, and a seed: a peer on the network, and a program that has read earlier words, cannot guess the next. The second half holds because the generator is a cipher, or the host's source of random numbers. The generator promises no more than the system feeds it. Its initial state is in the bitstream, so right after the load a word is only as hard to guess as the input so far, and §8 says for each board what feeds it. It does not promise the quality that a key of a cipher needs, as no board's source of noise is measured.
+
+**The emulator** takes the word from the host's own source of random numbers.
+
+- With `--step-time`, the word is instead a function of a fixed seed, of the steps since the emulator started, and of the data reads of its instruction before it. So a run reads the same each time, a start over the debug link does not repeat the numbers, and the two reads of one instruction differ. A wait step of a skip (§3) is a step. The function is the emulator's own, and a program must not count on its values.
+- With `--no-cycle-counter`, the word is ordinary memory, as the words of the cycle counter, the microsecond counter, the clock, and the frame counter are, for comparing traces with an FPGA core, whose generator gives other numbers.
+
+To take a seed, with the clock where the system has no generator:
+
+                    MOVE    R1, @RANDOM
+                    CMP     R1, 0
+            ?Z      MOVE    R1, @TIME_LO
+

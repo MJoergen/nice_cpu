@@ -2,7 +2,7 @@
 ; the microsecond counter in the dump counts steps. The instruction
 ; counter counts every instruction, a skipped one included. A read of it
 ; returns the number of instructions before the reading one. SPARE, the
-; first word after the counters, counts nothing and reads 0. The cycle
+; first word after RANDOM, counts nothing and reads 0. The cycle
 ; counter counts the steps in the emulator and the clock cycles on the
 ; FPGA core, so this program puts only its flags in registers: the trace
 ; is then the same on both.
@@ -33,7 +33,7 @@ CYCLE_LO        .EQU    0xFFFFFF40
 CYCLE_HI        .EQU    0xFFFFFF41
 INSTR_LO        .EQU    0xFFFFFF42
 INSTR_HI        .EQU    0xFFFFFF43
-SPARE           .EQU    0xFFFFFF52
+SPARE           .EQU    0xFFFFFF53
                 MOVE    R1, @INSTR_HI   ; words 0,1
                 MOVE    R2, @INSTR_LO   ; words 2,3
                 MOVE    R3, @INSTR_HI   ; words 4,5

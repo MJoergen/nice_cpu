@@ -81,9 +81,9 @@ const usage =
     \\                       value of R13, the stack pointer, the lowest since,
     \\                       and the words between them.
     \\      --no-cycle-counter  Make 0xFFFFFF40, 0xFFFFFF41, 0xFFFFFF44-
-    \\                       0xFFFFFF49, and the frame counter at 0xFFFFFF10
-    \\                       ordinary memory, for comparing traces with an
-    \\                       FPGA core.
+    \\                       0xFFFFFF49, RANDOM at 0xFFFFFF52, and the frame
+    \\                       counter at 0xFFFFFF10 ordinary memory, for
+    \\                       comparing traces with an FPGA core.
     \\      --no-fpu         Make the floating-point unit, 0xFFFFFF88-0xFFFFFF8F,
     \\                       ordinary memory, as on a system without one.
     \\      --no-sound       Make the sound, 0xFFFFFF08-0xFFFFFF0F, ordinary
@@ -111,8 +111,9 @@ const usage =
     \\                       0xFFFFFF45, and in the clock at 0xFFFFFF46-
     \\                       0xFFFFFF49 from 0, rather than the host's time,
     \\                       one frame per 16667 steps at 0xFFFFFF10, also
-    \\                       with --window, and skip N wait steps at a write
-    \\                       of N to 0xFFFFFF5F, TIME_SKIP.
+    \\                       with --window, skip N wait steps at a write of
+    \\                       N to 0xFFFFFF5F, TIME_SKIP, and read RANDOM at
+    \\                       0xFFFFFF52 as a function of the steps.
     \\      --step-rate N    Like --step-time, at N steps a second: the
     \\                       microsecond counter reads C*1000000/N after C
     \\                       steps, and a write of M to TIME_SKIP skips the
@@ -993,6 +994,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
         clock.start();
         cpu.tod.useHost(io); // the host's time of day (doc/DEVICES.md §10)
         cpu.useHostSound(io); // and of the sound (doc/DEVICES.md §12.3)
+        cpu.random_io = io; // and its random numbers (doc/DEVICES.md §15)
     }
     var in_buf: [4096]u8 = undefined;
     var in_r: InterruptibleReader = undefined;
@@ -1348,6 +1350,8 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
     if (!opts.step_time) cpu.clock = &clock;
     // The clock of the time of day runs on through a start (doc/DEVICES.md §10).
     if (!opts.step_time) cpu.tod.useHost(io);
+    // The host's random numbers (doc/DEVICES.md §15).
+    if (!opts.step_time) cpu.random_io = io;
     // With the window, the console reads do not wait, and the run is paced
     // (doc/DEVICES.md §1).
     const windowed = build_options.window and opts.window;

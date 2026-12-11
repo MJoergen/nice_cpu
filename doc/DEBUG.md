@@ -149,8 +149,10 @@ program's data accesses, with these differences:
 - No link read has a side effect that a program can see. A link read of
   the console or the read counter (DEVICES.md §1) returns 0, takes no input
   byte, and is not counted. A link read of `CYCLE_LO`, `INSTR_LO`, or
-  `TIME_LO` (DEVICES.md §3) returns the counter's low word, and one of
-  `CLOCK_USEC` (DEVICES.md §10) the clock's microseconds. The emulator
+  `TIME_LO` (DEVICES.md §3) returns the counter's low word, one of
+  `CLOCK_USEC` (DEVICES.md §10) the clock's microseconds, and one of
+  `RANDOM` (DEVICES.md §15) a word of the generator, as a program's read
+  does. The emulator
   takes no snapshot then, but a board may, as a property of the system.
   A start resets the counters and their snapshots (§6), and the counters
   stop while the processor is paused (MICROARCH.md §8). A host can tell: on such a board,
@@ -352,8 +354,9 @@ host that writes back what it read never steps by accident.
   but a Write of the SD card that has begun, and a frame being sent, finish
   first (DEVICES.md §5, §7, §12). The
   read counter keeps its value (DEVICES.md §1), the network station its
-  addresses and counts (DEVICES.md §6), and the clock of the time of day
-  its time and runs on (DEVICES.md §10). The input buffer is emptied,
+  addresses and counts (DEVICES.md §6), the clock of the time of day
+  its time and runs on (DEVICES.md §10), and the generator of random
+  numbers runs on (DEVICES.md §15). The input buffer is emptied,
   and an earlier end of the input (§7.1) is cleared. Bit 1 and the halt reason are cleared, and
   R0–R15 are not defined until the next halt.
 - **Restart.** A halt leaves bit 0 at 0, so a restart after a halt takes

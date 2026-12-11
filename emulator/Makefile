@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap attrs sprites short shortfar sound pcm frames keys keyhold steprate
+  fpu fpustack fpudec fpufunc chunky bitmap attrs sprites short shortfar sound pcm frames keys keyhold steprate random
 OPTS_dest    = -d 0x200:1 -d 0x211:1 -d 0x221:1
 OPTS_selfmod = -d 4:1
 OPTS_addr    = -d 0:1 -d 0x1fffff:1
@@ -37,7 +37,7 @@ OPTS_mpu     = -d 0x200:72 -d 0xffffff20:16
 OPTS_mpu64   = -d 0x200:72 -d 0xffffff20:32
 OPTS_mpubits = -d 0x200:64
 OPTS_perf    = --step-time -d 0xffffff40:6
-OPTS_events  = -d 0xffffff4a:10
+OPTS_events  = -d 0xffffff4a:8 -d 0xffffff53:1
 OPTS_time    = --step-time -d 0xffffff44:2
 OPTS_clock   = --step-time -d 0x100:17 -d 0xffffff46:4
 # clock again, with its words ordinary memory: each read returns the last
@@ -123,6 +123,10 @@ OPTS_pcm      = --step-time -d 0x200:16
 # pcm again, with its words ordinary memory.
 OPTS_pcm_mem  = --step-time --no-sound -d 0x200:16
 OPTS_fpufunc = -d 0x200:22
+# RANDOM's words, which test/randomword.py checks in the .expected files,
+# and random_mem, with --no-cycle-counter, where the word is memory.
+OPTS_random   = --step-time -d 0x100:6 -d 0xffffff52:1
+OPTS_random_mem = --step-time --no-cycle-counter -d 0x100:6 -d 0xffffff52:1
 OPTS_bytewin = -d 0x202:3 -d 0x03ffffff:1 -d 0x60000000:1 -d 0x20000809:1 -d 0x5000080e:1
 
 define check
@@ -190,6 +194,7 @@ programs:
 	$(call check,skip_limit,test/skip.bin)
 	$(call check,skip_mem,test/skip.bin)
 	$(call check,frames_mem,test/frames.bin)
+	$(call check,random_mem,test/random.bin)
 	$(call check,steprate3,test/steprate.bin)
 	$(call check,stack_none,$(ASM)/count.bin)
 	$(call check,chunky_screen,test/chunky.bin)
@@ -203,6 +208,7 @@ programs:
 	@if cmp -s test/eth.frames.out test/eth.frames.expected; then echo "PASS eth frames"; \
 	else echo "FAIL eth frames"; diff test/eth.frames.expected test/eth.frames.out; exit 1; fi
 	@rm -f test/*.out
+	@$(PYTHON) test/randomword.py
 	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/link.py
 	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/wav.py
 	@NICEEMU=$(abspath $(EMU)) $(PYTHON) test/snap.py
@@ -323,7 +329,7 @@ opmcheck:
 # Needs mypy (pip install mypy).
 typecheck:
 	$(PYTHON) -m mypy --strict test/errors.py test/link.py test/udp.py test/tap.py test/window.py test/fpu_model.py test/fpu_model_test.py test/fpu_vectors.py test/fpu_seq.py \
-	  test/opm_tables.py test/opm_model.py test/opm_model_test.py test/opm_vectors.py test/opm_ymfm.py test/wav.py test/snap.py \
+	  test/opm_tables.py test/opm_model.py test/opm_model_test.py test/opm_vectors.py test/opm_ymfm.py test/wav.py test/snap.py test/randomword.py \
 	  tools/nicetap.py font/gen_font.py
 
 clean:

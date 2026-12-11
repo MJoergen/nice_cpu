@@ -616,3 +616,11 @@ proposed again. The open items are the
   - The attributes on the Nexys4DDR. Its mode word reads 0 and takes
     no write, and a word that keeps one bit there would be a new
     register.
+- **A write of `RANDOM` that mixes into the generator** (#249). It would
+  change what the next read gives, and the word is read-only as the
+  counters are (DEVICES.md §15). A program that wants to add what it
+  knows hashes it with the word in software.
+- **A `rand()` that seeds itself from `RANDOM`** (#249). ISO C wants the
+  numbers of `srand(1)` from a program that calls no `srand()`, and the
+  tests count on them. A program that wants other numbers on each run
+  calls `srand(nice_random())`.

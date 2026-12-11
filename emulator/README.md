@@ -132,7 +132,7 @@ goes through these steps on a small program, and a
 | `--wav FILE` | Write the samples of the sound to FILE, a WAV file of 16-bit stereo at 55930 Hz, from the start to the halt, the step limit, or a signal that ends the run (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--pcm-wav FILE` | Write the samples of the sample player to FILE, as `--wav`, at the rate of its first sample (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--no-font` | Make the font RAM and the character ROM, `0xFFFE0000`–`0xFFFE3FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Window below). |
-| `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, and the sprites' words in `0xFFFD0000`–`0xFFFD7FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12, §13). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2, and the sprites with bit 8 set. |
+| `--no-screen-mode` | Make the screen's mode word, `0xFFFFFF87`, the palette of the bitmap mode, `0xFFFD2000`–`0xFFFD20FF`, and the sprites' words in `0xFFFD0000`–`0xFFFD7FFF`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (DEVICES.md §1.10, §1.12, §13). The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2, the sprites with bit 8 set, and the attributes of the text with bit 9 set. |
 | `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, and make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps (see Performance counters, Frame counter, and Skipping time below). |
 | `--step-rate N` | Like `--step-time`, at N steps a second: the microsecond counter reads C·10⁶ / N after C steps, rounded down, and what follows it, the frame counter, the clock, and the sound's samples, follows the rate with it, and a write of M to `TIME_SKIP` skips the wait steps of M microseconds (see Step rate below). `--step-time` alone is `--step-rate 1000000`. N is from 1 to 4294967295. |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
@@ -159,6 +159,14 @@ and blue. The row has one escape, `ESC[48;2;R;G;B;38;2;R;G;Bm`, at its start
 and wherever the colors change, and `ESC[0m` at its end. The foreground is
 not inverted, as it is in the 2004 IDE, unless `--invert-fg` asks for it. Then
 each foreground component `n` becomes `0xF − n`, and the background stays.
+
+With bit 9 of the mode word, the attributes of DEVICES.md §1.1, each
+escape starts with `0;`, a reset, then has `4;` for an underlined
+character, bit 8, and `5;` for a blinking one, bit 20, as
+`ESC[0;4;5;48;2;R;G;B;38;2;R;G;Bm`, and the colors that the attributes
+leave: the blue of each is its top 3 bits b, made 4 bits as
+`b<<1 | b>>2`. A change of the attributes alone changes the escape too.
+The blanks at the end of a row are dropped, underlined or not.
 
 In the chunky mode of DEVICES.md §1.10, `--screen` prints only `Screen:
 160x128 pixels`, or `Screen: 160x100 pixels` with `-2004`. `--color` prints that line and then the pixels, two rows
@@ -198,7 +206,8 @@ With `--window`, niceemu shows the 80×32 screen in a window of 1280×1024
 pixels while the program runs, as DEVICES.md §1 specifies, the 160×128
 pixels of the chunky mode, or the 320×256 of the bitmap mode, when the
 mode word at `0xFFFFFF87` selects one (DEVICES.md §1.10, §1.12), with
-the sprites over them when its bit 8 is set (§13). With
+the sprites over them when its bit 8 is set (§13), and the underline
+and blink of the text when its bit 9 is set (§1.1). With
 `-2004`, the window is 1280×800, for the 25 rows of text of 2004, or the
 100 or 200 rows of pixels that cover them. On a display
 too small for the window, with its title bar, it opens scaled down to fit,
@@ -349,7 +358,8 @@ as it does in CI.
 end of the run to FILE, as a PNG of 1280×1024 pixels, or 1280×800 with
 `-2004`: the screen in the mode that the mode word selects, with the
 font that the font base selects, the cursor, and the sprites while bit
-8 of the mode word shows them. The cursor is drawn whatever its blink.
+8 of the mode word shows them. The cursor and the blinking cells of
+DEVICES.md §1.1 are drawn in the on half of the blink.
 `--invert-fg` inverts the foreground, as in the window. The end of the
 run is the halt or the step limit, where `--screen` prints, so `-n N`
 chooses the moment:
@@ -369,8 +379,8 @@ the screen at the step where the frame counter (DEVICES.md §1.11)
 counts from N to N + 1, so the first file is `000000.png`, and the
 files are as many as the counter reads at the end of the run. A skip
 of `TIME_SKIP` over several counts writes a file for each. A blinking
-cursor is on in the files whose number divided by 15 is even, 250 ms on
-and 250 ms off, as in the window. niceemu makes DIR if it is missing,
+cursor, and a blinking cell of DEVICES.md §1.1, is on in the files whose
+number divided by 15 is even, 250 ms on and 250 ms off, as in the window. niceemu makes DIR if it is missing,
 and removes nothing from one that is there: the files of an earlier,
 longer run stay after the new ones, so give each run a DIR of its own.
 A file that cannot be written ends the run there, with status 1 and no
@@ -443,7 +453,7 @@ address twice and a file with no words are errors.
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (DEVICES.md §2). Multiplies and divides A and B and counts the bits of A, and divides C and D and takes the square root of C. |
 | `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (DEVICES.md §3). Cycles, instructions, microseconds, data reads, stores, skips, and jumps, 64 bits each, and `0xFFFFFF52`–`0xFFFFFF5E`, which read 0. The clock of the time of day, at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES.md §10). `TIME_SKIP` at `0xFFFFFF5F`, for `--step-time`. The fetch statistics of the FPGA core, at `0xFFFFFF60`–`0xFFFFFF7F`, read 0. |
 | `0xFFFFFF80`–`0xFFFFFF86` | 7 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. `--window` draws its cursor from `0xFFFFFF80`–`0xFFFFFF82` (DEVICES.md §1.4), and takes its font base from `0xFFFFFF86` (DEVICES.md §1.8). |
-| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode, and each with bit 8 set for the sprites (§13). A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode, and each with bit 8 set for the sprites (§13) and bit 9 for the attributes of the text (§1.1). A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFFFF88`–`0xFFFFFF8F` | 8 | Floating-point unit (DEVICES.md §11): a stack of 16 doubles, the views of X, and the commands. With `--no-fpu`, ordinary memory. |
 | `0xFFFFFF90`–`0xFFFFFF9F` | 16 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 | `0xFFFFFFA0`–`0xFFFFFFAF` | 16 | SD card controller (DEVICES.md §5). Two slots, with the images of `--sd0` and `--sd1`. |
@@ -1085,12 +1095,16 @@ above): it
 runs `test/snap.nasm`, which leaves a screen of blanks and the blocks
 of DEVICES.md §1.8 in many colors, the chunky mode, or the bitmap mode
 with a palette, with the cursor and with sprites partly off the edges,
-some mirrored, magnified, or behind the foreground,
+some mirrored, magnified, or behind the foreground, and with the
+attributes of DEVICES.md §1.1 on and off,
 draws the frame from the run's dumps by DEVICES.md, with `-2004` and
 `--invert-fg` too, and compares every pixel. It runs a program with
 `--frames` that writes a block at a known step and shows a blinking
 cursor, and checks the number of files, the file from which the block
-shows, and the blink, and it checks the errors of `--snap` and
+shows, and the blink. It runs another with the attributes on, and
+checks that a blinking cell blinks with the cursor's phase, that the
+underline shows in every file, and that a steady cursor on a blinking
+cell shows its foreground in both halves. And it checks the errors of `--snap` and
 `--frames`. Then `test/udp.py` checks the frames over the socket of `--eth-udp`
 (Ethernet frames above), and `test/tap.py` the same through
 `tools/nicetap.py` and a TAP device (A real network above).

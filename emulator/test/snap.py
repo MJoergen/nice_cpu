@@ -3,13 +3,15 @@
 
 test/snap.nasm leaves a screen whose every pixel follows from
 doc/DEVICES.md: the text of §1.1 in blank glyphs and the blocks of §1.8,
-with the cursor of §1.4, the chunky mode of §1.10, or the bitmap mode
-of §1.12, and the sprites of §13 over it, some partly off an edge, some
+with the cursor of §1.4 and with or without the attributes of §1.1,
+the chunky mode of §1.10, or the bitmap mode of §1.12, and the sprites
+of §13 over it, some partly off an edge, some
 mirrored, magnified, or behind the foreground of the screen. The
 run dumps the memory that the frame is drawn from, and this script
 draws the frame from the dump by those sections, 1280×1024, or 1280×800
 with -2004, and compares every pixel with the PNG, which it reads with
-zlib alone. The cursor is drawn whatever its blink.
+zlib alone. The cursor and the blinking cells are drawn in the on half
+of the blink.
 
 --frames DIR: a program shows a blinking cursor on a blue cell, and
 writes a white block into the cell beside it at a known step, with
@@ -17,7 +19,9 @@ TIME_SKIP between, under --step-time. File N is the screen at the step
 where the frame counter counts from N to N + 1, so the files are as
 many as the counter reads at the halt, the block shows from the file of
 the frame of its write on, and the cursor is on in the files whose
-number divided by 15 is even.
+number divided by 15 is even. With the attributes on, an underlined
+cell shows its underline, and a blinking cell and a steady cursor on a
+blinking cell blink in the same phase as the cursor.
 
 Then the usage errors of --snap and --frames.
 """
@@ -71,6 +75,15 @@ def nibbles(w: int, shift: int) -> Rgb:
     return (((w >> shift) & 0xF) * 0x11, ((w >> (shift - 4)) & 0xF) * 0x11, ((w >> (shift - 8)) & 0xF) * 0x11)
 
 
+def attr_colors(w: int) -> int:
+    """The word with the colors that the attributes of §1.1 show: the
+    blue of each color is its top 3 bits b, made 4 bits as b<<1 | b>>2."""
+    for shift in (8, 20):
+        b = (w >> (shift + 1)) & 7
+        w = w & ~(0xF << shift) | (b << 1 | b >> 2) << shift
+    return w
+
+
 def rgb24(w: int) -> Rgb:
     return ((w >> 16) & 0xFF, (w >> 8) & 0xFF, w & 0xFF)
 
@@ -86,6 +99,7 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
     front = [bytearray(WIDTH) for _ in range(height)]
     mode = mem[MODE]
     kind = mode & 0xFF
+    attrs = mode & 0x200 != 0 and kind == 0
     if kind == 0:
         assert mem[FONT_BASE] == 0, "the test knows only the character ROM"
         state, ccol, crow = mem[CURSOR], mem[CURSOR + 1], mem[CURSOR + 2]
@@ -93,12 +107,15 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
         small = state & 0x10 != 0
         for cell in range(rows * COLS):
             w = mem[base + cell]
-            bg = bytes(nibbles(w, 28))
-            fg = bytes(nibbles(w ^ (0xFFF00 if invert else 0), 16))
+            c = attr_colors(w) if attrs else w
+            bg = bytes(nibbles(c, 28))
+            fg = bytes(nibbles(c ^ (0xFFF00 if invert else 0), 16))
             x0 = cell % COLS * 16
             y0 = cell // COLS * 32
             for r in range(32):
                 bits = glyph_row(w & 0xFF, r)
+                if attrs and w & 0x100 and r in (28, 29):
+                    bits = 0xFFFF
                 on, off = fg, bg
                 if cell == cursor_cell and (not small or r >= 28):
                     on, off = bg, fg
@@ -233,6 +250,12 @@ CASES = [
     ("text", "01`", []),
     ("text2004", "01p", ["-2004"]),
     ("textinvert", "00@", ["--invert-fg"]),
+    ("attrs", "02`", []),
+    ("attrssprites", "03`", []),
+    ("attrs2004", "03p", ["-2004"]),
+    ("attrsinvert", "02@", ["--invert-fg"]),
+    ("chunkyattrs", "13`", []),
+    ("bitmapattrs", "23`", []),
     ("chunky", "11`", []),
     ("chunky2004", "11`", ["-2004"]),
     ("bitmap", "21`", []),
@@ -301,6 +324,56 @@ def check_frames(tmp: str) -> List[str]:
     return fails
 
 
+# The program of the attributes under --frames: the mode word 0x200, a
+# white full block on black that blinks in cell 0, an underlined blank
+# in cell 1, and in cell 2 a blank, magenta on green, that blinks, with
+# a steady cursor on it, then a skip of some 36 frames.
+ATTR_FRAMES_PROGRAM = """
+                MOVE    @0xFFFFFF87, 0x200
+                MOVE    @0xFFFF0000, 0x001FFE88
+                MOVE    @0xFFFF0001, 0x000FFF20
+                MOVE    @0xFFFF0002, 0x0F1F0E20
+                MOVE    @0xFFFFFF81, 2
+                MOVE    @0xFFFFFF80, 0x40
+                MOVE    @0xFFFFFF5F, 600000
+                HALT
+"""
+
+
+def check_attr_frames(tmp: str) -> List[str]:
+    """--frames with the attributes: the blinking block is on in the files
+    whose number divided by 15 is even, as a blinking cursor is, the
+    underline is in every file, and a steady cursor on a blinking blank
+    shows the foreground in both halves (DEVICES.md §1.4)."""
+    src = os.path.join(tmp, "attrframes.nasm")
+    binary = os.path.join(tmp, "attrframes.bin")
+    with open(src, "w") as f:
+        f.write(ATTR_FRAMES_PROGRAM)
+    subprocess.run([sys.executable, NICEASM, "-o", binary, src], check=True)
+    out = os.path.join(tmp, "attrframes")
+    p = subprocess.run([NICEEMU, "--step-time", "--frames", out, binary], capture_output=True, text=True)
+    if p.returncode != 0:
+        return [f"exit status {p.returncode}: {p.stderr.strip()}"]
+    names = sorted(os.listdir(out))
+    if len(names) < 31:
+        return [f"only {len(names)} files"]
+    black, white, magenta = b"\x00\x00\x00", b"\xff\xff\xff", b"\xff\x00\xff"
+    fails = []
+    for n, name in enumerate(names):
+        _, _, lines = read_png(os.path.join(out, name))
+        on = n // 15 % 2 == 0
+        got = {
+            "the block": (lines[10][3 * 8 : 3 * 8 + 3], white if on else black),
+            "the blank above the underline": (lines[27][3 * 20 : 3 * 20 + 3], black),
+            "the underline": (lines[28][3 * 20 : 3 * 20 + 3], white),
+            "the cursor": (lines[10][3 * 40 : 3 * 40 + 3], magenta),
+        }
+        for what, (have, want) in got.items():
+            if have != want:
+                fails.append(f"{name}: {what} is {have.hex()}, not {want.hex()}")
+    return fails
+
+
 def errors(tmp: str, binary: str) -> List[str]:
     """The usage errors of --snap and --frames: each status 1 with its
     message."""
@@ -346,6 +419,12 @@ def main() -> int:
         fails += len(errs)
         if not errs:
             print("PASS frames")
+        errs = check_attr_frames(tmp)
+        for err in errs:
+            print(f"FAIL frames attributes {err}")
+        fails += len(errs)
+        if not errs:
+            print("PASS frames attributes")
         if not fails:
             print("PASS snap errors")
     return 1 if fails else 0

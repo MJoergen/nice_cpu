@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap sprites short shortfar sound pcm frames keys keyhold steprate
+  fpu fpustack fpudec fpufunc chunky bitmap attrs sprites short shortfar sound pcm frames keys keyhold steprate
 OPTS_dest    = -d 0x200:1 -d 0x211:1 -d 0x221:1
 OPTS_selfmod = -d 4:1
 OPTS_addr    = -d 0:1 -d 0x1fffff:1
@@ -97,6 +97,10 @@ OPTS_bitmap_screen2004 = -2004 -s
 # And with --no-screen-mode, where the palette is memory, which keeps
 # bits 31..24 too.
 OPTS_bitmap_mem = --no-screen-mode -d 0xfffd2000:3
+OPTS_attrs   = --color -d 0xffffff87:1
+# attrs again with --no-screen-mode, where the mode word is memory, which
+# keeps every value; the window and --color still read its last, 0x200.
+OPTS_attrs_mem = --no-screen-mode --color -d 0xffffff87:1
 SPRITE_DUMPS = -d 0xffffff87:1 -d 0xfffd0000:2 -d 0xfffd00fe:3 -d 0xfffd1001:1 \
   -d 0xfffd17ff:2 -d 0xfffd4000:1 -d 0xfffd7fff:1
 OPTS_sprites = $(SPRITE_DUMPS)
@@ -193,6 +197,7 @@ programs:
 	$(call check,bitmap_screen,test/bitmap.bin)
 	$(call check,bitmap_screen2004,test/bitmap.bin)
 	$(call check,bitmap_mem,test/bitmap.bin)
+	$(call check,attrs_mem,test/attrs.bin)
 	$(call check,sprites_mem,test/sprites.bin)
 	$(call check,keys_mem,test/keys.bin)
 	@if cmp -s test/eth.frames.out test/eth.frames.expected; then echo "PASS eth frames"; \

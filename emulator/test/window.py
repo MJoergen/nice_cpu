@@ -170,6 +170,18 @@ def test_screen() -> None:
     stop(p)
 
 
+def test_attrs() -> None:
+    """The attributes of the text (DEVICES.md §1.1) with the window: the
+    mode word keeps bit 9, and the report at the halt has the escapes of
+    underline and blink, as without the window, while the window draws
+    them; a unit test of src/frame.zig checks what it draws."""
+    with open(os.path.join(HERE, "attrs.expected")) as f:
+        want = f.read().split("\n")[:7]
+    p = start(["--color", "-d", "0xffffff87:1", os.path.join(HERE, "attrs.bin")])
+    expect("attrs", read_lines(p, 7), want)
+    stop(p)
+
+
 def test_keys() -> None:
     """The keys held down (DEVICES.md §14) with the window: no key is
     typed on the dummy driver, so none is held, and the signature and
@@ -572,6 +584,7 @@ def test_link_skip(tmp: str) -> None:
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         test_screen()
+        test_attrs()
         test_keys()
         test_2004()
         test_poll(tmp)
@@ -588,7 +601,7 @@ def main() -> None:
         test_close_link(tmp)
         test_sound(tmp)
         test_player(tmp)
-    print("PASS window (17 tests)")
+    print("PASS window (18 tests)")
 
 
 if __name__ == "__main__":

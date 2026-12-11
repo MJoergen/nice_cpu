@@ -113,6 +113,30 @@ fn nibble(w: u32, shift: u5) u8 {
     return @as(u8, @as(u4, @truncate(w >> shift))) * 0x11;
 }
 
+/// The attributes of a screen word while bit 9 of the mode word turns
+/// them on, in the text (doc/DEVICES.md §1.1): bit 8, the lowest bit of
+/// the foreground's blue, underlines the character, and bit 20, the
+/// lowest bit of the background's blue, makes it blink.
+pub const attr_underline: u32 = 1 << 8;
+pub const attr_blink: u32 = 1 << 20;
+
+/// The rows of a cell that the underline covers, those of Spleen's `_`.
+const underline_first = 28;
+const underline_last = 29;
+
+/// A screen word with the colors that it shows with the attributes on:
+/// the blue of each color is its top 3 bits b, made 4 bits again as
+/// `b<<1 | b>>2`, so that 0xE and 0xF both show as 0xF. `background` and
+/// `foreground` then give its colors, the foreground inverted after this.
+pub fn attrColors(w: u32) u32 {
+    return w & ~@as(u32, 0x00F0_0F00) | blue3(w >> 20) << 20 | blue3(w >> 8) << 8;
+}
+
+fn blue3(n: u32) u32 {
+    const b = n >> 1 & 7;
+    return b << 1 | b >> 2;
+}
+
 /// A color as a pixel of SDL's ARGB8888, opaque.
 fn pixel(c: Rgb) u32 {
     return 0xFF00_0000 | @as(u32, c[0]) << 16 | @as(u32, c[1]) << 8 | c[2];
@@ -179,6 +203,11 @@ pub const Cursor = struct {
 /// How a cell shows the cursor.
 const Look = enum(u2) { none, full, small };
 
+/// How a cell shows the attributes (doc/DEVICES.md §1.1): whether they are
+/// on, and whether the cell is in the off half of its blink, where it
+/// shows only its background.
+const Style = packed struct(u2) { attrs: bool, hidden: bool };
+
 /// What the frame shows: nothing yet, or a mode of the mode word.
 const Shown = enum { none, text, chunky, bitmap };
 
@@ -194,9 +223,9 @@ pub const Frame = struct {
     invert: bool,
     /// The mode that the frame shows. A draw of another draws everything.
     mode: Shown,
-    /// What each cell shows: its word, and the look of the cursor in bits
-    /// 33..32. All ones before the first draw of the text, which no cell
-    /// can show.
+    /// What each cell shows: its word, the look of the cursor in bits
+    /// 33..32, and its style in bits 35..34. All ones before the first draw
+    /// of the text, which no cell can show.
     shown: [cells]u64,
     /// The font of the last draw.
     glyphs: Glyphs,
@@ -257,6 +286,9 @@ pub const Frame = struct {
     /// selects and the cursor in text, and the sprites over them when its
     /// bit 8 is set (§13). Only the rows of `size` are read; the frame after
     /// them stays black. Returns whether the pixels shown changed.
+    /// With bit 9 of the mode word, in the text, the attributes of §1.1
+    /// show, and `blink_on` blinks the cells with the bit blink as it does
+    /// the cursor.
     pub fn drawScreen(self: *Frame, cpu: *const Cpu, base: u32, size: Size, blink_on: bool) bool {
         const changed = self.drawMode(cpu, base, size, blink_on);
         var sp: Sprites = undefined;
@@ -268,7 +300,8 @@ pub const Frame = struct {
     /// Draw the frame under the sprites in the mode of the mode word, and
     /// return whether it changed.
     fn drawMode(self: *Frame, cpu: *const Cpu, base: u32, size: Size, blink_on: bool) bool {
-        const mode = cpu_.modeOf(cpu.peek(cpu_.screen_mode));
+        const mode_word = cpu.peek(cpu_.screen_mode);
+        const mode = cpu_.modeOf(mode_word);
         if (mode == cpu_.mode_chunky) {
             var px: [pixels]u32 = @splat(0);
             cpu.mem.peekWords(base, px[0 .. size.pixel_rows * pixel_cols]);
@@ -289,7 +322,7 @@ pub const Frame = struct {
             .col = cpu.peek(cursor_base + 1),
             .row = cpu.peek(cursor_base + 2),
         };
-        return self.draw(&words, fontOf(cpu, &glyphs), cursor, blink_on);
+        return self.draw(&words, fontOf(cpu, &glyphs), cursor, blink_on, cpu_.attrsShown(mode_word));
     }
 
     /// Draw the sprites `sp` over the frame, or none when null, and return
@@ -353,8 +386,11 @@ pub const Frame = struct {
     }
 
     /// Draw the cells whose word, cursor, or glyph in `glyphs` has changed
-    /// since the last draw, and return whether any had.
-    pub fn draw(self: *Frame, words: *const [cells]u32, glyphs: *const Glyphs, cursor: Cursor, blink_on: bool) bool {
+    /// since the last draw, or whose look did with `attrs` or the blink,
+    /// and return whether any had. With `attrs`, the cells show the
+    /// attributes of doc/DEVICES.md §1.1, and a blinking cell shows only
+    /// its background while `blink_on` is false.
+    pub fn draw(self: *Frame, words: *const [cells]u32, glyphs: *const Glyphs, cursor: Cursor, blink_on: bool, attrs: bool) bool {
         var new_glyph: [256]bool = undefined;
         for (&new_glyph, glyphs, &self.glyphs) |*new, *g, *old| {
             new.* = !std.mem.eql(u16, g, old);
@@ -369,10 +405,11 @@ pub const Frame = struct {
         }
         for (words, &self.shown, 0..) |w, *shown, i| {
             const look: Look = if (cur != null and cur.?.cell == i) cur.?.look else .none;
-            const now = @as(u64, @backingInt(look)) << 32 | w;
+            const style: Style = .{ .attrs = attrs, .hidden = attrs and w & attr_blink != 0 and !blink_on };
+            const now = @as(u64, @backingInt(style)) << 34 | @as(u64, @backingInt(look)) << 32 | w;
             if (now == shown.* and !new_glyph[@as(u8, @truncate(w))]) continue;
             shown.* = now;
-            self.drawCell(i, w, look);
+            self.drawCell(i, w, look, style);
             changed = true;
         }
         return changed;
@@ -430,15 +467,22 @@ pub const Frame = struct {
         return changed;
     }
 
-    /// Draw one cell. The cursor swaps the colors of its lines, and the
-    /// pixels of the glyph stay the foreground.
-    fn drawCell(self: *Frame, i: usize, w: u32, look: Look) void {
-        const bg = pixel(background(w));
-        const fg = pixel(foreground(w, self.invert));
+    /// Draw one cell. With the attributes, the underline adds to the
+    /// glyph, and a cell in the off half of its blink has none. The cursor
+    /// then swaps the colors of its lines, and the pixels of the glyph and
+    /// the underline stay the foreground.
+    fn drawCell(self: *Frame, i: usize, w: u32, look: Look, style: Style) void {
+        const colors = if (style.attrs) attrColors(w) else w;
+        const bg = pixel(background(colors));
+        const fg = pixel(foreground(colors, self.invert));
         const glyph = &self.glyphs[@as(u8, @truncate(w))];
+        const underline = style.attrs and w & attr_underline != 0;
         const x0 = i % cols * font.width;
         const y0 = i / cols * font.height;
-        for (glyph, 0..) |bits, y| {
+        for (glyph, 0..) |row, y| {
+            var bits = row;
+            if (underline and y >= underline_first and y <= underline_last) bits = 0xFFFF;
+            if (style.hidden) bits = 0;
             const swap = switch (look) {
                 .none => false,
                 .full => true,
@@ -498,7 +542,7 @@ test "a character is drawn in its colors" {
     // column 2, as in NiceMonMEGA65's SYSTEM.md.
     words[0] = 0xF00FFF41;
     words[cols + 2] = 0x000FFF42;
-    try testing.expect(f.draw(&words, &font.glyphs, .{}, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
     // Line 6 of Spleen's A is 0x0FF0: pixels 4 to 11 are set.
     try testing.expectEqual(red, at(&f, 0, 0));
     try testing.expectEqual(red, at(&f, 3, 6));
@@ -520,7 +564,7 @@ test "the foreground is inverted with invert" {
     var words: [cells]u32 = @splat(0);
     // In the 2004 layout, 0x41 alone is white on black.
     words[0] = 0x41;
-    _ = f.draw(&words, &font.glyphs, .{}, true);
+    _ = f.draw(&words, &font.glyphs, .{}, true, false);
     try testing.expectEqual(black, at(&f, 3, 6));
     try testing.expectEqual(white, at(&f, 4, 6));
 }
@@ -530,13 +574,13 @@ test "the cursor swaps the colors, all lines or the bottom 4" {
     defer f.deinit(testing.allocator);
     // Spaces, white on black: with the cursor, a white cell.
     var words: [cells]u32 = @splat(0x000FFF20);
-    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show, .col = 1, .row = 2 }, true);
+    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show, .col = 1, .row = 2 }, true, false);
     try testing.expectEqual(black, at(&f, 15, 64));
     try testing.expectEqual(white, at(&f, 16, 64));
     try testing.expectEqual(white, at(&f, 31, 95));
     try testing.expectEqual(black, at(&f, 32, 95));
     // Small: lines 28 to 31 of the cell, y = 92 to 95.
-    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_small, .col = 1, .row = 2 }, true);
+    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_small, .col = 1, .row = 2 }, true, false);
     try testing.expectEqual(black, at(&f, 16, 64));
     try testing.expectEqual(black, at(&f, 16, 91));
     try testing.expectEqual(white, at(&f, 16, 92));
@@ -558,20 +602,124 @@ test "a draw redraws only the cells that changed" {
     var f = try Frame.init(testing.allocator, false);
     defer f.deinit(testing.allocator);
     var words: [cells]u32 = @splat(0);
-    try testing.expect(f.draw(&words, &font.glyphs, .{}, true));
-    try testing.expect(!f.draw(&words, &font.glyphs, .{}, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
+    try testing.expect(!f.draw(&words, &font.glyphs, .{}, true, false));
     // Mark a pixel of cell 0, then change cell 1: cell 0 is not redrawn.
     f.pixels[0] = 0x1234_5678;
     words[1] = 0xF00FFF41;
-    try testing.expect(f.draw(&words, &font.glyphs, .{}, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
     try testing.expectEqual(0x1234_5678, f.pixels[0]);
     try testing.expectEqual(white, at(&f, 20, 6));
     // A cursor that moves onto a cell redraws it.
-    try testing.expect(f.draw(&words, &font.glyphs, .{ .state = cursor_show }, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{ .state = cursor_show }, true, false));
     try testing.expectEqual(black, f.pixels[0]);
     // The blink turns it off again.
-    try testing.expect(f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_blink }, false));
-    try testing.expect(!f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_blink }, false));
+    try testing.expect(f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_blink }, false, false));
+    try testing.expect(!f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_blink }, false, false));
+}
+
+test "with the attributes, blue is 3 bits made 4 again (DEVICES §1.1)" {
+    // b<<1 | b>>2 of the top 3 bits: 0xE and 0xF are 0xF, 2 and 3 are 2,
+    // 9 is 9, 1 is 0, in both colors; the rest of the word stays.
+    try testing.expectEqual(0xFFF0_0FFF, attrColors(0xFFE0_0EFF));
+    try testing.expectEqual(0x1290_0234, attrColors(0x1290_0334));
+    try testing.expectEqual(0x0000_0041, attrColors(0x0010_0141));
+    for (0..16) |n| {
+        const w: u32 = @intCast(n << 20 | n << 8);
+        const b: u32 = @intCast(n >> 1);
+        const want = (b << 1 | b >> 2) * 0x11;
+        try testing.expectEqual(want, background(attrColors(w))[2]);
+        try testing.expectEqual(want, foreground(attrColors(w), false)[2]);
+    }
+    // --invert-fg inverts after: 0xE is 0xF, and so 0 inverted.
+    try testing.expectEqual(0, foreground(attrColors(0x0000_0E41), true)[2]);
+    try testing.expectEqual(0x11, foreground(0x0000_0E41, true)[2]);
+}
+
+test "the underline is rows 28 and 29 of the foreground, with the attributes on" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    var words: [cells]u32 = @splat(0);
+    // A space, white on black, with bit 8; and one without, blue 0xE.
+    words[0] = 0x000F_FF20;
+    words[1] = 0x000F_FE20;
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
+    try testing.expectEqual(black, at(&f, 0, 28));
+    // Turning the attributes on redraws the cells whose words did not change.
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, true));
+    for (0..16) |x| {
+        try testing.expectEqual(black, at(&f, x, 27));
+        try testing.expectEqual(white, at(&f, x, 28));
+        try testing.expectEqual(white, at(&f, x, 29));
+        try testing.expectEqual(black, at(&f, x, 30));
+        try testing.expect(f.fg[28 * width + x] and f.fg[29 * width + x]);
+        try testing.expect(!f.fg[30 * width + x]);
+        try testing.expectEqual(black, at(&f, 16 + x, 28));
+    }
+    // It is drawn over the glyph: a white A on red, underlined.
+    words[2] = 0xF00F_FF41;
+    _ = f.draw(&words, &font.glyphs, .{}, true, true);
+    try testing.expectEqual(white, at(&f, 36, 6));
+    try testing.expectEqual(red, at(&f, 32, 6));
+    try testing.expectEqual(white, at(&f, 32, 29));
+    // And off again.
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
+    try testing.expectEqual(black, at(&f, 0, 28));
+}
+
+test "a blinking cell shows only its background in the off half" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    var words: [cells]u32 = @splat(0);
+    // A white A on black with bit 20 (blue 1 shows as 0), underlined, and
+    // a white A on black that does not blink.
+    words[0] = 0x001F_FF41;
+    words[1] = 0x000F_FE41;
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, true));
+    try testing.expectEqual(white, at(&f, 4, 6));
+    try testing.expectEqual(white, at(&f, 0, 28));
+    // The off half: no glyph, no underline, and no foreground.
+    f.pixels[16] = 0x1234_5678;
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, false, true));
+    try testing.expectEqual(black, at(&f, 4, 6));
+    try testing.expectEqual(black, at(&f, 0, 28));
+    for (f.fg[0..16]) |b| try testing.expect(!b);
+    try testing.expect(!f.fg[6 * width + 4]);
+    // The cell that does not blink is not redrawn.
+    try testing.expectEqual(0x1234_5678, f.pixels[16]);
+    try testing.expect(!f.draw(&words, &font.glyphs, .{}, false, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, true));
+    try testing.expectEqual(white, at(&f, 4, 6));
+    // Without the attributes, bit 20 is only blue.
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, false, false));
+    try testing.expectEqual(white, at(&f, 4, 6));
+    try testing.expectEqual(0xFF00_0011, at(&f, 0, 0));
+}
+
+test "the cursor swaps the colors after the blink (DEVICES §1.4)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    // An A, white on black, blinking, in the off half.
+    var words: [cells]u32 = @splat(0x001F_FE41);
+    // A steady cursor: a block of the foreground.
+    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show }, false, true);
+    try testing.expectEqual(white, at(&f, 0, 0));
+    try testing.expectEqual(white, at(&f, 4, 6));
+    try testing.expectEqual(white, at(&f, 15, 31));
+    try testing.expectEqual(black, at(&f, 16, 0));
+    // A steady small cursor: the foreground in the bottom 4 lines.
+    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_small }, false, true);
+    try testing.expectEqual(black, at(&f, 4, 6));
+    try testing.expectEqual(black, at(&f, 0, 27));
+    try testing.expectEqual(white, at(&f, 0, 28));
+    // A blinking cursor is off too: only the background.
+    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_blink }, false, true);
+    try testing.expectEqual(black, at(&f, 4, 6));
+    try testing.expectEqual(black, at(&f, 0, 28));
+    // In the on half, it swaps the glyph's colors.
+    _ = f.draw(&words, &font.glyphs, .{ .state = cursor_show | cursor_blink }, true, true);
+    try testing.expectEqual(white, at(&f, 0, 0));
+    try testing.expectEqual(black, at(&f, 4, 6));
 }
 
 test "a cell is drawn from the font it is given, and redrawn when its glyph changes" {
@@ -583,26 +731,26 @@ test "a cell is drawn from the font it is given, and redrawn when its glyph chan
     words[1] = 0x000FFF42;
     var g = font.glyphs;
     g[0x41][0] = 0x8001;
-    try testing.expect(f.draw(&words, &g, .{}, true));
+    try testing.expect(f.draw(&words, &g, .{}, true, false));
     try testing.expectEqual(white, at(&f, 0, 0));
     try testing.expectEqual(black, at(&f, 1, 0));
     try testing.expectEqual(white, at(&f, 15, 0));
     try testing.expectEqual(white, at(&f, 4, 6));
-    try testing.expect(!f.draw(&words, &g, .{}, true));
+    try testing.expect(!f.draw(&words, &g, .{}, true, false));
     // A changed glyph redraws the cells that show it, and only those.
     f.pixels[16] = 0x1234_5678;
     g[0x41][0] = 0;
-    try testing.expect(f.draw(&words, &g, .{}, true));
+    try testing.expect(f.draw(&words, &g, .{}, true, false));
     try testing.expectEqual(black, at(&f, 0, 0));
     try testing.expectEqual(0x1234_5678, f.pixels[16]);
     // A glyph that no cell shows draws nothing.
     g[0x43][0] = 0xFFFF;
-    try testing.expect(!f.draw(&words, &g, .{}, true));
+    try testing.expect(!f.draw(&words, &g, .{}, true, false));
     // A C in cell 2, drawn from the changed glyph, then from Spleen's.
     words[2] = 0x000FFF43;
-    try testing.expect(f.draw(&words, &g, .{}, true));
+    try testing.expect(f.draw(&words, &g, .{}, true, false));
     try testing.expectEqual(white, at(&f, 32, 0));
-    try testing.expect(f.draw(&words, &font.glyphs, .{}, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
     try testing.expectEqual(black, at(&f, 32, 0));
 }
 
@@ -659,13 +807,13 @@ test "a change of the mode draws the whole frame again" {
     defer f.deinit(testing.allocator);
     var words: [cells]u32 = @splat(0x000F_FF41);
     var px: [pixels]u32 = @splat(0);
-    _ = f.draw(&words, &font.glyphs, .{}, true);
+    _ = f.draw(&words, &font.glyphs, .{}, true, false);
     try testing.expectEqual(white, at(&f, 4, 6));
     // The pixels are black, as their first draw shows.
     try testing.expect(f.drawPixels(&px));
     try testing.expectEqual(black, at(&f, 4, 6));
     // Back to the same text: every cell is drawn again.
-    try testing.expect(f.draw(&words, &font.glyphs, .{}, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
     try testing.expectEqual(white, at(&f, 4, 6));
     try testing.expectEqual(white, at(&f, width - 12, height - 26));
     // And to the same pixels again.
@@ -682,7 +830,7 @@ test "a change of the mode draws the whole frame again" {
     px = @splat(0xFFF0_0000);
     try testing.expect(f.drawPixels(&px));
     try testing.expectEqual(white, at(&f, 4, 6));
-    try testing.expect(f.draw(&words, &font.glyphs, .{}, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
     try testing.expect(f.drawBitmap(&px, &pal));
 }
 
@@ -1033,7 +1181,7 @@ test "a sprite behind is hidden by the text's glyphs, also under the cursor (DEV
     words[2] = 0x0F0F_FF41;
     words[3] = 0x000F_FF88;
     words[4] = 0x000F_FF88;
-    try testing.expect(f.draw(&words, &font.glyphs, .{ .state = cursor_show, .col = 3 }, true));
+    try testing.expect(f.draw(&words, &font.glyphs, .{ .state = cursor_show, .col = 3 }, true, false));
     const sp = try testing.allocator.create(Sprites);
     defer testing.allocator.destroy(sp);
     // Sprite 0, behind, covers x = 0..63, y = 0..63, and sprite 1 behind

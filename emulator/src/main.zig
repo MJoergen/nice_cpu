@@ -10,6 +10,7 @@ const screen_mode = @import("cpu.zig").screen_mode;
 const mode_chunky = @import("cpu.zig").mode_chunky;
 const mode_bitmap = @import("cpu.zig").mode_bitmap;
 const modeOf = @import("cpu.zig").modeOf;
+const attrsShown = @import("cpu.zig").attrsShown;
 const palette = @import("cpu.zig").palette;
 const palette_words = @import("cpu.zig").palette_words;
 const Link = @import("link.zig").Link;
@@ -1502,10 +1503,14 @@ fn printMemory(out: *std.Io.Writer, cpu: *const Cpu, d: Dump) !void {
 /// blanks. Characters outside printable ASCII show as blanks. With `color`,
 /// each row has the colors of its words as 24-bit ANSI escapes, changing
 /// only where they change, and ends with a reset. With `invert`, the
-/// foreground is inverted. The sprites (doc/DEVICES.md §13) are not
-/// printed.
+/// foreground is inverted. With the attributes of doc/DEVICES.md §1.1 on,
+/// each escape starts with a reset, then SGR 4 for an underlined
+/// character and 5 for a blinking one, and has the colors that the
+/// attributes leave. The sprites (§13) are not printed.
 fn printScreen(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool, invert: bool) !void {
-    switch (modeOf(cpu.peek(screen_mode))) {
+    const mode_word = cpu.peek(screen_mode);
+    const attrs = attrsShown(mode_word);
+    switch (modeOf(mode_word)) {
         mode_chunky => return printChunky(out, cpu, base, size, color),
         mode_bitmap => return printBitmap(out, cpu, base, size, color),
         else => {},
@@ -1528,12 +1533,23 @@ fn printScreen(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size
         if (!color) {
             try out.writeAll(text);
         } else {
-            var prev: ?[2]frame.Rgb = null;
+            const Look = struct { bg: frame.Rgb, fg: frame.Rgb, underline: bool, blink: bool };
+            var prev: ?Look = null;
             for (text, word_row[0..text.len]) |ch, w| {
-                const now = [2]frame.Rgb{ frame.background(w), frame.foreground(w, invert) };
+                const c = if (attrs) frame.attrColors(w) else w;
+                const now: Look = .{
+                    .bg = frame.background(c),
+                    .fg = frame.foreground(c, invert),
+                    .underline = attrs and w & frame.attr_underline != 0,
+                    .blink = attrs and w & frame.attr_blink != 0,
+                };
                 if (prev == null or !std.meta.eql(prev.?, now)) {
-                    try out.print("\x1b[48;2;{d};{d};{d};38;2;{d};{d};{d}m", .{
-                        now[0][0], now[0][1], now[0][2], now[1][0], now[1][1], now[1][2],
+                    try out.writeAll("\x1b[");
+                    if (attrs) try out.writeAll("0;");
+                    if (now.underline) try out.writeAll("4;");
+                    if (now.blink) try out.writeAll("5;");
+                    try out.print("48;2;{d};{d};{d};38;2;{d};{d};{d}m", .{
+                        now.bg[0], now.bg[1], now.bg[2], now.fg[0], now.fg[1], now.fg[2],
                     });
                     prev = now;
                 }

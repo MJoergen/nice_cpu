@@ -1,9 +1,9 @@
 ; A screen for test/snap.py, which draws its frame from the memory that
 ; this program leaves, by doc/DEVICES.md, and compares it with the PNG of
 ; --snap. Three bytes of the console choose what it shows: the mode, '0'
-; to '2' (§1.10), then '1' to show the sprites (§13.2), and then the
-; cursor's state (§1.4), such as '`', 0x60, shown and blinking, or 'p',
-; 0x70, small too.
+; to '2' (§1.10), then '1' to show the sprites (§13.2), '2' to turn on
+; the attributes (§1.1), or '3' for both, and then the cursor's state
+; (§1.4), such as '`', 0x60, shown and blinking, or 'p', 0x70, small too.
 ;
 ; Word i of the screen is i * 0x9E3779B1, with the character in bits 7..0
 ; replaced by entry i mod 8 of CHARS, codes whose glyphs §1.8 defines:
@@ -99,8 +99,10 @@ fill            MOVE    R2, 0           ; i * 0x9E3779B1
                 MOVE    @CURSOR+2, 24
                 MOVE    R1, @CONSOLE
                 SUB     R1, R1, 0x130   ; the mode
-                CMP     @CONSOLE, 0x131  ; '1': the sprites
-        ?Z      OR      R1, R1, 0x100
+                MOVE    R2, @CONSOLE
+                SUB     R2, R2, 0x130   ; bit 0 the sprites, bit 1 the attributes
+                SHL     R2, R2, 8
+                OR      R1, R1, R2
                 MOVE    @MODE, R1
                 MOVE    R2, @CONSOLE
                 AND     @CURSOR, R2, 0xFF

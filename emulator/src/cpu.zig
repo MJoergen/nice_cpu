@@ -51,23 +51,38 @@ pub const font_base: u32 = 0xFFFF_FF86;
 /// The screen's mode word (doc/DEVICES.md §1.10): 0 for the text of §1.1,
 /// 1 for 160×128 pixels, or 160×100 with `-2004`, and 2 for the bitmap of
 /// 320×256 pixels, or 320×200 (§1.12). Bit 8 shows the sprites (§13) in
-/// each of them. A write of another value writes 0, so that a program
+/// each of them, and bit 9 turns on the attributes of the text, underline
+/// and blink (§1.1). A write of another value writes 0, so that a program
 /// finds out which modes there are by reading back what it wrote.
 pub const screen_mode: u32 = 0xFFFF_FF87;
 pub const mode_text: u32 = 0;
 pub const mode_chunky: u32 = 1;
 pub const mode_bitmap: u32 = 2;
 pub const mode_sprites: u32 = 0x100;
+pub const mode_attrs: u32 = 0x200;
+
+/// Whether a mode word is one that the word keeps: a mode, with or
+/// without the sprites and the attributes. With `--no-screen-mode` the
+/// word may hold any value.
+fn isMode(word: u32) bool {
+    return word & ~(mode_sprites | mode_attrs) <= mode_bitmap;
+}
 
 /// The mode of a mode word, bits 7..0, or the text for a word that is no
-/// mode, as it can be with `--no-screen-mode`.
+/// mode.
 pub fn modeOf(word: u32) u32 {
-    return if (word & ~mode_sprites <= mode_bitmap) word & 0xFF else mode_text;
+    return if (isMode(word)) word & 0xFF else mode_text;
 }
 
 /// Whether a mode word shows the sprites, by its bit 8.
 pub fn spritesShown(word: u32) bool {
-    return word & ~mode_sprites <= mode_bitmap and word & mode_sprites != 0;
+    return isMode(word) and word & mode_sprites != 0;
+}
+
+/// Whether a mode word shows the attributes of the text, by its bit 9 in
+/// the text mode (doc/DEVICES.md §1.1).
+pub fn attrsShown(word: u32) bool {
+    return isMode(word) and word & mode_attrs != 0 and word & 0xFF == mode_text;
 }
 
 /// The palette of the bitmap mode (doc/DEVICES.md §1.12): 256 colors of
@@ -172,7 +187,7 @@ pub const Memory = struct {
             value &= 0xFFFF;
         }
         if (self.screen_mode_word) {
-            if (addr == screen_mode and value & ~mode_sprites > mode_bitmap) value = mode_text;
+            if (addr == screen_mode and !isMode(value)) value = mode_text;
             if (addr -% palette < palette_words) value &= 0x00FF_FFFF;
             if (addr -% sprites < sprite_regs_words and addr & 1 == 1) value &= sprite_ctl_mask;
             if (addr -% sprite_palettes < sprite_palette_words) value &= 0x00FF_FFFF;
@@ -3189,10 +3204,25 @@ test "the mode word keeps the modes there are, and writes 0 for others (DEVICES 
         try cpu.write(screen_mode, m);
         try testing.expect(!spritesShown(cpu.read(screen_mode)));
     }
+    // Bit 9 is kept with each mode and with the sprites, and turns on the
+    // attributes in the text alone (§1.1).
+    for ([_]u32{ mode_text, mode_chunky, mode_bitmap }) |m| {
+        for ([_]u32{ 0, mode_sprites }) |sp| {
+            const v = mode_attrs | sp | m;
+            try cpu.write(screen_mode, v);
+            try testing.expectEqual(v, cpu.read(screen_mode));
+            try testing.expectEqual(m, modeOf(v));
+            try testing.expectEqual(sp != 0, spritesShown(v));
+            try testing.expectEqual(m == mode_text, attrsShown(v));
+            try testing.expect(!attrsShown(sp | m));
+        }
+    }
     // A word that is no mode, as with --no-screen-mode, is the text.
     try testing.expectEqual(mode_text, modeOf(0x1_0101));
     try testing.expect(!spritesShown(0x1_0101));
-    for ([_]u32{ 3, 0x103, 0x200, 0x301, 0x1_0100, 0xFFFF_FFFF }) |v| {
+    try testing.expect(!attrsShown(0x1_0200));
+    try testing.expect(!attrsShown(0x203));
+    for ([_]u32{ 3, 0x103, 0x203, 0x303, 0x400, 0x401, 0x1_0100, 0x1_0200, 0xFFFF_FFFF }) |v| {
         try cpu.write(screen_mode, mode_chunky);
         try cpu.write(screen_mode, v);
         try testing.expectEqual(mode_text, cpu.read(screen_mode));

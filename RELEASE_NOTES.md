@@ -55,7 +55,10 @@ foreground of the screen (#232). Bit 9 of the screen's mode word
 turns on an underline and a blink for each character of the text
 (#245). A word at `0xFFFFFF52`, `RANDOM`, gives 32 bits that cannot
 be predicted, from Trivium on the cores and from the host in the
-emulator (#249). The debug link stays version `0x10`.
+emulator (#249). The queue of Ethernet frames holds chunks of 8 words
+where it held 4 frames, so it holds 5 frames of the longest and 128
+of the shortest, and bit 3 of `ETH_CSR` keeps out the broadcasts
+(#250). The debug link stays version `0x10`.
 
 **Specification and documents**
 
@@ -96,6 +99,25 @@ emulator (#249). The debug link stays version `0x10`.
   the link's read of the word and a start.
 - doc/review/decisions.md has what #249 decided against: a write that
   mixes into the generator, and a `rand()` that seeds itself.
+- DEVICES.md §7 has "no broadcasts", bit 3 of `ETH_CSR` (#250): while
+  it is 1, a frame to `FF:FF:FF:FF:FF:FF` does not enter the queue and
+  is not counted, also when the queue has no room for it. The station
+  still answers the ARP requests for `NET_IP`, a frame that waits
+  stays, and a write of `ETH_CSR` sets the bit to its bit 3, so a
+  write of 1 clears it. The section says what a program gives up: a
+  DHCP NAK and the datagrams to everyone are broadcasts.
+- DEVICES.md §7 has the queue in chunks (#250): the same 2048 words,
+  as 256 chunks of 8, with the frames one after the other, around the
+  end. A frame of N bytes takes (N + 33) / 32 chunks, and enters if
+  they are free, else it is dropped and counted. The queue holds 5
+  frames of 1514 bytes, 14 of 566, 85 of 66, and 128 of 60, where 4 of
+  any length. A program written for 4 frames runs as it did, with
+  fewer frames dropped. No register tells the size. §8 says that
+  NiceMonMEGA65 has neither yet (MJoergen/NiceMonMEGA65#213).
+- doc/review/decisions.md has what #250 decided against: a station
+  that keeps out the ARP requests for others, the filter in the
+  station, more slots, frames packed by the word, and room for the
+  longest frame before any frame enters.
 - runtime/ABI.md has "Routines for a host" (#246): the table of
   entries, one word for each function, the start of a wasm module at
   the first call after a load, and what `exit`, a trap, and the output
@@ -146,6 +168,10 @@ emulator (#249). The debug link stays version `0x10`.
   step, so a run reads the same each time, and a start over the link
   does not repeat the numbers. `--no-cycle-counter` makes the word
   memory.
+- The port for Ethernet frames has bit 3 of `ETH_CSR` and the queue in
+  chunks (#250). A line of `--eth-in` is dropped and counted if it
+  does not fit, and the lines that arrive at a write of `ETH_CSR` see
+  the bit as that write leaves it.
 
 **Runtime (`runtime/`)**
 
@@ -195,6 +221,24 @@ emulator (#249). The debug link stays version `0x10`.
   `formal/random.sby` proves its bus port and that a read never
   returns 0. `tb_core` decodes it, and makes it memory with
   `G_CYCLE_COUNTER` false.
+- `src/eth_regs.vhd` has "no broadcasts" and the queue in chunks
+  (#250), with no change of its ports. It reads the destination from
+  words 0 and 1 of a frame as the station writes them, which a station
+  now must do for every frame, and decides at `rx_done_i`, so
+  `ETH_DROPPED` counts there, where at `rx_start_i`. It notes the free
+  chunks at `rx_start_i`, and writes a frame's words into those alone.
+  The lengths and the chunks of the frames are in a RAM of 256 words
+  read without a clock. One synthesis of the port alone, on the
+  MEGA65's part, gave 363 LUTs, 96 of them RAM, 128 flip-flops, and 3
+  block RAM tiles, where 153, 8, 100, and 3, and 3.1 ns of slack at
+  10 ns, where 6.1, on the path from the head through that RAM. A
+  frame that starts in the cycle of another's `rx_done_i` is not
+  taken, and a release in the cycle of `rx_start_i` counts for the
+  next frame only.
+  `tb_eth_regs` checks the queue against a model with frames of random
+  lengths and random releases, and `formal/eth_regs.sby` proves that
+  at most 256 chunks are used and that a word of the station never
+  lands in a frame that waits.
 
 ## V3.3 (2026-12-10)
 

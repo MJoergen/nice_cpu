@@ -18,7 +18,13 @@
 ; the top left; 1 at (-4, -3) with bitmap 1, behind 0; 2 at (620, 500)
 ; with bitmap 127, off the bottom right; 3 at (300, 390) with bitmap 2,
 ; partly below the 400 rows of -2004; 4 at (100, 100), not shown; and
-; 127 at (600, 10) with bitmap 5.
+; 127 at (600, 10) with bitmap 5. Those with the bits of the control word
+; (§13.1): 5 at (200, 200) with bitmap 3, mirrored in x, magnified in y,
+; and behind; 6 at (220, 230) with bitmap 4, mirrored in y and magnified
+; in x, behind 5; 7 at (610, 380) with bitmap 6 and all five bits, off
+; the right edge, partly below the 400 rows of -2004, and over the
+; cursor; and 8 at (-20, 300) with bitmap 7, magnified and behind, off
+; the left edge.
 CONSOLE         .EQU    0xFFFFFF00
 CURSOR          .EQU    0xFFFFFF80
 MODE            .EQU    0xFFFFFF87
@@ -80,6 +86,14 @@ fill            MOVE    R2, 0           ; i * 0x9E3779B1
                 MOVE    @SPRITES+9, 3   ; not shown
                 MOVE    @SPRITES+254, 0x000A0258  ; 127 at (600, 10)
                 MOVE    @SPRITES+255, 0x80000005
+                MOVE    @SPRITES+10, 0x00C800C8  ; 5 at (200, 200)
+                MOVE    @SPRITES+11, 0x80001903
+                MOVE    @SPRITES+12, 0x00E600DC  ; 6 at (220, 230)
+                MOVE    @SPRITES+13, 0x80000604
+                MOVE    @SPRITES+14, 0x017C0262  ; 7 at (610, 380)
+                MOVE    @SPRITES+15, 0x80001F06
+                MOVE    @SPRITES+16, 0x012CFFEC  ; 8 at (-20, 300)
+                MOVE    @SPRITES+17, 0x80001C07
 
                 MOVE    @CURSOR+1, 79
                 MOVE    @CURSOR+2, 24

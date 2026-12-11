@@ -4,7 +4,8 @@
 test/snap.nasm leaves a screen whose every pixel follows from
 doc/DEVICES.md: the text of §1.1 in blank glyphs and the blocks of §1.8,
 with the cursor of §1.4, the chunky mode of §1.10, or the bitmap mode
-of §1.12, and the sprites of §13 over it, some partly off an edge. The
+of §1.12, and the sprites of §13 over it, some partly off an edge, some
+mirrored, magnified, or behind the foreground of the screen. The
 run dumps the memory that the frame is drawn from, and this script
 draws the frame from the dump by those sections, 1280×1024, or 1280×800
 with -2004, and compares every pixel with the PNG, which it reads with
@@ -79,6 +80,10 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
     RGB bytes: `rows` rows of text, 32 lines each."""
     height = rows * 32
     lines = [bytearray(3 * WIDTH) for _ in range(height)]
+    # Whether each pixel is foreground, which hides a sprite with the bit
+    # behind (§13.2): a pixel of a glyph, or one whose color or byte is
+    # not 0.
+    front = [bytearray(WIDTH) for _ in range(height)]
     mode = mem[MODE]
     kind = mode & 0xFF
     if kind == 0:
@@ -98,24 +103,32 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
                 if cell == cursor_cell and (not small or r >= 28):
                     on, off = bg, fg
                 lines[y0 + r][3 * x0 : 3 * x0 + 48] = b"".join(on if bits & (0x8000 >> x) else off for x in range(16))
+                front[y0 + r][x0 : x0 + 16] = bytes(1 if bits & (0x8000 >> x) else 0 for x in range(16))
     elif kind == 1:
         for y in range(height // 8):
             line = b"".join(bytes(nibbles(mem[base + 160 * y + x], 28)) * 8 for x in range(160))
+            fline = b"".join(bytes([mem[base + 160 * y + x] >> 20 != 0]) * 8 for x in range(160))
             for k in range(8):
                 lines[8 * y + k][:] = line
+                front[8 * y + k][:] = fline
     elif kind == 2:
         pal = [rgb24(mem[PALETTE + v]) for v in range(256)]
         for y in range(height // 4):
             px = []
+            fpx = []
             for x in range(320):
                 v = (mem[base + 80 * y + x // 4] >> (8 * (x % 4))) & 0xFF
                 px.append(bytes(pal[v]) * 4)
+                fpx.append(bytes([v != 0]) * 4)
             line = b"".join(px)
+            fline = b"".join(fpx)
             for k in range(4):
                 lines[4 * y + k][:] = line
+                front[4 * y + k][:] = fline
     else:
         raise ValueError(f"mode {mode:#x}")
     if mode & 0x100:
+        under = [bytes(line) for line in lines]
         grid_rows = height // 2
         for n in range(127, -1, -1):
             ctl = mem[SPRITES + 2 * n + 1]
@@ -125,18 +138,25 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
             x0 = (pos & 0xFFFF) - ((pos & 0x8000) << 1)
             y0 = (pos >> 16) - ((pos & 0x80000000) >> 15)
             bmp = SPR_BMP + 128 * (ctl & 0x7F)
-            for r in range(32):
-                gy = y0 + r
+            mx = 2 if ctl & 0x400 else 1
+            my = 2 if ctl & 0x800 else 1
+            behind = ctl & 0x1000 != 0
+            for h in range(32 * my):
+                gy = y0 + h
                 if not 0 <= gy < grid_rows:
                     continue
-                for c in range(32):
+                r = 31 - h // my if ctl & 0x200 else h // my
+                for g in range(32 * mx):
+                    gx = x0 + g
+                    c = 31 - g // mx if ctl & 0x100 else g // mx
                     idx = (mem[bmp + 4 * r + c // 8] >> (28 - 4 * (c % 8))) & 0xF
-                    gx = x0 + c
                     if idx == 0 or not 0 <= gx < 640:
                         continue
-                    color = bytes(rgb24(mem[SPR_PAL + 16 * n + idx])) * 2
-                    for k in range(2):
-                        lines[2 * gy + k][6 * gx : 6 * gx + 6] = color
+                    color = bytes(rgb24(mem[SPR_PAL + 16 * n + idx]))
+                    for y in (2 * gy, 2 * gy + 1):
+                        for x in (2 * gx, 2 * gx + 1):
+                            hidden = behind and front[y][x]
+                            lines[y][3 * x : 3 * x + 3] = under[y][3 * x : 3 * x + 3] if hidden else color
     return lines
 
 

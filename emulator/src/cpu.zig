@@ -78,12 +78,19 @@ pub const palette_words: u32 = 256;
 /// The sprites (doc/DEVICES.md §13), in the block for video: the position
 /// and the control word of each, its palette of 16 colors of 24 bits, and
 /// the bitmaps of 32×32 pixels of 4 bits that they share. A control word
-/// keeps bits 31 and 6..0 of a write, and a palette word bits 23..0.
+/// keeps bits 31, 12..8, and 6..0 of a write: show, behind, magnify y and
+/// x, mirror y and x, and the bitmap. A palette word keeps bits 23..0.
 pub const sprites: u32 = 0xFFFD_0000;
 pub const sprite_count: u32 = 128;
 pub const sprite_regs_words: u32 = 2 * sprite_count;
 pub const sprite_show: u32 = 1 << 31;
-pub const sprite_ctl_mask: u32 = sprite_show | 0x7F;
+pub const sprite_behind: u32 = 1 << 12;
+pub const sprite_magnify_y: u32 = 1 << 11;
+pub const sprite_magnify_x: u32 = 1 << 10;
+pub const sprite_mirror_y: u32 = 1 << 9;
+pub const sprite_mirror_x: u32 = 1 << 8;
+pub const sprite_bitmap_mask: u32 = 0x7F;
+pub const sprite_ctl_mask: u32 = sprite_show | 0x1F00 | sprite_bitmap_mask;
 pub const sprite_palettes: u32 = 0xFFFD_1000;
 pub const sprite_palette_words: u32 = 16 * sprite_count;
 pub const sprite_bitmaps: u32 = 0xFFFD_4000;
@@ -3215,15 +3222,21 @@ test "without the mode word, it is memory (--no-screen-mode)" {
 test "the sprites' words keep what a write gives them (DEVICES §13)" {
     var cpu = Cpu.init(testing.allocator);
     defer cpu.deinit();
-    // A position keeps all 32 bits, and a control word bits 31 and 6..0.
+    // A position keeps all 32 bits, and a control word bits 31, 12..8,
+    // and 6..0: bits 30..13 and 7 read 0.
     try cpu.write(sprites, 0xFFFF_8001);
     try testing.expectEqual(0xFFFF_8001, cpu.read(sprites));
     try cpu.write(sprites + 1, 0xFFFF_FFFF);
-    try testing.expectEqual(0x8000_007F, cpu.read(sprites + 1));
+    try testing.expectEqual(0x8000_1F7F, cpu.read(sprites + 1));
     try cpu.write(sprites + sprite_regs_words - 2, 0x1234_5678);
     try testing.expectEqual(0x1234_5678, cpu.read(sprites + sprite_regs_words - 2));
-    try cpu.write(sprites + sprite_regs_words - 1, 0x7FFF_FF80);
+    try cpu.write(sprites + sprite_regs_words - 1, 0x7FFF_E080);
     try testing.expectEqual(0, cpu.read(sprites + sprite_regs_words - 1));
+    // Each of the five bits alone.
+    for ([_]u32{ sprite_behind, sprite_magnify_y, sprite_magnify_x, sprite_mirror_y, sprite_mirror_x }) |bit| {
+        try cpu.write(sprites + 3, bit | 0x80);
+        try testing.expectEqual(bit, cpu.read(sprites + 3));
+    }
     // A palette word keeps bits 23..0, the first and the last.
     try cpu.write(sprite_palettes, 0xAB12_3456);
     try testing.expectEqual(0x0012_3456, cpu.read(sprite_palettes));

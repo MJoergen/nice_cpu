@@ -1411,7 +1411,8 @@ def test_screen_mode() -> None:
     1, and 2, with or without bit 8, the sprites, and a write of another
     value writes 0. The palette of the bitmap mode (§1.12) keeps bits
     23..0 of a write, and a clear makes it 0. A sprite's position keeps
-    all bits, its control word bits 31 and 6..0, and a clear makes them 0
+    all bits, its control word bits 31, 12..8, and 6..0, and a clear makes
+    them 0
     (§13.1). With --no-screen-mode the mode word and the palette are
     ordinary memory, and stay so over a clear (§6)."""
     mode = 0xFFFFFF87
@@ -1426,7 +1427,7 @@ def test_screen_mode() -> None:
     e.send(write(pal, [0xFFFFFFFF, 0xAB123456]) + read(pal, 2))
     e.expect("the palette", ok(pal, 2) + answer(pal, [0x00FFFFFF, 0x00123456]))
     e.send(write(sprite, [0xFFFFFFFF, 0xFFFFFFFF]) + read(sprite, 2))
-    e.expect("sprite 127", ok(sprite, 2) + answer(sprite, [0xFFFFFFFF, 0x8000007F]))
+    e.expect("sprite 127", ok(sprite, 2) + answer(sprite, [0xFFFFFFFF, 0x80001F7F]))
     # 0x5 clears and stays held: the mode word, the palette, and the
     # sprite are 0.
     e.send(write(CONTROL, [0x5]) + read(mode, 1) + read(pal, 2) + read(sprite, 2))

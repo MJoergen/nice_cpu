@@ -77,7 +77,7 @@ OPTS_scrbound = -s
 # scrbound again, with the screen at 0x400.
 OPTS_scrbound2004 = -2004 -s
 # A fresh image for each run, as the probe writes it: byte o is o mod 251.
-OPTS_sd      = --sd0 test/sd.img.out -d 0x200:32 -d 0xffffffa0:16
+OPTS_sd      = --sd0 test/sd.img.out -d 0x200:45 -d 0xffffffa0:16 -d 0xfffb0028:8
 OPTS_net     = -d 0x200:17 -d 0xffffffb0:16
 # The frames sent go to test/eth.frames.out, checked after the probes.
 OPTS_eth     = --eth-in test/eth.in --eth-out test/eth.frames.out -d 0x200:46 -d 0xffffffc0:16

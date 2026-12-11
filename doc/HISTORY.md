@@ -1546,3 +1546,16 @@ of 8 words, which hold 5 frames of the longest or 128 of the shortest,
 and added bit 3 of `ETH_CSR`, which keeps out the broadcasts.
 NiceMonMEGA65's monitor announced 4096 bytes of window over all its
 connections, as 4 frames held no more.
+
+## The SD card's buffer in one request
+
+Until V3.4, a program and a host saw the SD card's buffer (DEVICES.md
+§5) only 8 words at a time, through `SD_BUF0`–`SD_BUF7` and
+`SD_CHUNK`, and `0xFFFFFFA7` read 0. A host read a sector over the
+debug link with 35 requests and 2366 bytes. NiceMonMEGA65's R6 took
+0.56 s a sector at 230400 baud with the FTDI chip's latency timer at
+16 ms, and 0.135 s with it at 1 ms (#243), so its `make hwtest`, which
+reads 989 sectors, spent 553 s and then 134 s in its SD card test. #244
+made the buffer a block at `0xFFFB0000` too, which `SD_BUFFER` at
+`0xFFFFFFA7` names, so a host reads a sector in 4 requests and 1184
+bytes.

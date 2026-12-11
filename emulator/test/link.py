@@ -1477,6 +1477,53 @@ def test_keys() -> None:
     e.stop()
 
 
+def test_sd_block(spin: List[int], tmp: str) -> None:
+    """The block of the SD card's buffer over the link (DEVICES.md §5): one
+    R of 128 words reads a sector that a Read brought, and one W of 128
+    writes the buffer that a Write puts on the card, while the processor
+    is held and while it is paused. SD_BUFFER tells the block's address,
+    and SD_CHUNK stays as it was."""
+    sd_csr, sd_lba, sd_chunk, sd_buffer, block = 0xFFFFFFA0, 0xFFFFFFA1, 0xFFFFFFA2, 0xFFFFFFA7, 0xFFFB0000
+    image = os.path.join(tmp, "sd.img")
+    with open(image, "wb") as f:
+        f.write(bytes(o % 251 for o in range(1024)))
+
+    def card() -> bytes:
+        with open(image, "rb") as r:
+            return r.read()
+
+    def sector(data: bytes, n: int) -> List[int]:
+        return [int.from_bytes(data[512 * n + 4 * i:512 * n + 4 * i + 4], "little") for i in range(128)]
+
+    e = Emu(["--sd0", image])
+    e.take(len(HELLO))
+    e.send(read(sd_buffer, 1) + write(sd_chunk, [5]) + write(sd_csr, [0]) + write(sd_lba, [1])
+           + write(sd_csr, [1]) + read(block, 128))
+    old = card()
+    e.expect("held: Init, Read, and one R",
+             answer(sd_buffer, [block]) + ok(sd_chunk, 1) + ok(sd_csr, 1) + ok(sd_lba, 1) + ok(sd_csr, 1)
+             + answer(block, sector(old, 1)))
+    words = [0x01010101 * (i + 1) for i in range(128)]
+    e.send(write(block, words) + write(sd_lba, [0]) + write(sd_csr, [2]) + read(sd_chunk, 2))
+    e.expect("held: one W, and Write", ok(block, 128) + ok(sd_lba, 1) + ok(sd_csr, 1) + answer(sd_chunk, [5, 0]))
+    expect("held: sector 0 on the card", card()[:512], b"".join(w.to_bytes(4, "little") for w in words))
+    e.send(write(0, spin) + write(CONTROL, [0x8]))
+    e.expect("load and start", ok(0, len(spin)) + ok(CONTROL, 1))
+    e.send(write(CONTROL, [0x18]))
+    e.expect("pause request", ok(CONTROL, 1))
+    e.expect("p", PAUSED)
+    # The start reset the controller: SD_CHUNK is 0, and the card not ready.
+    e.send(write(sd_chunk, [5]) + write(sd_csr, [0]) + write(sd_lba, [1]) + write(sd_csr, [1])
+           + read(block, 128))
+    e.expect("paused: Init, Read, and one R",
+             ok(sd_chunk, 1) + ok(sd_csr, 1) + ok(sd_lba, 1) + ok(sd_csr, 1) + answer(block, sector(old, 1)))
+    words = [0xFFFFFFFF - i for i in range(128)]
+    e.send(write(block, words) + write(sd_csr, [2]) + read(sd_chunk, 2))
+    e.expect("paused: one W, and Write", ok(block, 128) + ok(sd_csr, 1) + answer(sd_chunk, [5, 0]))
+    expect("paused: sector 1 on the card", card()[512:], b"".join(w.to_bytes(4, "little") for w in words))
+    e.stop()
+
+
 def test_random(random2: List[int]) -> None:
     """RANDOM over the link (DEVICES.md §15, DEBUG.md §3). With
     --step-time, a link read changes nothing for the program: it reads
@@ -1621,7 +1668,7 @@ def main() -> None:
             lambda: test_write_regs(regs, at20, count),
             lambda: test_time_skip(skipper), lambda: test_reserved_regs(count),
             lambda: test_old_host(stop, echo), lambda: test_net(spin), test_fpu, test_screen_mode,
-            test_keys, lambda: test_random(random2), test_start_reset,
+            test_keys, lambda: test_sd_block(spin, tmp), lambda: test_random(random2), test_start_reset,
             test_address, test_usage, lambda: test_not_at_0(tmp),
         ]
         for t in tests:

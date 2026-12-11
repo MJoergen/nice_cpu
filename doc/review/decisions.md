@@ -663,3 +663,24 @@ proposed again. The open items are the
 - **An option that leaves the UART's latency as it is** (#243). Nothing
   is known to need the 16 ms of an FTDI chip's default, and a port that
   refuses the mode opens as it is.
+
+- **Requests in flight on the debug link** (#244), instead of the block
+  of the SD card's buffer. A host could send K requests before their
+  answers, but a sector would still be the same 2366 bytes, and the
+  answers alone, 1627 bytes, take 71 ms at 230400 baud, where the
+  block's 4 requests take about 55. `hdl/src/debug_link.vhd` takes no
+  byte after the tag of a request that comes before the last answer is
+  out, and a UART has no flow control (DEBUG.md §7.1), so the link
+  would need a queue of requests, with its proof, and `niceemu --link`,
+  the retries of `nicelink.py`, and a board's link over TCP would
+  change too. And the 16 reads of `SD_BUF0` have answers that look
+  the same, so a host could not tell which one was lost.
+- **A signature in the block of the SD card's buffer** (#244), as the
+  keys have, instead of `SD_BUFFER`. On a system without the block, its
+  addresses reach the RAM, which repeats through the address space, so
+  a signature is tested with a write, which changes that RAM under a
+  paused program. A read of `0xFFFFFFA7` changes nothing on any system.
+- **A block of the SD card's buffer for the link alone** (#244). It
+  would show a host other words than the program reads at the same
+  addresses. Only the debug registers are there for the link alone
+  (DEBUG.md §3), and the block costs a program nothing.

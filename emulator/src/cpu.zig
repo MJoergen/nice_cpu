@@ -691,6 +691,10 @@ pub fn stepRandom(steps: u64, k: u8) u32 {
 /// The first of the 16 words of the SD card controller (DEVICES §5).
 pub const sd_base: u32 = io_base + 0xA0;
 
+/// The block of the SD card's buffer (DEVICES §5): its 128 words, in the
+/// block for storage outside the I/O range. `SD_BUFFER` reads the address.
+pub const sd_block: u32 = 0xFFFB_0000;
+
 /// The bytes of a sector.
 pub const sector_bytes = 512;
 
@@ -774,7 +778,7 @@ pub const Sd = struct {
             4 => self.select,
             5 => if (self.ready) self.last else 0,
             6 => slots,
-            7 => 0,
+            7 => sd_block,
             else => self.buf[@as(u7, self.chunk) * 8 + (i - 8)],
         };
     }
@@ -842,6 +846,13 @@ pub const Sd = struct {
 /// The word of the SD card controller that `addr` names, if it names one.
 fn sdWord(addr: u32) ?u4 {
     return if (addr -% sd_base < 16) @truncate(addr -% sd_base) else null;
+}
+
+/// The word of the SD card's buffer that `addr` names in its block, if it
+/// names one. A command ends in the write that starts it, so the block is
+/// never written while busy.
+fn sdBlockWord(addr: u32) ?u7 {
+    return if (addr -% sd_block < 128) @truncate(addr -% sd_block) else null;
 }
 
 /// The first of the 16 words of the network station (DEVICES §6).
@@ -1312,6 +1323,7 @@ pub const Cpu = struct {
             return self.perf.read(i);
         }
         if (sdWord(addr)) |i| return self.sd.read(i);
+        if (sdBlockWord(addr)) |i| return self.sd.buf[i];
         if (netWord(addr)) |i| return self.net.read(i);
         if (ethWord(addr)) |i| return self.eth.read(i);
         if (self.keysDevice(addr)) |i| return self.keysRead(i);
@@ -1399,6 +1411,7 @@ pub const Cpu = struct {
             return p.peek(i);
         }
         if (sdWord(addr)) |i| return self.sd.read(i);
+        if (sdBlockWord(addr)) |i| return self.sd.buf[i];
         if (netWord(addr)) |i| return self.net.read(i);
         if (ethWord(addr)) |i| return self.eth.read(i);
         if (self.keysDevice(addr)) |i| return self.keysRead(i);
@@ -1445,6 +1458,8 @@ pub const Cpu = struct {
             if (i == time_skip_word and self.clock == null) self.time_skip = self.skipSteps(value);
         } else if (sdWord(addr)) |i| {
             self.sd.write(i, value);
+        } else if (sdBlockWord(addr)) |i| {
+            self.sd.buf[i] = value;
         } else if (netWord(addr)) |i| {
             self.net.write(i, value);
         } else if (ethWord(addr)) |i| {
@@ -1644,12 +1659,12 @@ pub const Cpu = struct {
     }
 
     /// An instruction fetch (§8.2). It never reaches the I/O range, where
-    /// it reads 0 (§8.3), nor the byte windows, where it reads 0 too
-    /// (DEVICES §9). The keys are memory to it, as to a data read
-    /// (DEVICES §14.1).
+    /// it reads 0 (§8.3), nor the byte windows or the block of the SD
+    /// card's buffer, where it reads 0 too (DEVICES §9, §5). The keys are
+    /// memory to it, as to a data read (DEVICES §14.1).
     fn fetch(self: *Cpu) u32 {
         const pc = self.regs[15];
-        const word = if (pc >= io_base or window(pc) != null)
+        const word = if (pc >= io_base or window(pc) != null or sdBlockWord(pc) != null)
             0
         else if (self.keysDevice(pc)) |i|
             self.keysRead(i)
@@ -3233,7 +3248,7 @@ test "SD card: SD_SELECT, and reset (DEVICES §5)" {
     try testing.expectEqual(1, sd.read(3));
     try testing.expectEqual(2, sd.read(0)); // no card, the error bit
     sd.reset();
-    for ([_]u32{ 0x14, 0, 0, 0, 0, 0, 2, 0 }, 0..) |want, i| {
+    for ([_]u32{ 0x14, 0, 0, 0, 0, 0, 2, sd_block }, 0..) |want, i| {
         try testing.expectEqual(want, sd.read(@intCast(i)));
     }
     try testing.expectEqual(0xABCD, sd.buf[40]); // the buffer keeps what it had
@@ -3271,6 +3286,44 @@ test "SD card: the processor's accesses, and a write while stopped" {
     cpu.stopped = false;
     cpu.reset();
     try testing.expectEqual(0x14, cpu.read(sd_base));
+}
+
+test "SD card: the block of the buffer (DEVICES §5)" {
+    var img: TestImage = .{};
+    img.bytes[4 * 9] = 0x5A;
+    img.bytes[4 * 127 + 3] = 0xA5;
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    try testing.expectEqual(sd_block, cpu.read(sd_base + 7)); // SD_BUFFER
+    try cpu.write(sd_base + 7, 1);
+    try testing.expectEqual(sd_block, cpu.peek(sd_base + 7)); // the write is ignored
+    cpu.sd.insert(0, img.image(false));
+    try cpu.write(sd_base, 0);
+    try cpu.write(sd_base, 1);
+    try cpu.write(sd_base + 2, 5); // SD_CHUNK
+    try testing.expectEqual(0x5A, cpu.read(sd_block + 9));
+    try testing.expectEqual(0xA500_0000, cpu.peek(sd_block + 127));
+    // A write through the block is read through the chunks, and back.
+    try cpu.write(sd_block + 42, 0xDEAD_BEEF);
+    try testing.expectEqual(0xDEAD_BEEF, cpu.read(sd_base + 8 + 2));
+    try cpu.write(sd_base + 8 + 7, 0x600D_F00D);
+    try testing.expectEqual(0x600D_F00D, cpu.read(sd_block + 47));
+    try testing.expectEqual(5, cpu.read(sd_base + 2)); // SD_CHUNK as it was
+    try testing.expectEqual(0, cpu.mem.pages.count()); // nothing reached memory
+    // The reserved words, and the word below, are memory.
+    try cpu.write(sd_block + 128, 0x66);
+    try cpu.write(sd_block -% 1, 0x77);
+    try testing.expectEqual(0x66, cpu.mem.peek(sd_block + 128));
+    try testing.expectEqual(0x77, cpu.mem.peek(sd_block -% 1));
+    // A fetch from the block reads 0, whatever the memory holds there.
+    try cpu.mem.write(sd_block + 9, 0x0C00_0000);
+    cpu.regs[15] = sd_block + 9;
+    try testing.expectEqual(0, cpu.fetch());
+    // The buffer goes to the card from the block.
+    try cpu.write(sd_block + 0, 0x0403_0201);
+    try cpu.write(sd_base, 2);
+    try testing.expectEqual(0, cpu.read(sd_base + 3));
+    try testing.expectEqual(0x02, img.bytes[1]);
 }
 
 test "the character ROM reads Spleen's rows and drops a write (DEVICES §1.8)" {

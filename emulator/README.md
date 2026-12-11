@@ -427,7 +427,9 @@ address twice and a file with no words are errors.
 |---|---|---|
 | `0x00000000`–`0x0FFFFFFF` | 268435456 | Ordinary memory. Programs load at 0, or at `0x8000` under a monitor in ROM, as a stand-in for one at 0 shows (runtime/ABI.md, "Programs under a monitor"). |
 | `0x10000000`–`0x5FFFFFFF` | 1342177280 | Byte windows (DEVICES.md §9). A data access reaches a word, a byte, or a halfword of words `0x00000000`–`0x03FFFFFF`. Instruction fetches read 0. |
-| `0x60000000`–`0xFFFBFFFF` | 2684092416 | Ordinary memory. |
+| `0x60000000`–`0xFFFAFFFF` | 2684026880 | Ordinary memory. |
+| `0xFFFB0000`–`0xFFFB007F` | 128 | The SD card's buffer (DEVICES.md §5), the same as the controller's `SD_BUF0`–`SD_BUF7`. Instruction fetches read 0. |
+| `0xFFFB0080`–`0xFFFBFFFF` | 65408 | Ordinary memory, reserved for storage up to `0xFFFB00FF` (DEVICES.md §5). |
 | `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down (DEVICES.md §14), read-only. With `--no-keys`, ordinary memory. |
 | `0xFFFC0008` | 1 | The keys' signature, `0x4B455953`, read-only. With `--no-keys`, ordinary memory. |
 | `0xFFFC0009`–`0xFFFCFFFF` | 65527 | Ordinary memory, reserved for input up to `0xFFFC00FF` (DEVICES.md §14.1). |
@@ -795,13 +797,19 @@ the image file at once, at byte 512 · `SD_LBA`. A card's type is 2, SDHC,
 and Init always succeeds. A failure of the host to read or write the file
 gives error 5. "Changed" is set at the start, and a card cannot be taken
 out. `SD_LAST` is the image's size in sectors minus 1. Reset, at a start of
-the debug link, keeps the buffer.
+the debug link, keeps the buffer. The buffer's block is at `0xFFFB0000`
+with or without images, and `SD_BUFFER` reads its address.
 
 `test/sd.nasm` checks the registers, the commands and their errors, a
-Write read back from the file, and the slots, on a fresh image of 2
-sectors that `make test` makes for each run. The unit tests in
-`src/cpu.zig` check write protection, the order of the checks, a failure
-of the host, and reset.
+Write read back from the file, the slots, and the block of the buffer:
+`SD_BUFFER`, words read and written through the block and through the
+chunks, a Write from the block, `SD_CHUNK` left as it was, and the
+reserved words as memory, on a fresh image of 2 sectors that `make test`
+makes for each run. The unit tests in `src/cpu.zig` check write
+protection, the order of the checks, a failure of the host, reset, and
+the block, with a fetch from it. `test/link.py` reads and writes a
+sector with one `R` and one `W` of the block, while the processor is
+held and while it is paused.
 
 ### Network station
 
@@ -1100,7 +1108,9 @@ checks the writes of R0 to R15: their example of DEBUG.md §8, R0, R14,
 a step and a go on from a written R15, also at a breakpoint, and `e04`
 while halted, held, and running. And it checks the network station's
 `NET_STATUS`, with the port and a host connected, and that a start, a
-clear, and a new connection keep `NET_IP`. And it checks a skip of
+clear, and a new connection keep `NET_IP`. And it checks a sector of
+the SD card read and written with one request of 128 words of the
+buffer's block, held and paused. And it checks a skip of
 `TIME_SKIP`: a single step through it, and a breakpoint at R15 that
 fires only at its end. And it checks that a host that knows only the
 minimum of major 1 works: one that checks the major, knows bits 0 to 3

@@ -38,8 +38,8 @@ const usage =
     \\at 0xFFFFFFA0-0xFFFFFFAF, the network station's registers at
     \\0xFFFFFFB0-0xFFFFFFBF, and the port for Ethernet frames at
     \\0xFFFFFFC0-0xFFFFFFCF. Below them are the screen at 0xFFFF0000, the
-    \\font at 0xFFFE0000, the sprites and the palettes at 0xFFFD0000, and
-    \\the keys held down at 0xFFFC0000.
+    \\font at 0xFFFE0000, the sprites and the palettes at 0xFFFD0000, the
+    \\keys held down at 0xFFFC0000, and the SD card's buffer at 0xFFFB0000.
     \\
     \\Options:
     \\  -t, --trace          Print one line per instruction.

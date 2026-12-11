@@ -59,8 +59,10 @@ emulator (#249). The queue of Ethernet frames holds chunks of 8 words
 where it held 4 frames, so it holds 5 frames of the longest and 128
 of the shortest, and bit 3 of `ETH_CSR` keeps out the broadcasts
 (#250). On Linux, the tools on a UART set its low latency mode, so a
-round trip takes about 4 ms where 17 on an FTDI chip (#243). The debug
-link stays version `0x10`.
+round trip takes about 4 ms where 17 on an FTDI chip (#243). The SD
+card's buffer is also a block of 128 words at `0xFFFB0000`, which
+`SD_BUFFER` names, so a host reads or writes a sector in 4 requests of
+the debug link, where 35 (#244). The debug link stays version `0x10`.
 
 **Specification and documents**
 
@@ -129,6 +131,21 @@ link stays version `0x10`.
 - doc/review/decisions.md has what #246 decided against.
 - doc/review/decisions.md has what #243 decided against: the UART's
   old latency put back at close, and an option that leaves it.
+- DEVICES.md §5 has the block of the SD card's buffer (#244): its 128
+  words at `0xFFFB0000`–`0xFFFB007F`, word n of the block being word
+  n mod 8 of chunk n / 8, read and written through either. An access
+  to the block neither uses nor changes `SD_CHUNK`, and a write while
+  busy is ignored. `SD_BUFFER`, `0xFFFFFFA7`, which read 0, reads the
+  block's address, or 0 on a system without the block, so a program
+  or a host reads it once, and at 0 uses the chunks. A fetch from the
+  block reads 0 in the emulator. A host reads a sector with one read
+  of the block: 4 requests and 1184 bytes, where 35 and 2366, about
+  55 ms a sector at 230400 baud where 135. The memory map and §4 have
+  the block for storage, `0xFFFB0000`–`0xFFFB00FF`, and §8 says that a
+  system may leave out the block, and that NiceMonMEGA65 has none yet.
+- doc/review/decisions.md has what #244 decided against: requests in
+  flight on the debug link, a signature in the block, and a block for
+  the link alone.
 
 **Translator (`nicewasm`, `nicebuild.py`)**
 
@@ -176,6 +193,11 @@ link stays version `0x10`.
   chunks (#250). A line of `--eth-in` is dropped and counted if it
   does not fit, and the lines that arrive at a write of `ETH_CSR` see
   the bit as that write leaves it.
+- The SD card's buffer is the block at `0xFFFB0000`–`0xFFFB007F` too
+  (#244), with any images or none, and `SD_BUFFER` reads `0xFFFB0000`
+  where 0. No option makes the block memory, as the simulation of the
+  cores has it too. A program that wrote memory there now writes the
+  buffer.
 
 **Debugger (`nicedbg`)**
 
@@ -255,6 +277,17 @@ link stays version `0x10`.
   lengths and random releases, and `formal/eth_regs.sby` proves that
   at most 256 chunks are used and that a word of the station never
   lands in a frame that waits.
+- `src/sd_regs.vhd` has the block of the buffer (#244): the inputs
+  `wb_buf_i` and `wb_word_i`, for a request for word `wb_word_i` of the
+  block, and the generic `G_BUFFER`, which `SD_BUFFER` reads. Their
+  defaults, `'0'`, 0, and 0, build the unit as before, with no block
+  and `SD_BUFFER` 0. One synthesis of the unit alone, on the MEGA65's
+  part, gave 148 LUTs with the block, where 141, the same 161
+  flip-flops and 2 block RAM tiles, and 5.7 ns of slack at 10 ns,
+  where 5.5. `tb_sd_regs` checks the block against the chunks, a block
+  write while busy, and a unit without it, and `formal/sd_regs.sby`
+  proves that a request for the block is acknowledged in the next
+  cycle and starts no command. `tb_core` decodes the block.
 
 ## V3.3 (2026-12-10)
 

@@ -5,6 +5,8 @@ Each group starts "niceemu --link 0", which picks a free port, and
 connects to it as the host. The groups check:
 
 - parse_tcp(), on the forms of --tcp [HOST:]PORT and on bad ones;
+- low_latency() on a stand-in for fcntl.ioctl, and Serial on a
+  pseudo-terminal, which refuses the ioctl that reads the flags;
 - nicedbg.py's pending(), with a notice that arrives during its reads;
 - the Link: the version, reads and writes longer than one packet, an
   error answer, the console of test/echo.nasm with a byte 0xFF, the end
@@ -27,7 +29,9 @@ build). Only the Python standard library is used.
 from __future__ import annotations
 
 import argparse
+import array
 import contextlib
+import fcntl
 import io
 import os
 import pty
@@ -144,6 +148,122 @@ def test_parse_tcp() -> None:
             check(f"parse_tcp({text!r}) fails", False, repr(got))
         except SystemExit:
             check(f"parse_tcp({text!r}) fails", True)
+
+
+class Ioctl:
+    """A stand-in for fcntl.ioctl, which keeps the calls. TIOCGSERIAL fills
+    the struct with known ints, and a request in refuse fails as a driver
+    that refuses it."""
+
+    def __init__(self, refuse: tuple[int, ...] = ()) -> None:
+        self.calls: list[tuple[int, list[int]]] = []
+        self.refuse = refuse
+
+    def __call__(self, fd: int, request: int, arg: object = 0,
+                 mutate: bool = True) -> int:
+        assert isinstance(arg, array.array)
+        if request == nicelink.TIOCGSERIAL:
+            for i in range(len(arg)):
+                arg[i] = 0x1001 * (i + 1)
+        self.calls.append((request, list(arg)))
+        if request in self.refuse:
+            raise OSError(25, "Inappropriate ioctl for device")
+        return 0
+
+
+@contextlib.contextmanager
+def ioctls(stand_in: Ioctl, get: int | None = 0x541E,
+           put: int | None = 0x541F) -> Iterator[None]:
+    """fcntl.ioctl as stand_in, and the numbers of the two ioctls as get
+    and put, while the block runs."""
+    saved = (fcntl.ioctl, nicelink.TIOCGSERIAL, nicelink.TIOCSSERIAL)
+    fcntl.ioctl = stand_in  # type: ignore[assignment]
+    nicelink.TIOCGSERIAL, nicelink.TIOCSSERIAL = get, put
+    try:
+        yield
+    finally:
+        fcntl.ioctl, nicelink.TIOCGSERIAL, nicelink.TIOCSSERIAL = saved
+
+
+def test_low_latency() -> None:
+    """low_latency() reads the struct, sets ASYNC_LOW_LATENCY in its flags,
+    and writes back the rest as read; a refusal of either ioctl is
+    swallowed, and a system without them gets no call."""
+    stand_in = Ioctl()
+    with ioctls(stand_in):
+        nicelink.low_latency(7)
+    got = [request for request, _ in stand_in.calls]
+    want = [0x1001 * (i + 1) for i in range(32)]
+    want[4] |= 1 << 13
+    check("low_latency(): reads, then writes the struct",
+          got == [0x541E, 0x541F], repr(got))
+    check("low_latency(): the flag set, the rest as read",
+          len(stand_in.calls) == 2 and stand_in.calls[1][1] == want,
+          repr(stand_in.calls[1:]))
+    for refuse, name in [((0x541E,), "the read"), ((0x541F,), "the write")]:
+        stand_in = Ioctl(refuse)
+        try:
+            with ioctls(stand_in):
+                nicelink.low_latency(7)
+            check(f"low_latency(): a refusal of {name} is swallowed", True)
+        except OSError as e:
+            check(f"low_latency(): a refusal of {name} is swallowed", False,
+                  str(e))
+    for get, put, name in [(None, 0x541F, "TIOCGSERIAL"),
+                           (0x541E, None, "TIOCSSERIAL")]:
+        stand_in = Ioctl()
+        with ioctls(stand_in, get, put):
+            nicelink.low_latency(7)
+        check(f"low_latency(): no call without {name}",
+              not stand_in.calls, repr(stand_in.calls))
+
+
+def test_serial() -> None:
+    """Serial opens a pseudo-terminal, which refuses TIOCGSERIAL, and
+    bytes pass both ways."""
+    master, slave = pty.openpty()
+    name = os.ttyname(slave)
+    refused = False
+    if nicelink.TIOCGSERIAL is not None:
+        try:
+            fcntl.ioctl(slave, nicelink.TIOCGSERIAL,
+                        array.array("i", [0] * 32), True)
+        except OSError:
+            refused = True
+        check("serial: a pseudo-terminal refuses TIOCGSERIAL", refused)
+    os.close(slave)
+    real = fcntl.ioctl
+    requests: list[int] = []
+
+    def recorder(fd: int, request: int, arg: object = 0,
+                 mutate: bool = True) -> object:
+        requests.append(request)
+        return real(fd, request, arg, mutate)  # type: ignore[call-overload]
+
+    fcntl.ioctl = recorder  # type: ignore[assignment]
+    try:
+        port = nicelink.Serial(name, nicelink.DEFAULT_BAUD)
+    finally:
+        fcntl.ioctl = real
+    try:
+        check("serial: the open asks for low latency",
+              nicelink.TIOCGSERIAL is None or
+              nicelink.TIOCGSERIAL in requests, repr(requests))
+        port.write(b"to the board")
+        seen = bytearray()
+        check("serial: bytes reach the other side",
+              read_until(master, b"to the board", seen), repr(bytes(seen)))
+        os.write(master, b"to the host")
+        got = b""
+        deadline = time.monotonic() + WAIT
+        while b"to the host" not in got and time.monotonic() < deadline:
+            if select.select([port.fileno()], [], [], 0.1)[0]:
+                got += port.read()
+        check("serial: bytes come from the other side",
+              got == b"to the host", repr(got))
+    finally:
+        port.close()
+        os.close(master)
 
 
 class Arrival(Link):
@@ -626,6 +746,8 @@ def main() -> None:
                  "'make -C ../emulator build'")
     test_parse_tcp()
     test_pending()
+    test_low_latency()
+    test_serial()
     with tempfile.TemporaryDirectory() as tmp:
         echo, _ = assemble("echo", tmp)
         prog, at = assemble("break", tmp)

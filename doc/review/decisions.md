@@ -656,3 +656,10 @@ proposed again. The open items are the
   fewer, but holds 105 frames of 60 bytes where the rule "if it fits"
   holds 128, and a program expects that rule.
 
+- **The UART's old latency put back at close** (#243). A tool that is
+  killed would leave the low latency mode set anyway, so a user could
+  not count on it, and the mode harms no other program. It stays with
+  the device until the cable is plugged in again.
+- **An option that leaves the UART's latency as it is** (#243). Nothing
+  is known to need the 16 ms of an FTDI chip's default, and a port that
+  refuses the mode opens as it is.

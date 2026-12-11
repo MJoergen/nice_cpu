@@ -58,7 +58,9 @@ be predicted, from Trivium on the cores and from the host in the
 emulator (#249). The queue of Ethernet frames holds chunks of 8 words
 where it held 4 frames, so it holds 5 frames of the longest and 128
 of the shortest, and bit 3 of `ETH_CSR` keeps out the broadcasts
-(#250). The debug link stays version `0x10`.
+(#250). On Linux, the tools on a UART set its low latency mode, so a
+round trip takes about 4 ms where 17 on an FTDI chip (#243). The debug
+link stays version `0x10`.
 
 **Specification and documents**
 
@@ -125,6 +127,8 @@ of the shortest, and bit 3 of `ETH_CSR` keeps out the broadcasts
   stack, so a host keeps no value on it across a call. WASM.md,
   translator/README.md, runtime/README.md, and TOOLCHAIN.md follow.
 - doc/review/decisions.md has what #246 decided against.
+- doc/review/decisions.md has what #243 decided against: the UART's
+  old latency put back at close, and an option that leaves it.
 
 **Translator (`nicewasm`, `nicebuild.py`)**
 
@@ -172,6 +176,18 @@ of the shortest, and bit 3 of `ETH_CSR` keeps out the broadcasts
   chunks (#250). A line of `--eth-in` is dropped and counted if it
   does not fit, and the lines that arrive at a write of `ETH_CSR` see
   the bit as that write leaves it.
+
+**Debugger (`nicedbg`)**
+
+- `nicelink.Serial` sets the UART's low latency mode on Linux, at every
+  open (#243), so a USB serial chip of FTDI, as on the MEGA65 and the
+  Nexys4DDR, hands an answer to the host after 1 ms, where 16 ms. A
+  round trip takes about 4 ms where about 17, whatever the baud rate:
+  a load of the demo saves about 0.3 s, and a board's tools that make
+  many small requests save the most. No root is needed. The mode stays
+  with the device after the port is closed, until the cable is plugged
+  in again. Where it cannot be set, as on macOS, the port opens as
+  before, with no message. `nicelink.low_latency(fd)` sets it.
 
 **Runtime (`runtime/`)**
 

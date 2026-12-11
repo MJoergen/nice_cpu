@@ -28,7 +28,9 @@ Console bytes to the program are paced by the free-space register, so
 that none is lost in its input buffer, and a buffer that the program
 does not read for SEND_WAIT is an error, so a send cannot hang. The end
 of the input is a break on the UART, and a half-close of the TCP
-connection (DEBUG.md §7).
+connection (DEBUG.md §7). On Linux, Serial sets the UART's low latency
+mode, which saves about 13 ms of each round trip on a USB serial chip of
+FTDI.
 
 Only the Python standard library is used, so this runs on Linux and
 macOS. nicedbg.py is the debugger on the link, and nicebin.py reads the
@@ -38,6 +40,7 @@ files that it loads.
 from __future__ import annotations
 
 import argparse
+import array
 import fcntl
 import os
 import select
@@ -111,6 +114,16 @@ SEND_WAIT = 2.0
 BREAK_TIME = 0.02
 TIOCSBRK = 0x5427 if sys.platform.startswith("linux") else 0x2000747B
 TIOCCBRK = 0x5428 if sys.platform.startswith("linux") else 0x2000747A
+# Linux's ioctls that read and write struct serial_struct, None on a
+# system without them, as macOS
+TIOCGSERIAL: int | None = getattr(termios, "TIOCGSERIAL", None)
+TIOCSSERIAL: int | None = getattr(termios, "TIOCSSERIAL", None)
+# The flag of the struct that asks for low latency, and the index of the
+# flags among its ints. A user may set it without root (ASYNC_USR_MASK of
+# Linux's linux/tty_flags.h), and the driver ftdi_sio makes it a latency
+# timer of 1 ms, where 16 ms by default.
+ASYNC_LOW_LATENCY = 1 << 13
+SERIAL_FLAGS = 4
 # The UART's baud rate unless --baud gives another: the highest that the
 # termios of both Linux and macOS have a constant for, as macOS has none
 # above B230400
@@ -185,6 +198,20 @@ class Transport:
         raise NotImplementedError
 
 
+def low_latency(fd: int) -> None:
+    """Sets the port's low latency mode, where the system has the ioctls
+    and the driver takes the flag, and does nothing elsewhere."""
+    if TIOCGSERIAL is None or TIOCSSERIAL is None:
+        return
+    info = array.array("i", [0] * 32)       # larger than serial_struct
+    try:
+        fcntl.ioctl(fd, TIOCGSERIAL, info, True)
+        info[SERIAL_FLAGS] |= ASYNC_LOW_LATENCY
+        fcntl.ioctl(fd, TIOCSSERIAL, info)
+    except OSError:
+        pass
+
+
 class Serial(Transport):
     """A system's UART, raw 8-N-1 with no flow control (DEBUG.md §7.1).
     tcdrain() returns when the driver has handed the bytes to the USB
@@ -197,7 +224,13 @@ class Serial(Transport):
     buffer of a tty holds about 4 KB, 180 ms at 230400 baud. So every wait
     of end_input() reads on, and the break is set and cleared with ioctls
     around such a wait: tcsendbreak() blocks for 0.25 s or more, and the
-    output of that time was lost, an h notice too."""
+    output of that time was lost, an h notice too.
+
+    On Linux, the port is set to low latency mode at every open (see
+    low_latency()), so that a USB serial chip of FTDI hands a short answer
+    to the host after 1 ms, where 16 ms by default. The mode stays with
+    the device after the port is closed, until the cable is plugged in
+    again. Where it cannot be set, the port opens as it is."""
 
     board = True
 
@@ -211,6 +244,7 @@ class Serial(Transport):
         except termios.error:
             os.close(self.fd)
             fail(f"{name} is not a serial device")
+        low_latency(self.fd)
         self.sent_by = time.monotonic()
         self.set_baud(baud)
         termios.tcflush(self.fd, termios.TCIOFLUSH)

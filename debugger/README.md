@@ -30,7 +30,7 @@ The options:
 | Option | What it does |
 |---|---|
 | `--tcp [HOST:]PORT` | Talk to `niceemu --link` on `PORT` of `HOST`, `127.0.0.1` by default. An IPv6 `HOST` goes in brackets, `[::1]:4510`. |
-| `--port DEVICE` | Talk to a system on its UART, the serial device `DEVICE`, such as `/dev/ttyUSB1`. On macOS, use the `/dev/cu.*` device. |
+| `--port DEVICE` | Talk to a system on its UART, the serial device `DEVICE`, such as `/dev/ttyUSB1`. On Linux, it sets the port's low latency mode, so that a USB serial chip of FTDI hands an answer on after 1 ms, where 16 ms by default; the mode stays with the device until the cable is plugged in again, and a port that refuses it opens as it is. On macOS, use the `/dev/cu.*` device. |
 | `--baud RATE` | The UART's baud rate, 230400 by default: the highest rate that the termios of both Linux and macOS have a constant for. |
 | `--symbols FILE` | Read the labels of a `.sym` file. |
 | `FILE.bin` | A program to load at the start, with the processor held. |

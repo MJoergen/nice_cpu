@@ -33,10 +33,18 @@ BIGSTACK = -Wl,-z,stack-size=131072 -Wl,--initial-memory=262144
 # test needs no C compiler; make wasm rebuilds them. A test/X.input file is
 # the console input of test X.
 TESTS = stdio stream lines string stdlib scanf iscanf nice printf iprintf strings numbers sscanf malloc noheap abort exit limits assert time math floatio \
-  mchess frames
+  mchess frames random
 # The options for nicewasm.py of a test, if any: nice takes a frame of the
 # bitmap mode, 80 KB, from the heap, which grows past the first page.
 WASM_OPTS_nice = --memory-pages 3
+# The options for niceemu of a run, if any: random reads the words of
+# --step-time, and random_none, with --no-cycle-counter too, the word as
+# memory, which reads 0, as on a system without the generator.
+EMU_OPTS_random = --step-time
+EMU_OPTS_random_none = --step-time --no-cycle-counter
+# The tests that also run as X_none, with the options of EMU_OPTS_X_none,
+# and are compared with test/X_none.expected.
+NONE_TESTS = random
 # The tests that are not kept with KEEP=DIR for the cores of hdl/: frames
 # waits for the frame counter, which is memory there.
 NOKEEP = frames
@@ -119,7 +127,7 @@ $(NICEWASM) $(5) -o test/$(1).out.nasm test/$(2).wasm && \
 	  cat $(3) test/$(1).out.nasm ../lib.nasm ../muldiv_mpu.nasm > test/$(1).full.nasm && \
 	  { if grep -qwFf build/float.labels test/$(1).out.nasm; then cat ../float_fpu.nasm >> test/$(1).full.nasm; fi; } && \
 	  $(ASM) -o test/$(1).out.bin test/$(1).full.nasm && \
-	  { $(EMU) $(if $(wildcard test/$(2).input),--input test/$(2).input) test/$(1).out.bin < /dev/null > test/$(1).raw; \
+	  { $(EMU) $(EMU_OPTS_$(1)) $(if $(wildcard test/$(2).input),--input test/$(2).input) test/$(1).out.bin < /dev/null > test/$(1).raw; \
 	    echo "exit $$?" > test/$(1).status; } && \
 	  sed '/^\(Halted\|Stopped\)/,$$d' test/$(1).raw > test/$(1).out && \
 	  { grep -o ' $(4)' test/$(1).raw | cut -c2- >> test/$(1).out; cat test/$(1).status >> test/$(1).out; }
@@ -149,6 +157,7 @@ test: emulator
 	$(foreach t,$(TESTS),$(call check,$(t),$(t),../start_wasm.nasm,R1  [0-9a-f]*,$(WASM_OPTS_$(t))))
 	$(foreach t,$(MON_TESTS),$(call check,$(t)_mon,$(t),../test/monitor.nasm ../start_wasm_mon.nasm,R1  [0-9a-f]* R2  [0-9a-f]*))
 	$(foreach t,$(SMALL_TESTS),$(call check,$(t)_small,$(t),../start_wasm.nasm,R1  [0-9a-f]*,--memory-bytes 32768))
+	$(foreach t,$(NONE_TESTS),$(call check,$(t)_none,$(t),../start_wasm.nasm,R1  [0-9a-f]*))
 	$(foreach t,$(CUT_TESTS),$(call check,$(t)_cut,$(t),../start_wasm.nasm,R1  [0-9a-f]*,--memory-bytes $(CUT_BYTES)))
 	@rm -f test/*.out test/*.raw test/*.status test/*.out.nasm test/*.full.nasm test/*.out.bin
 

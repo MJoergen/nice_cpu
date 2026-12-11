@@ -176,6 +176,14 @@ pub fn instructions() -> u64 {
     unsafe { nice_instructions() }
 }
 
+/// The word of random numbers (doc/DEVICES.md §15): 32 bits that cannot
+/// be predicted, never 0, or 0 on a system without the generator.
+pub const RANDOM: u32 = 0xFFFF_FF52;
+
+pub fn random() -> u32 {
+    peek(RANDOM)
+}
+
 /// The emulator's character screen.
 pub const SCREEN_COLS: u32 = 80;
 pub const SCREEN_ROWS: u32 = 32;

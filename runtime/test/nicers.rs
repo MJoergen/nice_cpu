@@ -2,8 +2,8 @@
 // prints a line with core::fmt, echoes the console input in upper case
 // until it ends, checks that pollc then finds the end, checks the counters
 // as libc/test/nice.c does, and reads back what it wrote to the screen,
-// the palette and a frame of the bitmap mode, the sprites' words, and the
-// keys held down.
+// the palette and a frame of the bitmap mode, the sprites' words, the
+// keys held down, and the word of random numbers.
 // main returns the number of bytes it read, 4 with test/nicers.input.
 #![no_std]
 
@@ -105,6 +105,12 @@ pub extern "C" fn main() -> i32 {
         nice::key_down(nice::KEY_LEFT as u8),
         nice::key_down(nice::KEY_RIGHT as u8)
     );
+
+    // The word of random numbers (DEVICES.md §15): two reads differ, and
+    // are not 0. On the cores of hdl/ the word is memory: false.
+    let r1 = nice::random();
+    let r2 = nice::random();
+    println!("{}", r1 != 0 && r2 != 0 && r1 != r2);
     n
 }
 

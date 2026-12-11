@@ -2,8 +2,8 @@
 // prints a line with std.fmt, echoes the console input in upper case until
 // it ends, checks that pollc then finds the end, checks the counters as
 // libc/test/nice.c does, and reads back what it wrote to the screen, and
-// the palette and a frame of the bitmap mode, the sprites' words, and the
-// keys held down.
+// the palette and a frame of the bitmap mode, the sprites' words, the
+// keys held down, and the word of random numbers.
 // main returns the number of bytes it read, 4 with test/nicezig.input.
 const nice = @import("nice");
 
@@ -64,5 +64,11 @@ export fn main() i32 {
     const present = nice.keysPresent();
     nice.poke(nice.keys + nice.key_left / 32, @as(u32, 1) << nice.key_left % 32);
     nice.print("{} {} {}\n", .{ present, nice.keyDown(nice.key_left), nice.keyDown(nice.key_right) });
+
+    // The word of random numbers (DEVICES.md §15): two reads differ, and
+    // are not 0. On the cores of hdl/ the word is memory: false.
+    const r1 = nice.random();
+    const r2 = nice.random();
+    nice.print("{}\n", .{r1 != 0 and r2 != 0 and r1 != r2});
     return n;
 }

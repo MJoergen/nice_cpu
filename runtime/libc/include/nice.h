@@ -51,6 +51,13 @@ unsigned long long nice_clock(unsigned *usec);
 int nice_clock_isset(void);
 void nice_clock_set(unsigned long long sec, unsigned usec);
 
+// The word of random numbers (DEVICES.md §15), C only as well: 32 bits
+// that cannot be predicted, never 0, or 0 on a system without the
+// generator, where a program falls back to the clock. rand() does not
+// seed itself from it: a program that wants other numbers on each run
+// calls srand(nice_random()). getentropy() of unistd.h fills a buffer.
+unsigned nice_random(void);
+
 // The emulator's 80x32 character screen. nice_screen_put writes c, the
 // character in bits 7..0 and its color above, to a column, 0 to 79, of a
 // row, 0 to 31. nice_screen_clear writes NICE_SCREEN_BLANK, a blank in
@@ -152,7 +159,7 @@ int nice_key_down(int id);
 #define NICE_ATTR_BLINK 0x00100000u
 #define NICE_ATTR_MASK 0x00100100u
 
-// The devices' addresses and bits (DEVICES.md §1, §3, §10), for nice.c. The
+// The devices' addresses and bits (DEVICES.md §1, §3, §10, §15), for nice.c. The
 // console is read here; it is written through nice_putc.
 #define NICE_CONSOLE 0xFFFFFF00u
 #define NICE_CONSOLE_BYTE 0x100u
@@ -167,6 +174,7 @@ int nice_key_down(int id);
 #define NICE_CLOCK_SEC_LO 0xFFFFFF47u
 #define NICE_CLOCK_SEC_HI 0xFFFFFF48u
 #define NICE_CLOCK_STATUS 0xFFFFFF49u
+#define NICE_RANDOM 0xFFFFFF52u
 #define NICE_SCREEN 0xFFFF0000u
 // The screen's mode word (DEVICES.md §1.10): write NICE_MODE_CHUNKY and read
 // it back, to find out whether the system has 160x128 pixels, one word each

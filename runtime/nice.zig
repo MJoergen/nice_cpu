@@ -113,6 +113,14 @@ pub fn instructions() u64 {
     return nice_instructions();
 }
 
+/// The word of random numbers (doc/DEVICES.md §15): 32 bits that cannot
+/// be predicted, never 0, or 0 on a system without the generator.
+pub const random_word: u32 = 0xFFFFFF52;
+
+pub fn random() u32 {
+    return peek(random_word);
+}
+
 /// The emulator's character screen.
 pub const screen_cols = 80;
 pub const screen_rows = 32;

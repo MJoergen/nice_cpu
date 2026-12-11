@@ -91,6 +91,12 @@ void nice_clock_set(unsigned long long sec, unsigned usec)
     nice_poke(NICE_CLOCK_USEC, usec);
 }
 
+// A read of RANDOM has no side effect, so it needs no order.
+unsigned nice_random(void)
+{
+    return nice_peek(NICE_RANDOM);
+}
+
 void nice_screen_put(int col, int row, int c)
 {
     nice_poke(NICE_SCREEN + (unsigned)row * NICE_SCREEN_COLS + (unsigned)col, (unsigned)c);

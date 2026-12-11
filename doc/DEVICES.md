@@ -1272,3 +1272,4 @@ To take a seed, with the clock where the system has no generator:
                     CMP     R1, 0
             ?Z      MOVE    R1, @TIME_LO
 
+The C library's `nice_random()` and `getentropy()` read the word ([runtime README](../runtime/README.md#c-library)).

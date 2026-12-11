@@ -50,11 +50,24 @@ The others pin the tagged commit.
 `nicebuild.py --entries ADDR` builds C, Zig, or Rust functions into
 routines that a program which is already running loads beside itself
 and calls (#246), as the BASIC of NiceMonMEGA65 calls machine code
-with `USR`. The debug link stays version `0x10`.
+with `USR`. A sprite may be mirrored, magnified, and drawn behind the
+foreground of the screen (#232). The debug link stays version `0x10`.
 
 **Specification and documents**
 
-- ISA.md and DEVICES.md are unchanged.
+- ISA.md is unchanged.
+- DEVICES.md §13 has five bits of a sprite's control word (#232):
+  mirror x and y in bits 8 and 9, magnify x and y in bits 10 and 11,
+  and behind in bit 12. A control word keeps bits 31, 12..8, and 6..0.
+  A magnified sprite covers 64 columns or rows of the grid. A sprite
+  behind is in front of the screen's backdrop and behind its
+  foreground: a character's glyph, a chunky pixel of a color that is
+  not 0, or a bitmap pixel that is not 0. At each pixel the sprite in
+  front decides, so where the foreground hides it, the sprites behind
+  it do not show either. A program finds the bits by writing a control
+  word and reading it back. §8 says that a board may have the sprites
+  without the bits, as NiceMonMEGA65 has (MJoergen/NiceMonMEGA65#205).
+- doc/review/decisions.md has what #232 decided against.
 - runtime/ABI.md has "Routines for a host" (#246): the table of
   entries, one word for each function, the start of a wasm module at
   the first call after a load, and what `exit`, a trap, and the output
@@ -87,6 +100,21 @@ with `USR`. The debug link stays version `0x10`.
 
 - The message for a file that loads no word at 0 names the routines
   of `nicebuild.py --entries` too, which run after their host (#246).
+- A sprite's control word keeps bits 12..8, and the window, `--snap`,
+  and `--frames` draw them: mirrored, magnified, and behind the
+  foreground of each mode (#232). A program of `V3.3` that writes 0 in
+  these bits sees no change.
+
+**Runtime (`runtime/`)**
+
+- `nice_sprite_show` ORs its bitmap number into the control word
+  unmasked (#232), so a program passes the bits with it, such as
+  `nice_sprite_show(3, 5 | NICE_SPRITE_MIRROR_X)`, and the system
+  keeps those that it has. It takes 4 steps, one fewer. `nice.h`,
+  `nice.zig`, and `nice.rs` name the bits: `NICE_SPRITE_MIRROR_X`,
+  `NICE_SPRITE_MIRROR_Y`, `NICE_SPRITE_MAGNIFY_X`,
+  `NICE_SPRITE_MAGNIFY_Y`, and `NICE_SPRITE_BEHIND`, in the style of
+  each.
 
 ## V3.3 (2026-12-10)
 

@@ -575,3 +575,26 @@ proposed again. The open items are the
     after a build that worked, and entry i is at ADDR + i by rule.
   - A fixed address for data that a host and its routines share. A
     function returns the address of a buffer instead.
+- **Other bits and kinds of sprites** (#232), than mirror x and y,
+  magnify x and y, and behind, in bits 12..8 of the control word:
+  - Sprites of 16×16 pixels of 4 bits, four images to a bitmap. They
+    show nothing that a sprite of 32×32 with transparent pixels
+    around it does not show.
+  - Sprites of 64×64 pixels of 4 bits, four bitmaps to an image. Four
+    sprites show the same, and a magnified sprite shows it at half
+    the detail. On a board it is as wide as a magnified sprite, so one
+    that is magnified too, 128 columns, would break the rule of no
+    limit on a row.
+  - Sprites of 16×16 pixels of a color each, QNICE-FPGA's second kind.
+    A board's line buffers would hold colors of 24 bits, and its pixels
+    would pass by the palette. 8 bits a pixel from the palette of the
+    bitmap mode, #248, gives more colors on four times the pixels.
+  - Two layers of sprites, those behind the foreground and those in
+    front, each in the order of the numbers. A board would need a
+    second pair of line buffers. The rule of DEVICES.md §13.2, where
+    the sprite in front decides, is QNICE-FPGA's.
+  - A limit of magnified sprites on a row, in place of a board's wider
+    drawing. The emulator would have to count them to show what a
+    board shows.
+  - A bit of the mode word that tells whether the system has the bits.
+    A control word tells it, read back after a write.

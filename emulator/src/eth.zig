@@ -12,8 +12,8 @@ const std = @import("std");
 /// The first of the 16 words of the port.
 pub const base: u32 = 0xFFFF_FFC0;
 
-/// The frames the queue holds, on every system.
-pub const queue_len = 4;
+/// The chunks of 8 words of the queue, on every system.
+pub const queue_chunks = 256;
 /// The shortest and the longest frame, in bytes, without the FCS.
 pub const min_len = 14;
 pub const max_len = 1514;
@@ -47,20 +47,24 @@ pub const Line = struct {
     frame: []const u8,
 };
 
-/// A frame in the queue: its length in bytes, and its words with the
-/// offset, as `ETH_BUF0`-`7` read them.
-const Frame = struct {
-    len: u16,
-    words: [buf_words]u32,
-};
+/// The chunks that a frame of `len` bytes takes in the queue, with its 2
+/// bytes of offset.
+pub fn frameChunks(len: usize) usize {
+    return (len + 33) / 32;
+}
 
 pub const Eth = struct {
     enabled: bool = false,
     /// Bit 3 of `ETH_CSR`: no frame to everyone enters the queue.
     no_broadcasts: bool = false,
-    queue: [queue_len]Frame = undefined,
-    head: u2 = 0,
-    count: u3 = 0,
+    /// The queue: the frames lie one after the other from the chunk
+    /// `head`, around the end, each from a chunk of its own, with its words
+    /// as `ETH_BUF0`-`7` read them. `used` chunks hold frames, and the
+    /// length of each is in `lens` by its first chunk.
+    queue: [queue_chunks][8]u32 = undefined,
+    lens: [queue_chunks]u16 = undefined,
+    head: u8 = 0,
+    used: u16 = 0,
     dropped: u32 = 0,
     chunk: u6 = 0,
     /// Bit 8 of `ETH_CHUNK`: the send buffer is selected.
@@ -80,7 +84,7 @@ pub const Eth = struct {
         self.enabled = false;
         self.no_broadcasts = false;
         self.head = 0;
-        self.count = 0;
+        self.used = 0;
         self.dropped = 0;
         self.chunk = 0;
         self.tx_sel = false;
@@ -89,9 +93,9 @@ pub const Eth = struct {
     /// The value a data read of word `i` returns. Reads have no side effect.
     pub fn read(self: *const Eth, i: u4) u32 {
         return switch (i) {
-            0 => @as(u32, @intFromBool(self.enabled)) | @as(u32, @intFromBool(self.count != 0)) << 1 |
+            0 => @as(u32, @intFromBool(self.enabled)) | @as(u32, @intFromBool(self.used != 0)) << 1 |
                 @as(u32, @intFromBool(self.no_broadcasts)) << 3,
-            1 => if (self.count != 0) self.queue[self.head].len else 0,
+            1 => if (self.used != 0) self.lens[self.head] else 0,
             3 => self.chunk | @as(u32, @intFromBool(self.tx_sel)) << 8,
             4 => self.dropped,
             8...15 => self.bufWord(i - 8),
@@ -101,9 +105,9 @@ pub const Eth = struct {
 
     fn bufWord(self: *const Eth, k: u4) u32 {
         if (self.chunk >= chunks) return 0;
-        const n = @as(usize, self.chunk) * 8 + k;
-        if (self.tx_sel) return self.tx[n];
-        return if (self.count != 0) self.queue[self.head].words[n] else 0;
+        if (self.tx_sel) return self.tx[@as(usize, self.chunk) * 8 + k];
+        if (self.used == 0) return 0;
+        return self.queue[self.head +% self.chunk][k];
     }
 
     /// A write of `value` to word `i`, with the station's registers `st`.
@@ -119,12 +123,13 @@ pub const Eth = struct {
                 self.enabled = false;
                 self.no_broadcasts = value & 8 != 0;
                 self.head = 0;
-                self.count = 0;
+                self.used = 0;
                 self.dropped = 0;
             },
-            1 => if (self.count != 0) {
-                self.head +%= 1;
-                self.count -= 1;
+            1 => if (self.used != 0) {
+                const n: u8 = @intCast(frameChunks(self.lens[self.head]));
+                self.head +%= n;
+                self.used -= n;
             },
             2 => if (self.enabled and value >= min_len and value <= max_len) {
                 var bytes: [max_len]u8 = undefined;
@@ -162,14 +167,17 @@ pub const Eth = struct {
         if (self.serve(frame, st)) return;
         if (!self.enabled) return;
         if (self.no_broadcasts and dest == broadcast) return;
-        if (self.count == queue_len) {
+        const n = frameChunks(frame.len);
+        if (n > queue_chunks - self.used) {
             self.dropped +%= 1;
             return;
         }
-        const q = &self.queue[self.head +% @as(u2, @truncate(self.count))];
-        q.len = @intCast(frame.len);
-        toWords(frame, &q.words);
-        self.count += 1;
+        const tail = self.head +% @as(u8, @truncate(self.used));
+        var words: [buf_words]u32 = undefined;
+        toWords(frame, &words);
+        for (0..n) |c| self.queue[tail +% @as(u8, @intCast(c))] = words[c * 8 ..][0..8].*;
+        self.lens[tail] = @intCast(frame.len);
+        self.used += @intCast(n);
     }
 
     /// Serve `frame` if the station keeps it: an ARP request for its IP
@@ -380,6 +388,20 @@ test "the layout of a frame in the buffer (DEVICES §7)" {
     try testing.expectEqualSlices(u8, f, fromWords(&words, f.len, &out));
 }
 
+/// Check that the frame at the head of the queue is `frame`: its length,
+/// and every word of its chunks that holds a byte of it.
+fn expectHead(eth: *Eth, frame: []const u8) !void {
+    try testing.expectEqual(frame.len, eth.read(1));
+    var words: [buf_words]u32 = undefined;
+    toWords(frame, &words);
+    const save = eth.chunk;
+    for (0..(frame.len + 2 + 3) / 4) |w| {
+        eth.write(3, @intCast(w / 8), test_st);
+        try testing.expectEqual(words[w], eth.read(@intCast(8 + w % 8)));
+    }
+    eth.write(3, save, test_st);
+}
+
 test "the queue: enable, receive, release, drop, and disable (DEVICES §7)" {
     var eth: Eth = .{};
     var buf: [max_len]u8 = undefined;
@@ -388,18 +410,12 @@ test "the queue: enable, receive, release, drop, and disable (DEVICES §7)" {
     try testing.expectEqual(0, eth.read(4));
     eth.write(0, 1, test_st);
     try testing.expectEqual(1, eth.read(0));
-    for (0..6) |n| eth.receive(testFrame(&buf, if (n == 5) broadcast else test_st.mac, 60 + n, @intCast(n)), test_st);
+    for (0..3) |n| eth.receive(testFrame(&buf, if (n == 2) broadcast else test_st.mac, 60 + n, @intCast(n)), test_st);
     eth.receive(testFrame(&buf, 0x0200_0000_0099, 60, 0), test_st); // another MAC address: not counted
     try testing.expectEqual(0b11, eth.read(0));
-    try testing.expectEqual(2, eth.read(4));
-    for (0..4) |n| {
-        try testing.expectEqual(60 + n, eth.read(1));
-        try testing.expectEqual(0x0001_88B5, eth.read(11));
-        eth.write(3, 0, test_st);
-        eth.write(3, 1, test_st);
-        // Word 8 is bytes 30 to 33 of the frame, 16 to 19 of the payload.
-        try testing.expectEqual((n + 16) << 24 | (n + 17) << 16 | (n + 18) << 8 | (n + 19), eth.read(8));
-        eth.write(3, 0, test_st);
+    try testing.expectEqual(0, eth.read(4));
+    for (0..3) |n| {
+        try expectHead(&eth, testFrame(&buf, if (n == 2) broadcast else test_st.mac, 60 + n, @intCast(n)));
         eth.write(1, 0, test_st);
     }
     try testing.expectEqual(0, eth.read(1));
@@ -411,6 +427,55 @@ test "the queue: enable, receive, release, drop, and disable (DEVICES §7)" {
     try testing.expectEqual(0, eth.read(0));
     try testing.expectEqual(0, eth.read(1));
     try testing.expectEqual(0, eth.read(4));
+}
+
+test "the queue in chunks: full, a frame that fits, and the wrap (DEVICES §7)" {
+    try testing.expectEqual(1, frameChunks(14));
+    try testing.expectEqual(1, frameChunks(30));
+    try testing.expectEqual(2, frameChunks(31));
+    try testing.expectEqual(2, frameChunks(62));
+    try testing.expectEqual(3, frameChunks(66));
+    try testing.expectEqual(18, frameChunks(566));
+    try testing.expectEqual(48, frameChunks(1503));
+    try testing.expectEqual(48, frameChunks(max_len));
+    var eth: Eth = .{};
+    var buf: [max_len]u8 = undefined;
+    eth.write(0, 1, test_st);
+    // 5 frames of the longest take 240 chunks, and a sixth is dropped.
+    for (0..6) |n| eth.receive(testFrame(&buf, test_st.mac, max_len, @intCast(n)), test_st);
+    try testing.expectEqual(240, eth.used);
+    try testing.expectEqual(1, eth.read(4));
+    for (0..2) |n| {
+        try expectHead(&eth, testFrame(&buf, test_st.mac, max_len, @intCast(n)));
+        eth.write(1, 0, test_st);
+    }
+    // 112 chunks free, from chunk 240: frame 8 lies around the end.
+    eth.receive(testFrame(&buf, test_st.mac, max_len, 8), test_st);
+    eth.receive(testFrame(&buf, test_st.mac, max_len, 10), test_st);
+    try testing.expectEqual(16, queue_chunks - eth.used);
+    eth.receive(testFrame(&buf, test_st.mac, max_len, 11), test_st); // does not fit
+    eth.receive(testFrame(&buf, test_st.mac, 494, 9), test_st); // 16 chunks: fits
+    try testing.expectEqual(queue_chunks, eth.used);
+    eth.receive(testFrame(&buf, test_st.mac, 14, 12), test_st); // 1 chunk: does not fit
+    try testing.expectEqual(3, eth.read(4));
+    for ([_]u8{ 2, 3, 4, 8, 10 }) |n| {
+        try expectHead(&eth, testFrame(&buf, test_st.mac, max_len, n));
+        eth.write(1, 0, test_st);
+    }
+    try expectHead(&eth, testFrame(&buf, test_st.mac, 494, 9));
+    eth.write(3, 48, test_st); // chunk 48 reads 0
+    try testing.expectEqual(0, eth.read(8));
+    eth.write(3, 0, test_st);
+    eth.write(1, 0, test_st);
+    try testing.expectEqual(0, eth.used);
+    // 256 frames of 14 bytes fill the queue.
+    for (0..257) |n| eth.receive(testFrame(&buf, test_st.mac, 14 + n % 17, @truncate(n)), test_st);
+    try testing.expectEqual(4, eth.read(4));
+    for (0..256) |n| {
+        try expectHead(&eth, testFrame(&buf, test_st.mac, 14 + n % 17, @truncate(n)));
+        eth.write(1, 0, test_st);
+    }
+    try testing.expectEqual(1, eth.read(0));
 }
 
 test "no broadcasts: bit 3 of ETH_CSR (DEVICES §7)" {
@@ -434,18 +499,19 @@ test "no broadcasts: bit 3 of ETH_CSR (DEVICES §7)" {
     };
     eth.receive(&arp, test_st);
     try testing.expectEqual(1, sink.frames.items.len);
-    eth.receive(testFrame(&buf, test_st.mac, 63, 0), test_st);
-    eth.receive(testFrame(&buf, test_st.mac, 64, 0), test_st);
-    try testing.expectEqual(4, eth.count);
+    // 4 chunks, 240 more, and 12 more fill the queue.
+    for (0..5) |_| eth.receive(testFrame(&buf, test_st.mac, max_len, 0), test_st);
+    eth.receive(testFrame(&buf, test_st.mac, 366, 0), test_st);
+    try testing.expectEqual(queue_chunks, eth.used);
     eth.receive(testFrame(&buf, broadcast, 65, 0), test_st); // a full queue: not counted either
     try testing.expectEqual(0, eth.read(4));
     eth.receive(testFrame(&buf, test_st.mac, 66, 0), test_st);
     try testing.expectEqual(1, eth.read(4));
     eth.write(0, 1, test_st); // a write of 1 clears it
     try testing.expectEqual(0b0011, eth.read(0));
-    eth.write(1, 0, test_st);
-    eth.receive(testFrame(&buf, broadcast, 67, 0), test_st);
-    try testing.expectEqual(4, eth.count);
+    eth.write(1, 0, test_st); // 2 chunks free
+    eth.receive(testFrame(&buf, broadcast, 60, 0), test_st);
+    try testing.expectEqual(queue_chunks, eth.used);
     eth.write(0, 8, test_st); // a disable keeps bit 3 too
     try testing.expectEqual(0b1000, eth.read(0));
     eth.reset();
@@ -567,7 +633,7 @@ test "the station: ARP, ping, the link's TCP, and an IP address of 0 (DEVICES §
     st0.ip = 0;
     eth.receive(&arp, st0);
     eth.receive(&ping, st0);
-    try testing.expectEqual(2, eth.count);
+    try testing.expectEqual(frameChunks(42) + frameChunks(46), eth.used);
     try testing.expectEqual(2, sink.frames.items.len);
 }
 

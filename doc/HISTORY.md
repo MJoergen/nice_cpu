@@ -1533,3 +1533,16 @@ seven runs of `make timing-spread UNIT=fpu` left 0.919, 1.014, and
 0.707, 0.831, and 1.024 ns in the `timing` flow, and 4 and 1 of the 7
 met the budget. The FPU took 11035 LUTs, 2977 registers, and 5 DSPs,
 where 11029, 2949, and 8 now.
+
+## The queue of Ethernet frames
+
+Until V3.4, the queue of the port for Ethernet frames (DEVICES.md §7)
+held 4 frames, on every system: a RAM of 4 slots of 512 words, a frame
+in each from word 0 of its slot. A frame of 60 bytes used 16 words of
+its 512. A frame that found 4 frames waiting was dropped and counted at
+`rx_start_i`, and every frame to `FF:FF:FF:FF:FF:FF` that the station
+did not serve went to the program. #250 made the same RAM 256 chunks
+of 8 words, which hold 5 frames of the longest or 128 of the shortest,
+and added bit 3 of `ETH_CSR`, which keeps out the broadcasts.
+NiceMonMEGA65's monitor announced 4096 bytes of window over all its
+connections, as 4 frames held no more.

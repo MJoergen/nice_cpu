@@ -635,3 +635,24 @@ proposed again. The open items are the
   alone, with its test and its proof, and a board gets it with the
   core. A port to the station would go through five files of
   NiceMonMEGA65, and through `sim/eth_sim.vhd`.
+- **More slots in the queue of Ethernet frames** (#250), instead of the
+  same RAM in chunks:
+  - 16 slots of 512 words on every system. They are eight block RAMs,
+    and the Nexys4DDR has none to spare: NiceMonMEGA65 uses 134 of its
+    135 tiles there, and 277 of 365 on the R6.
+  - A number of slots that the system chooses, with a generic, a
+    register `ETH_QUEUE` at `0xFFFFFFC5`, and an option `--eth-queue`.
+    It gives the Nexys4DDR nothing, costs the R6 6 tiles more for 16
+    slots or 14 for 32, and makes the emulator match a board only with
+    the right option.
+  - The frames that a busy server leaves are small, and a slot holds
+    each in 512 words. In chunks, the two block RAMs hold 128 of them.
+- **Frames packed by the word** (#250), not from a chunk each. The read
+  address would be a sum that takes in the bus's address bits, on the
+  path from the bus to the RAM. By the chunk, they are joined on as
+  before, and a frame of 60 bytes takes 16 words either way.
+- **Room for the longest frame before any frame enters** (#250), as the
+  port learns a frame's length only at its end. It is one comparison
+  fewer, but holds 105 frames of 60 bytes where the rule "if it fits"
+  holds 128, and a program expects that rule.
+

@@ -598,3 +598,21 @@ proposed again. The open items are the
     board shows.
   - A bit of the mode word that tells whether the system has the bits.
     A control word tells it, read back after a write.
+- **Other ways to the attributes of the text** (#245), than bit 9 of
+  the mode word and the lowest bit of each blue:
+  - The 3 bits of a blue made a byte, `b<<5 | b<<2 | b>>1`. A VGA of
+    4 bits a channel, as the Nexys4DDR's, cannot show those bytes, and
+    each color would leave the rule of DEVICES.md §1.1 that a component
+    n is the byte `n × 0x11`. The 4 bits `b<<1 | b>>2` keep the rule.
+  - The blue left as it is, its lowest bit both color and attribute.
+    White without the underline would show as blue `0xEE`.
+  - A word of attributes beside each character, or a second screen of
+    them. Each character would take two stores, and a board would
+    need more memory.
+  - The named colors changed to a blue of `0xE`, so that none has the
+    bits. Every program would show its blue `0xEE` where `0xFF`
+    without the attributes. The blank of the screen alone changed,
+    which shows its foreground only under a cursor.
+  - The attributes on the Nexys4DDR. Its mode word reads 0 and takes
+    no write, and a word that keeps one bit there would be a new
+    register.

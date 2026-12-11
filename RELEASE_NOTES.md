@@ -51,7 +51,9 @@ The others pin the tagged commit.
 routines that a program which is already running loads beside itself
 and calls (#246), as the BASIC of NiceMonMEGA65 calls machine code
 with `USR`. A sprite may be mirrored, magnified, and drawn behind the
-foreground of the screen (#232). The debug link stays version `0x10`.
+foreground of the screen (#232). Bit 9 of the screen's mode word
+turns on an underline and a blink for each character of the text
+(#245). The debug link stays version `0x10`.
 
 **Specification and documents**
 
@@ -68,6 +70,19 @@ foreground of the screen (#232). The debug link stays version `0x10`.
   word and reading it back. §8 says that a board may have the sprites
   without the bits, as NiceMonMEGA65 has (MJoergen/NiceMonMEGA65#205).
 - doc/review/decisions.md has what #232 decided against.
+- DEVICES.md §1.1 has the attributes of the text (#245). With bit 9
+  of the mode word, in the text mode, bit 8 of a screen word, the
+  lowest bit of the foreground's blue, underlines the character, in
+  rows 28 and 29 of its cell, and bit 20, the lowest bit of the
+  background's blue, makes it blink with the cursor, showing only its
+  background in the off half. The blue of each color is then its top
+  3 bits b, shown as the 4 bits `b<<1 | b>>2`, so that `0xE` and
+  `0xF` are both full. §1.4 has the cursor on a blinking cell, §1.10
+  the bit, which the word keeps with every mode and with the sprites,
+  and §13.2 the underline as foreground that hides a sprite behind. A
+  program finds the attributes by writing `0x200` and reading it back.
+  §8 says that NiceMonMEGA65 has them on the MEGA65 from its `V3.4`
+  (MJoergen/NiceMonMEGA65#202), and the Nexys4DDR not.
 - runtime/ABI.md has "Routines for a host" (#246): the table of
   entries, one word for each function, the start of a wasm module at
   the first call after a load, and what `exit`, a trap, and the output
@@ -104,6 +119,13 @@ foreground of the screen (#232). The debug link stays version `0x10`.
   and `--frames` draw them: mirrored, magnified, and behind the
   foreground of each mode (#232). A program of `V3.3` that writes 0 in
   these bits sees no change.
+- The mode word keeps bit 9, and the window, `--snap`, and `--frames`
+  draw the attributes of the text (#245): `--snap` draws the blinking
+  cells in the on half, as the cursor, and `--frames` blinks them with
+  the cursor. With them on, `--color` starts each escape with a
+  reset, and has SGR 4 for an underlined character and 5 for a
+  blinking one. A program of `V3.3` that writes `0x200` to the mode
+  word reads 0 there, and here `0x200`.
 
 **Runtime (`runtime/`)**
 
@@ -115,6 +137,16 @@ foreground of the screen (#232). The debug link stays version `0x10`.
   `NICE_SPRITE_MIRROR_Y`, `NICE_SPRITE_MAGNIFY_X`,
   `NICE_SPRITE_MAGNIFY_Y`, and `NICE_SPRITE_BEHIND`, in the style of
   each.
+- `colors.nasm`, `nice.h`, `nice.zig`, and `nice.rs` name the
+  attributes of DEVICES.md §1.1 (#245): `NICE_ATTR_UNDERLINE`,
+  `NICE_ATTR_BLINK`, and `NICE_ATTR_MASK`, and the last three the bit
+  of the mode word, `NICE_MODE_ATTRS`, in the style of each. The
+  colors with a blue of `0xF` have the attributes' bits set.
+- The blank of the screen, `NICE_SCREEN_BLANK`, which
+  `nice_screen_clear` writes, is `0x000FFE20`, where `0x000FFF20`
+  (#245): white on black without the underline. Its foreground shows
+  only under a cursor, as blue `0xEE` where `0xFF`, and as `0xFF` with
+  the attributes on.
 
 ## V3.3 (2026-12-10)
 

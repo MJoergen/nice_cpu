@@ -62,8 +62,9 @@ int main(void)
     fails += nice_peek(NICE_SCREEN + 1) != 0;
     fails += nice_peek(NICE_SCREEN + NICE_BITMAP_WORDS - 1) != 0xDD000000;
 
-    // The sprites, as runtime/test/sprites.nasm sets them, but for a mode
-    // word that has no mode, which the cores of hdl/ keep.
+    // The sprites, as runtime/test/sprites.nasm sets them, but with the
+    // bits mirror x and behind alone, and for a mode word that has no
+    // mode, which the cores of hdl/ keep.
     static unsigned bitmap[NICE_SPRITE_BITMAP_WORDS];
     static unsigned colors[16];
     bitmap[0] = 0x12345678;
@@ -75,11 +76,11 @@ int main(void)
     nice_sprite_bitmap(5, bitmap);
     nice_sprite_palette(127, colors);
     nice_sprite_move(127, -8, 511);
-    nice_sprite_show(127, 5);
+    nice_sprite_show(127, 5 | NICE_SPRITE_MIRROR_X | NICE_SPRITE_BEHIND);
     nice_sprite_show(0, 1);
     nice_sprite_hide(0);
     fails += nice_peek(NICE_SPRITES + 254) != 0x01FFFFF8;
-    fails += nice_peek(NICE_SPRITES + 255) != 0x80000005;
+    fails += nice_peek(NICE_SPRITES + 255) != 0x80001105;
     fails += nice_peek(NICE_SPRITES + 1) != 0;
     fails += nice_peek(NICE_SPRITE_PALETTES + 16 * 127 + 15) != 0xFF0000;
     fails += nice_peek(NICE_SPRITE_BITMAPS + 128 * 5) != 0x12345678;

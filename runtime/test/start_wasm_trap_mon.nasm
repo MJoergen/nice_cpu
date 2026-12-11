@@ -15,7 +15,7 @@
 ; the handler is entered by a jump too. ___wasm_start is 0x8011, main
 ; 0x8012-0x8018, and lib.nasm follows, with ___wasm_trap at 0x8019, so
 ; PC = 0x801A. The report's calls push at 0xFFFFFEFE, and the last one, of
-; nice_putc for the newline, leaves 0x81E5 there, the address after it.
+; nice_putc for the newline, leaves 0x81E3 there, the address after it.
 ;
 ; Steps: 5 in the stand-in, 6 to the call of ___wasm_start, 1 in it, 2 for
 ; the pops, the jump to main, and 3 in main = 18 up to the jump to the

@@ -143,7 +143,7 @@ void nice_sprite_move(int n, int x, int y)
 
 void nice_sprite_show(int n, int b)
 {
-    nice_poke(NICE_SPRITES + 2 * n + 1, NICE_SPRITE_SHOW | ((unsigned)b & 0x7F));
+    nice_poke(NICE_SPRITES + 2 * n + 1, NICE_SPRITE_SHOW | (unsigned)b);
 }
 
 void nice_sprite_hide(int n)

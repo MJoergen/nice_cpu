@@ -141,8 +141,9 @@ pub const palette: u32 = 0xFFFD2000;
 pub const frames: u32 = 0xFFFFFF10;
 /// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
 /// each mode. Sprite n's position is at `sprites` + 2n, x in bits 15..0
-/// and y in bits 31..16, and its control word after it: `sprite_show` and
-/// the number of its bitmap. Color i of its palette is at
+/// and y in bits 31..16, and its control word after it: `sprite_show`, the
+/// bits of §13.1 from `sprite_mirror_x` to `sprite_behind`, and the number
+/// of its bitmap. Color i of its palette is at
 /// `sprite_palettes` + 16n + i, and row r of bitmap b at
 /// `sprite_bitmaps` + 128b + 4r.
 pub const mode_sprites: u32 = 0x100;
@@ -150,6 +151,11 @@ pub const sprites: u32 = 0xFFFD0000;
 pub const sprite_palettes: u32 = 0xFFFD1000;
 pub const sprite_bitmaps: u32 = 0xFFFD4000;
 pub const sprite_show: u32 = 0x80000000;
+pub const sprite_mirror_x: u32 = 0x100;
+pub const sprite_mirror_y: u32 = 0x200;
+pub const sprite_magnify_x: u32 = 0x400;
+pub const sprite_magnify_y: u32 = 0x800;
+pub const sprite_behind: u32 = 0x1000;
 pub const sprite_count = 128;
 pub const sprite_size = 32;
 pub const sprite_bitmap_words = 128;
@@ -257,7 +263,9 @@ pub fn spriteMove(n: u32, x: i32, y: i32) void {
     nice_sprite_move(@intCast(n), x, y);
 }
 
-/// Shows sprite n with bitmap b, 0 to 127.
+/// Shows sprite n with bitmap b, 0 to 127, ORed with the bits from
+/// `sprite_mirror_x` to `sprite_behind`, which the system keeps if it has
+/// them.
 pub fn spriteShow(n: u32, b: u32) void {
     nice_sprite_show(@intCast(n), @intCast(b));
 }

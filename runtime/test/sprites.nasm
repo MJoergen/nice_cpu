@@ -14,15 +14,16 @@
 ; words of colors, i * 0x110000, to the palette of sprite 127, at
 ; 0xFFFD1000 + 16 * 127 = 0xFFFD17F0. nice_sprite_move puts sprite 127
 ; at x = -8 and y = 511: its position, 0xFFFD00FE, is 0x01FFFFF8.
-; nice_sprite_show shows it with bitmap 0x85, of which bits 6..0 count:
-; its control word, 0xFFFD00FF, is 0x80000005. Sprite 0 is shown with
+; nice_sprite_show shows it with 0x1F85, bitmap 5 with the five bits
+; 12..8 of the control word and bit 7, which the control word does not
+; keep: it is 0x80001F05 at 0xFFFD00FF. Sprite 0 is shown with
 ; bitmap 1 and then hidden: its words are 0 at the end.
 ;
 ; Steps, from the comments in lib.nasm. The start-up code is 4 steps,
 ; and main runs 27 instructions. The routines run 7 (sprites_on without
-; the sprites), 6 (with them), 164 (bitmap), 28 (palette), 6 (move), 5
-; twice (show), and 3 (hide): 224. HALT is one more: 4 + 27 + 224 + 1 =
-; 256 steps. R3 = 0x01FFFFF8, from the move. R14 = 0x09000000: Z from
+; the sprites), 6 (with them), 164 (bitmap), 28 (palette), 6 (move), 4
+; twice (show), and 3 (hide): 222. HALT is one more: 4 + 27 + 222 + 1 =
+; 254 steps. R3 = 0x01FFFFF8, from the move. R14 = 0x09000000: Z from
 ; the last DEC[M] of the palette's copy, as no later instruction sets
 ; the flags.
 ;
@@ -46,7 +47,7 @@ _main           MOVE    R1, 3
                 MOVE    R3, 511
                 CALL    _nice_sprite_move
                 MOVE    R1, 127
-                MOVE    R2, 0x85
+                MOVE    R2, 0x1F85
                 CALL    _nice_sprite_show
                 MOVE    R1, 0
                 MOVE    R2, 1

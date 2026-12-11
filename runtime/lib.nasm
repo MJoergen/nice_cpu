@@ -286,11 +286,11 @@ _nice_sprite_move
                 MOVE    @__nice.sprites[R1], R3
                 RET
 
-; nice_sprite_show: shows sprite R1 with bitmap R2, 0 to 127. 5 steps.
-; Uses R1 and R2.
+; nice_sprite_show: shows sprite R1 with bitmap R2, 0 to 127, ORed with
+; the bits 12..8 of the control word (DEVICES.md §13.1), which the system
+; keeps if it has them. 4 steps. Uses R1 and R2.
                 .ALIGN  2
 _nice_sprite_show
-                AND     R2, R2, 0x7F
                 OR      R2, R2, 0x80000000
                 ADD     R1, R1, R1
                 MOVE    @__nice.controls[R1], R2

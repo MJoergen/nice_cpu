@@ -146,7 +146,7 @@ Division by zero is undefined in C, so these routines may return any value for i
 | `void nice_palette_default(void)` | Loads the palette of the bitmap mode with the colors of RGB 3-3-2: pixel value v has the red of bits 7..5, the green of bits 4..2, and the blue of bits 1..0, each made a byte, n × 255 / 7 rounded for 3 bits and n × 85 for 2. |
 | `int nice_sprites_on(unsigned mode)` | Writes `mode` with bit 8 set to the mode word and reads it back. Returns 1 if the word kept it, so that the screen shows in `mode` with the sprites; or else writes `mode` alone, and returns 0, as the system has no sprites ([DEVICES.md §13.3](../doc/DEVICES.md#133-programs)). |
 | `void nice_sprite_move(int n, int x, int y)` | Puts sprite `n`, 0 to 127, at `x` and `y` on the grid of 640×512, bits 15..0 of each, with one store. |
-| `void nice_sprite_show(int n, int b)` | Shows sprite `n` with bitmap `b`, 0 to 127. |
+| `void nice_sprite_show(int n, int b)` | Shows sprite `n` with bitmap `b`, 0 to 127, ORed with the bits 12..8 of the control word, `NICE_SPRITE_MIRROR_X` to `NICE_SPRITE_BEHIND`, which the system keeps if it has them (DEVICES.md §13.1). |
 | `void nice_sprite_hide(int n)` | Hides sprite `n`. |
 | `void nice_sprite_bitmap(int b, const unsigned *bitmap)` | Copies the 128 words of `bitmap` to bitmap `b`, 0 to 127: 32 rows of 4 words, 8 pixels of 4 bits a word, the leftmost in bits 31..28. In assembly, `bitmap` is a word address. The C library's takes the address of a C array of `unsigned`. |
 | `void nice_sprite_palette(int n, const unsigned *colors)` | Copies the 16 colors of `colors`, `0x00RRGGBB`, to the palette of sprite `n`. Color 0 is copied too, though index 0 is transparent. In assembly, `colors` is a word address. |

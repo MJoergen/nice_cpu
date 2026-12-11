@@ -63,8 +63,9 @@ pub extern "C" fn main() -> i32 {
         nice::peek(SCREEN + nice::BITMAP_WORDS - 1)
     );
 
-    // The sprites, as runtime/test/sprites.nasm sets them, but for a mode
-    // word that has no mode, which the cores of hdl/ keep.
+    // The sprites, as runtime/test/sprites.nasm sets them, but with the
+    // bits mirror x and behind alone, and for a mode word that has no
+    // mode, which the cores of hdl/ keep.
     let on = nice::sprites_on(nice::MODE_TEXT);
     let mut bitmap = [0u32; nice::SPRITE_BITMAP_WORDS as usize];
     bitmap[0] = 0x1234_5678;
@@ -76,7 +77,7 @@ pub extern "C" fn main() -> i32 {
     }
     nice::sprite_palette(127, &colors);
     nice::sprite_move(127, -8, 511);
-    nice::sprite_show(127, 5);
+    nice::sprite_show(127, 5 | nice::SPRITE_MIRROR_X | nice::SPRITE_BEHIND);
     nice::sprite_show(0, 1);
     nice::sprite_hide(0);
     println!(

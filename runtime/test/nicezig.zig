@@ -34,8 +34,9 @@ export fn main() i32 {
     nice.bitmapCopy(frame);
     nice.print("{x} {x} {x} {x}\n", .{ nice.peek(nice.palette + 0x6D), nice.peek(nice.palette + 255), nice.peek(screen), nice.peek(screen + nice.bitmap_words - 1) });
 
-    // The sprites, as runtime/test/sprites.nasm sets them, but for a mode
-    // word that has no mode, which the cores of hdl/ keep.
+    // The sprites, as runtime/test/sprites.nasm sets them, but with the
+    // bits mirror x and behind alone, and for a mode word that has no
+    // mode, which the cores of hdl/ keep.
     const on = nice.spritesOn(nice.mode_text);
     var bitmap: [nice.sprite_bitmap_words]u32 = @splat(0);
     bitmap[0] = 0x12345678;
@@ -45,7 +46,7 @@ export fn main() i32 {
     for (&colors, 0..) |*c, i| c.* = @as(u32, @intCast(i)) * 0x110000;
     nice.spritePalette(127, &colors);
     nice.spriteMove(127, -8, 511);
-    nice.spriteShow(127, 5);
+    nice.spriteShow(127, 5 | nice.sprite_mirror_x | nice.sprite_behind);
     nice.spriteShow(0, 1);
     nice.spriteHide(0);
     nice.print("{} {x} {x} {x} {x} {x} {x} {x}\n", .{

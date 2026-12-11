@@ -113,6 +113,11 @@ ffff0674: 000ccc20 00033333 000ccc20 00044434 000ccc20 00055535 000ccc20 0006663
 ffff067c: 000ccc20 00077737 000ccc20 00088838 000ccc20 00099939 000ccc20 000aaa41
 ffff0684: 000ccc20 000bbb42 000ccc20 000ccc43 000ccc20 000ddd44 000ccc20 000eee45
 ffff068c: 000ccc20 000fff46 000ccc20 000ccc20
+ffffff87: 00000200
+ffff07a6: 000fff75 000fff6e 000fff64 000fff65 000fff72 000fff6c 000fff69 000fff6e
+ffff07ae: 000fff65 000ccc20 000ccc20 001ffe62 001ffe6c 001ffe69 001ffe6e 001ffe6b
+ffff07b6: 000ccc20 000ccc20 001fff62 001fff6f 001fff74 001fff68 000ccc20 000ccc20
+ffff07be: 000ccc20 000ff06f 000ff06e 000ff020 000ff020
 Screen:
 | nice_cpu      V9.9                            the 32-bit NICE CPU of B. Ulmann
 | F1 typewriter   F3 key codes   F5 charset   F7 counters   F9 comet   F11 board
@@ -137,16 +142,19 @@ Screen:
 |  F0                                        W  0 1 2 3 4 5 6 7 8 9 A B C D E F
 |
 |  R red   G green   B blue   Y yellow   C cyan   M magenta   W gray
+|
+|  A turns the attributes on and off:  underline  blink  both   on
+ffffff87: 00000000
 Screen:
 | nice_cpu      V9.9                            the 32-bit NICE CPU of B. Ulmann
 | F1 typewriter   F3 key codes   F5 charset   F7 counters   F9 comet   F11 board
 |
 |  Since reset, while the core runs
 |
-|    Time, h:mm:ss.hh                              0:00:00.08
-|    Microseconds                                       83312
-|    Cycles                                             83314
-|    Instructions                                       83316
+|    Time, h:mm:ss.hh                              0:00:00.09
+|    Microseconds                                       97113
+|    Cycles                                             97115
+|    Instructions                                       97117
 |    Clock in MHz, cycles per microsecond                   1
 |
 |  A prime sieve to 2048, run before each update
@@ -181,16 +189,16 @@ Screen:
 |
 |
 |     *
-ffff0050: 00afff20 00afff46 00afff31 00afff20 00afff74 00afff79 00afff70 00afff65
-ffff0058: 00afff77 00afff72 00afff69 00afff74 00afff65 00afff72 00afff20 00afff20
-ffff0060: 00afff20 00afff46 00afff33 00afff20 00afff6b 00afff65 00afff79 00afff20
-ffff0068: 00afff63 00afff6f 00afff64 00afff65 00afff73 00afff20 00afff20 00afff20
-ffff0070: 00afff46 00afff35 00afff20 00afff63 00afff68 00afff61 00afff72 00afff73
-ffff0078: 00afff65 00afff74 00afff20 00afff20 00afff20 00afff46 00afff37 00afff20
-ffff0080: 00afff63 00afff6f 00afff75 00afff6e 00afff74 00afff65 00afff72 00afff73
-ffff0088: 00afff20 00afff20 00afff20 00afff46 00afff39 00afff20 00afff63 00afff6f
-ffff0090: 00afff6d 00afff65 00afff74 00afff20 00afff20 fff00020 fff00046 fff00031
-ffff0098: fff00031 fff00020 fff00062 fff0006f fff00061 fff00072 fff00064 fff00020
+ffff0050: 00affe20 00affe46 00affe31 00affe20 00affe74 00affe79 00affe70 00affe65
+ffff0058: 00affe77 00affe72 00affe69 00affe74 00affe65 00affe72 00affe20 00affe20
+ffff0060: 00affe20 00affe46 00affe33 00affe20 00affe6b 00affe65 00affe79 00affe20
+ffff0068: 00affe63 00affe6f 00affe64 00affe65 00affe73 00affe20 00affe20 00affe20
+ffff0070: 00affe46 00affe35 00affe20 00affe63 00affe68 00affe61 00affe72 00affe73
+ffff0078: 00affe65 00affe74 00affe20 00affe20 00affe20 00affe46 00affe37 00affe20
+ffff0080: 00affe63 00affe6f 00affe75 00affe6e 00affe74 00affe65 00affe72 00affe73
+ffff0088: 00affe20 00affe20 00affe20 00affe46 00affe39 00affe20 00affe63 00affe6f
+ffff0090: 00affe6d 00affe65 00affe74 00affe20 00affe20 ffe00020 ffe00046 ffe00031
+ffff0098: ffe00031 ffe00020 ffe00062 ffe0006f ffe00061 ffe00072 ffe00064 ffe00020
 ffff01c2: 0000f050 0000f041 0000f053 0000f053
 ffff0212: 0000f050 0000f041 0000f053 0000f053
 ffff0262: 0000f050 0000f041 0000f053 0000f053
@@ -323,9 +331,9 @@ Screen:
 |  New MAC address:  0FF:2:3:4:5:6
 |  Hex digits and colons. RETURN writes it; ESC, CTRL-C, or RUN/STOP cancels.
 |  Not a MAC address: six bytes in hex with colons, the first one even.
-ffff0212: 000f0046 000f0041 000f0049 000f004c 000ccc20 000fff46 000fff46 000fff46
-ffff021a: 000fff46 000fff46 000fff46 000fff32 000fff33 000ccc20 000fff46 000fff46
-ffff0222: 000fff46 000fff46 000fff46 000fff46 000fff46 000fff46
+ffff0212: 000f0046 000f0041 000f0049 000f004c 000ccc20 000ffe46 000ffe46 000ffe46
+ffff021a: 000ffe46 000ffe46 000ffe46 000ffe32 000ffe33 000ccc20 000ffe46 000ffe46
+ffff0222: 000ffe46 000ffe46 000ffe46 000ffe46 000ffe46 000ffe46
 ffff0322: 000f0041 000f0020 000f0074 000f0065 000f0073 000f0074 000f0020 000f0066
 ffff032a: 000f0061 000f0069 000f006c 000f0065 000f0064 000f002e
 Screen:

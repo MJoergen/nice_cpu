@@ -7,7 +7,8 @@
 ; One demo runs at a time, and a function key switches to another: the
 ; menu in the second row of the screen lists them. A switch starts the demo
 ; afresh. F3 shows the bytes of each key, in hex and as characters, F5 the
-; 256 characters of the font and ramps of colors, F7 the performance
+; 256 characters of the font, ramps of colors, and the attributes of the
+; text, which its key A turns on and off, F7 the performance
 ; counters and those of a prime sieve, F9 is a game, the comet, and F11 is
 ; the board: it tests the RAM, the math unit, and the counters, and shows
 ; and sets the network station's addresses.
@@ -41,7 +42,8 @@
 ; F11 tests the RAM from RAM_LO, past them, up to 0xCFFF, below a
 ; monitor's stack and variables, which are at the top of the address
 ; space. So the demo writes no memory but these words, the screen, the
-; cursor's registers, the math unit, the network station's addresses when
+; cursor's registers, the mode word, which each demo sets to 0, the text,
+; and F5 to the attributes too, the math unit, the network station's addresses when
 ; F11 sets them, and the stack. The words are the same in
 ; niceemu.
 ;
@@ -67,6 +69,7 @@ SCREEN          .EQU    0xFFFF0000      ; 80 x 32 words, the character in bits 7
 SCR_CTL         .EQU    0xFFFFFF80      ; bit 6 shows the cursor, bit 5 blinks it
 SCR_X           .EQU    0xFFFFFF81      ; the cursor's column
 SCR_Y           .EQU    0xFFFFFF82      ; the cursor's row
+MODE            .EQU    0xFFFFFF87      ; the mode word: 0, the text, or 0x200 with its attributes
 
 ; The math unit, with A and B of 32 bits, and C and D of 64 bits
 M_A             .EQU    0xFFFFFF20
@@ -149,12 +152,15 @@ E_SENT          .EQU    0xFFFFFFB5      ; the frames sent
 E_STAT          .EQU    0xFFFFFFB6      ; bit 31 while a host is connected, the port in 15..0
 
 ; The colors, from ../runtime/colors.nasm: the background in bits 31..20, the
-; foreground in bits 19..8, and black where one is left out
-BAR             .EQU    NICE_FG_WHITE + NICE_BG_NAVY
+; foreground in bits 19..8, and black where one is left out. The whites
+; leave out the bit of the underline or of the blink, so that they show as
+; white with the attributes of F5 on (doc/DEVICES.md §1.1), and as blue
+; 0xE, a tint, with them off.
+BAR             .EQU    NICE_FG_WHITE - NICE_ATTR_UNDERLINE + NICE_BG_NAVY
 TEXT            .EQU    NICE_FG_LIGHT_GRAY
 LINK            .EQU    NICE_FG_YELLOW
-MENU_ON         .EQU    NICE_BG_WHITE   ; black on white, the running demo in the menu
-TYPED           .EQU    NICE_FG_WHITE
+MENU_ON         .EQU    NICE_BG_WHITE - NICE_ATTR_BLINK  ; black on white, the running demo in the menu
+TYPED           .EQU    NICE_FG_WHITE - NICE_ATTR_UNDERLINE
 TAIL            .EQU    NICE_FG_GREEN
 RED             .EQU    NICE_FG_RED
 
@@ -400,8 +406,13 @@ SHOWN           ADD     COL, COL, 1
 ; rows of 16, each row labeled with the high digit of its codes, and each
 ; column with the low digit. On the right, a ramp of each color of COLORS,
 ; with the intensities 0 to F: as backgrounds, and below them as
-; foregrounds, the digits of the intensities on black. The keys do nothing
-; here, but the function keys.
+; foregrounds, the digits of the intensities on black. Below them, a word
+; underlined, one blinking, and one with both, and whether the attributes
+; are on. The key A, or a, turns them on and off: it writes 0x200 or 0 to
+; the mode word, and a system without them keeps 0 (doc/DEVICES.md §1.10).
+; With them on, the blue of each ramp has 3 bits, and its odd intensities
+; are underlined or blink, as the mode shows them. The other keys do
+; nothing here, but the function keys.
 CHARS           MOVE    SP, @D_SP
                 MOVE    R6, CHARS
                 CALL    FRAME
@@ -426,8 +437,28 @@ CHARS           MOVE    SP, @D_SP
                 MOVE    R2, SCREEN+1164  ; row 14, column 44
                 MOVE    R7, 8           ; the foreground
                 CALL    RAMPS
+                MOVE    R7, 0           ; the mode word wanted: 0, or 0x200
+                CALL    ASHOW
 :               CALL    POLL
+                OR      R1, R1, 0x20    ; A as a
+                CMP     R1, 0x61
+        ?!Z     JMP     :-
+                XOR     R7, R7, 0x200
+                MOVE    @MODE, R7
+                CALL    ASHOW
                 JMP     :-
+
+; ASHOW shows whether the attributes are on, in row 24 of F5: on when the
+; mode word reads 0x200, none when R7 wants them and the system kept 0,
+; and off otherwise. It changes R1 to R4.
+ASHOW           MOVE    R1, A_OFF
+                TST     R7
+        ?!Z     MOVE    R1, A_NONE
+                CMP     @MODE, 0x200
+        ?Z      MOVE    R1, A_ON
+                MOVE    R2, SCREEN+1983  ; row 24, column 63
+                MOVE    R3, LINK
+                JMP     PRINT           ; which returns to the caller
 
 ; RAMPS draws a row for each color of COLORS: its letter at R2, and from
 ; three columns on, 16 cells of two columns, with the intensities 0 to F of
@@ -1241,9 +1272,11 @@ HEX8            MOVE    R4, 8
                 RET
 
 ; F12 returns to the monitor, or whatever called the demo, with the screen
-; cleared, the cursor at the top left, steady, and the status 0. A monitor
-; that keeps a cursor of its own sets it again.
+; cleared, in the text without the attributes, the cursor at the top left,
+; steady, and the status 0. A monitor that keeps a cursor of its own sets
+; it again.
 MONITOR         MOVE    SP, @D_SP
+                MOVE    @MODE, 0
                 MOVE    R2, SCREEN
                 MOVE    R3, TEXT+0x20
                 MOVE    R4, 2560
@@ -1354,11 +1387,12 @@ NEXT            ADD     @--SP, @P_US, T_ESC  ; the deadline
 NDONE           ADD     SP, SP, 1       ; drop the deadline, and keep the flags
                 RET
 
-; FRAME clears the screen and hides the cursor, and draws the two rows at
-; the top that every demo has: the title bar, and the menu of the demos, in
-; which the demo that starts at R6 stands out. It sets ECHO to 0, and
-; changes R1 to R5.
+; FRAME clears the screen, hides the cursor, turns the attributes of F5
+; off, and draws the two rows at the top that every demo has: the title
+; bar, and the menu of the demos, in which the demo that starts at R6
+; stands out. It sets ECHO to 0, and changes R1 to R5.
 FRAME           MOVE    @SCR_CTL, 0
+                MOVE    @MODE, 0
                 MOVE    ECHO, 0
                 MOVE    R2, SCREEN
                 MOVE    R3, TEXT+0x20
@@ -1464,6 +1498,10 @@ C_TEXTS         .DAT    242, LINK, C1
                 .DAT    364, TEXT, C_BACK
                 .DAT    1084, TEXT, C_FORE
                 .DAT    1762, TEXT, C_NAMES
+                .DAT    1922, TEXT, C_ATTR
+                .DAT    1958, TYPED+NICE_ATTR_UNDERLINE, C_UNDER
+                .DAT    1969, TYPED+NICE_ATTR_BLINK, C_BLINK
+                .DAT    1976, TYPED+NICE_ATTR_MASK, C_BOTH
                 .DAT    -1
 
 C1              .ASCII_L 'Characters, ISO 8859-1'
@@ -1472,6 +1510,13 @@ C_DIGIT         .ASCII_L '0 1 2 3 4 5 6 7 8 9 A B C D E F'
 C_BACK          .ASCII_L 'Backgrounds, 0 to F'
 C_FORE          .ASCII_L 'Foregrounds, 0 to F'
 C_NAMES         .ASCII_L 'R red   G green   B blue   Y yellow   C cyan   M magenta   W gray'
+C_ATTR          .ASCII_L 'A turns the attributes on and off:'
+C_UNDER         .ASCII_L 'underline'
+C_BLINK         .ASCII_L 'blink'
+C_BOTH          .ASCII_L 'both'
+A_OFF           .ASCII_L 'off '
+A_ON            .ASCII_L 'on  '
+A_NONE          .ASCII_L 'none'
 
 ; The colors of the ramps: the letter, and the 12-bit color at intensity 1
 COLORS          .DAT    0x52, 0x100     ; R

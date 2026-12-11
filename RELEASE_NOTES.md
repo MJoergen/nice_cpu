@@ -148,6 +148,16 @@ turns on an underline and a blink for each character of the text
   only under a cursor, as blue `0xEE` where `0xFF`, and as `0xFF` with
   the attributes on.
 
+**Demo (`demo/`)**
+
+- F5 shows the attributes of the text (#245): a word underlined, one
+  blinking, and one with both, and whether they are on, `on`, `off`,
+  or `none` on a system without them. The key A turns them on and
+  off. Every demo starts with them off, and F12 turns them off.
+- The whites of the bars, the menu, and the typed text have a blue of
+  `0xE`, without the bits of the attributes, which shows as white with
+  the attributes on, and as a faint tint with them off.
+
 ## V3.3 (2026-12-10)
 
 The functions of the FPU take fewer cycles on the cores (#164): `HYPOT`

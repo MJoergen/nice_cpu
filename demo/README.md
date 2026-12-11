@@ -26,7 +26,7 @@ MEGA65, clears the screen and returns, to a board's monitor or, in
 |---|---|
 | F1 | The typewriter, which runs when the demo starts |
 | F3 | The key codes |
-| F5 | The characters and the colors |
+| F5 | The characters, the colors, and the attributes of the text |
 | F7 | The counters |
 | F9 | The comet, a game |
 | F11 | The board: a self-test, and the network station's addresses |
@@ -78,8 +78,23 @@ digits above the columns add to it. On the right are ramps of seven
 colors, red, green, blue, yellow, cyan, magenta, and gray, each with the
 16 intensities `0` to `F` of 4-bit color: first as backgrounds, and then as
 foregrounds, the digits of the intensities on black. Intensity 0 is black,
-so its cell shows nothing. The keys do nothing here, except the function
-keys.
+so its cell shows nothing.
+
+Below them are the attributes of the text
+([DEVICES.md §1.1](../doc/DEVICES.md#11-screen)): a word underlined, one
+blinking, and one with both, and whether the attributes are on. The key
+A turns them on and off, with bit 9 of the mode word. With them off, the
+three words show in plain white. On a system without them the mode
+word stays 0, and the row says `none`, as on the Nexys4DDR and on a
+NiceMonMEGA65 before its `V3.4`. With them on, the blue of each color
+has 3 bits, so the ramps of blue, cyan, magenta, and gray show their
+intensities in pairs, and the odd ones are underlined in the
+foregrounds and blink in the backgrounds, as the mode shows any color.
+Every demo starts with them off, and F12 turns them off too. The whites
+of the demo, its bars, its menu, and what is typed, leave out the bits
+of the attributes: blue `0xE`, which shows as white with the
+attributes on, and as a faint tint with them off. The other keys do
+nothing here, except the function keys.
 
 The counters show the performance counters
 ([DEVICES.md §3](../doc/DEVICES.md#3-performance-counters)). The top part
@@ -239,7 +254,9 @@ inputs, `build/test1.txt` to `build/test16.txt`, with `printf`: the first
 edits a few lines, the second clears them and scrolls, the third has the
 function keys, the fourth shows key codes and scrolls them, the fifth goes
 from the key codes back to the typewriter, the sixth shows the characters
-and the colors, the seventh the counters, with two runs of the sieve, the
+and the colors and turns the attributes on, off, and on again, the
+seventh turns them on and starts the counters, which turns them off,
+with two runs of the sieve, the
 eighth plays two games of the comet, the ninth runs the board twice, the
 tenth types an IP address that is rejected, the eleventh writes an IP
 address and a MAC address and cancels a second one, the twelfth and the
@@ -249,7 +266,8 @@ word in the math unit's test, which shows how a failure looks, the
 fifteenth types with a backspace and the other cursor keys, `ESC O A` to
 `ESC O D`, and the sixteenth leaves with F12, which leaves a blank screen
 and R1 = 0 at the stand-in's halt. `--screen` prints no colors, so for the
-sixth the test also has the words of two rows of ramps, for the ninth
+sixth the test also has the words of two rows of ramps, the mode word,
+and the words of the attributes, for the seventh the mode word, for the ninth
 those of the menu, with F11 in black on white, and of PASS in green, and
 for the fourteenth those of FAIL in red. The screens that `niceemu`
 prints, those words, and R1 of the sixteenth are in `test.expected`,

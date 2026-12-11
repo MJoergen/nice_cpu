@@ -92,11 +92,14 @@ $(BUILD)/demo_fail.bin: $(BUILD)/demo_test.bin
 # a sequence longer than the 12 bytes shown, and sixteen letters: 27 keys,
 # which scroll by four rows. The fifth goes from the key codes back to the
 # typewriter, which shows no bytes. The sixth starts the characters and
-# colors, F5, where letters and F2 do nothing. niceemu shows neither the
+# colors, F5, where a turns the attributes on, other letters and F2 do
+# nothing, A turns them off, and a on again. niceemu shows neither the
 # colors nor the characters from 0xA0 on, so the test also has the words
 # of two of its rows: the red backgrounds, row 5, and the gray
-# foregrounds, row 20, from column 44. The seventh starts the counters,
-# F7, where a letter runs the sieve again. niceemu counts each step as a
+# foregrounds, row 20, from column 44, and the mode word, 0x200, and the
+# words of the attributes, row 24 from column 38. The seventh turns the
+# attributes on in F5 and starts the counters, F7, which turns them off,
+# so its mode word is 0, and where a letter runs the sieve again. niceemu counts each step as a
 # cycle and a microsecond, so all the numbers are the same in every run.
 # The eighth plays the comet, F9, which takes a key at each tick, so . is
 # a tick without a key. The comet waits for the right key, catches the
@@ -126,9 +129,10 @@ TEST1 = Hello, world!\nabc\177\177X\tY\r\n$(shell printf '0123456789%.0s' 1 2 3 
 TEST3 = one\033[11~two\n\033OPthree\033OQ\033[19~\033[17;2~ F\n\033\033[Ax\033Q\033[99~
 TEST4 = \033[13~a\r\003\177\033[A\033[21~\033[1;5C\351\200\033x\033[1;2;3;4;5;6;7;8~bcdefghijklmnopq
 TEST5 = \033ORab\033OPback
-TEST6 = \033[15~abc\033OQ
-DUMP6 = -d 0xFFFF01BC:36 -d 0xFFFF066C:36
-TEST7 = \033[18~x
+TEST6 = \033[15~abc\033OQAa
+DUMP6 = -d 0xFFFF01BC:36 -d 0xFFFF066C:36 -d 0xFFFFFF87:1 -d 0xFFFF07A6:29
+TEST7 = \033[15~a\033[18~x
+DUMP7 = -d 0xFFFFFF87:1
 dots  = $(shell printf '.%.0s' $$(seq $(1)))
 TEST8 = \033[20~.\033[C$(call dots,27)\033[A$(call dots,8)\033[C\033[B\033[D.\033[D..\033[C$(call dots,35)
 
@@ -163,7 +167,7 @@ test: $(BUILD)/emu_test.bin $(BUILD)/emu_fail.bin $(EMU)
 	  esac > $(BUILD)/test$$t.txt; \
 	done
 	@for t in $(TESTS); do \
-	  case $$t in 6) dump='$(DUMP6)';; 9) dump='$(DUMP9)';; \
+	  case $$t in 6) dump='$(DUMP6)';; 7) dump='$(DUMP7)';; 9) dump='$(DUMP9)';; \
 	    14) dump='$(DUMP14)';; *) dump=;; esac; \
 	  bin=emu_test; [ $$t = 14 ] && bin=emu_fail; \
 	  $(EMU) -s --step-time -i $(BUILD)/test$$t.txt $$dump $(BUILD)/$$bin.bin > $(BUILD)/test$$t.out || \

@@ -79,6 +79,8 @@ RELEASE.md step 2.9: both are the new tag's, set before `release.py check`, as a
 
 **Fix:** `3.4.0`, and `V3.4` in the five places.
 
+**Resolved.** `emulator/build.zig.zon` says `3.4.0`, and the emulator's README names the files of `V3.4` in the five places.
+
 ### 1.5 #244 has no label
 
 CONTRIBUTING.md: "Label them `bug`, `enhancement`, `documentation`, `question`, or `idea`". Of the 10 issues of the milestone, #244 (the SD card's buffer in one link request) alone has none. Eight have `enhancement`, and #242 has `question`.

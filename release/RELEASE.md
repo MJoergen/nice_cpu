@@ -48,7 +48,10 @@ leaves a stamp that `release.py tag` requires. The rest is by hand.
 Run `python3 release/release.py preflight`. It checks items 1 and 3 and the
 tools. Item 2 is by hand.
 
-1. `git status` is clean, and the branch is `main`, up to date with `origin`.
+1. `main` has the release: it is moved forward to the branch of the work,
+   `dev-V<next>` ([CONTRIBUTING.md](../CONTRIBUTING.md)), with
+   `git merge --ff-only`, and pushed. `git status` is clean, and the branch
+   is `main`, up to date with `origin`.
 2. No open [issue](https://github.com/MJoergen/nice_cpu/issues) blocks the release, or the release notes
    say why it is acceptable. The milestone of the release has no open
    issue left: close it, or move what remains to the next milestone.

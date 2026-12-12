@@ -416,6 +416,8 @@ Each of these is a rule of the work on this repository that has held for weeks. 
 
 **Fix:** a part "Branches" in CONTRIBUTING.md, three sentences, and the move of `main` as the first line of RELEASE.md step 1; the line on `gh api` in CLAUDE.md; the rule of `hdl/src` in `hdl/CLAUDE.md`; and two sentences on the reviews in CLAUDE.md's entry of `doc/review/`. These are the user's to decide: they say how the user works, and CLAUDE.md is the user's word to every session.
 
+**Resolved.** CONTRIBUTING.md has a part "Branches", and RELEASE.md step 1 starts with the move of `main`. CLAUDE.md has the `gh api` line and an entry for `doc/review/` with how a review is recorded and closed, `hdl/CLAUDE.md` has the rule of `hdl/src`, and doc/README.md says "the reviews of the repository". The words are a proposal: they state how the user works, and are the user's to change.
+
 ## 6. A test that does not hold its sentence
 
 ### 6.1 `randombus` passes when the decoder never selects `random.vhd`

@@ -12,7 +12,7 @@ specification, and it wins over every other document here.
 | [MICROARCH.md](MICROARCH.md) | The design note for the pipelined FPGA core. |
 | [REFERENCES.md](REFERENCES.md) | The NICE and QNICE sources the specification is based on. |
 | [HISTORY.md](HISTORY.md) | How the design and the tools got here: what the documents used to say, and the steps of the optimizations. |
-| [review/](review/) | Notes on how each ISA decision was reached, and the reviews of the tools. ISA.md supersedes them. |
+| [review/](review/) | Notes on how each ISA decision was reached, and the reviews of the repository, each with its findings and how they were resolved. ISA.md supersedes them. |
 | [intro/](intro/nice_intro.pdf) | A beginner's introduction to NICE: slides, with example programs that assemble and run. |
 
 ## Diagrams

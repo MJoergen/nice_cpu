@@ -11,6 +11,10 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
 ## Layout
 
 - `doc/review/decisions.md`: what was decided against.
+- `doc/review/`: how decisions were reached, and the reviews of the
+  repository, each a file there with a sentence in `doc/REFERENCES.md`.
+  A review's findings are fixed one commit each, with a paragraph that
+  starts "**Resolved.**" under the finding.
 - `RELEASE_NOTES.md`: the user-visible changes of each release tag
   (`Vmajor.minor`, the `RC*` tags before `V1.0`), newest first, by component.
 - `doc/ISA.md`: the specification. It is authoritative for all code here.
@@ -143,3 +147,4 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
     make wasmcheck                   # rebuild the checked-in .wasm files and compare (clang, zig, rustc)
     make ymfmcheck                   # the sound's model against ymfm (git, a C++ compiler)
     make diagrams                    # render the diagrams in doc/ to PNG (pdflatex, pdftoppm)
+    gh api repos/MJoergen/nice_cpu/issues/N # an issue, and with /comments its comments (gh issue view fails with gh 2.45)

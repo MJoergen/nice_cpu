@@ -130,6 +130,14 @@ with the user-visible changes by component.
 Use American spelling everywhere, in documents, comments, and identifiers
 ("behavior", "color", "analyze", "labeled", "gray").
 
+**Branches.** `main` is the last release, and stays at its tag until the
+next one. The work for the next release is on the branch `dev-V<next>`,
+named after that release, so a change starts from it, not from `main`. A
+release starts by moving `main` forward to it
+([release/RELEASE.md](release/RELEASE.md)). GitHub acts on a "Closes #N"
+only once `main` has the commit, so an issue that a commit of the branch
+closes is closed by hand.
+
 **Commit messages** follow the 50/72 style: the subject, prefix included,
 is at most 50 characters, a blank line follows it, and the body is
 wrapped at 70 characters per line. The subject starts with the part it

@@ -171,6 +171,8 @@ Lines 216 to 218. Since #245 the demo writes the screen's mode word too: `MOVE @
 
 **Fix:** "NiceMonMEGA65 gets both with `eth_regs.vhd` of `V3.4`. Its releases with the core of `V3.3` or older have neither: there bit 3 ...", with #213 cited for the monitor's use alone.
 
+**Resolved.** §8 says that a board has both with the core of `V3.4`, that NiceMonMEGA65's releases up to its `V3.3` have neither, and that its monitor does not use the two yet, with #213 cited for the monitor alone. The notes follow.
+
 ### 2.10 hdl/README.md: the probes that the cores leave out
 
 Lines 1510 to 1519 list the emulator's probes that `make test` of `hdl/` does not run, "those that check what only the emulator has", each group with its reason: "`scrbound`, `screencolor`, `screeninvert`, `chunky`, `bitmap`, `sprites`, and `font` ...; `keys` the keys held down; `sound` and `pcm` ...; and `stack` and `trapsym` the options `--stack` and `--symbols`." Four probes of `PROBES` in `emulator/Makefile` are in neither that list nor `PROBES` of `hdl/Makefile`: `attrs` and `random` of this release, and `keyhold` and `steprate` of `V3.3`.

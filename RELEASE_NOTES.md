@@ -125,7 +125,8 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   fewer frames dropped. No register tells the size. The FPGA
   implementation counts the free chunks as a frame begins to arrive,
   so a release meanwhile makes room only for the frames after it.
-  §8 says that NiceMonMEGA65 has neither yet
+  §8 says that a board has both with the core of `V3.4`, and that
+  NiceMonMEGA65's monitor does not use them yet
   (MJoergen/NiceMonMEGA65#213).
 - doc/review/decisions.md has what #250 decided against: a station
   that keeps out the ARP requests for others, the filter in the

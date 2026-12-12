@@ -440,6 +440,8 @@ The other half of the notes' sentence, that the word is memory with `G_CYCLE_COU
 
 **Fix:** `randombus` keeps what is the same on both sides and differs by the device: whether a read of `RANDOM` is 0. A read of `random.vhd` and of the emulator is never 0, and a read of `perf.vhd` is 0. So `TST @RANDOM` and a register set by `?Z` holds the selection. A run of it with `G_CYCLE_COUNTER` false, where the word reads what was stored, holds the other half.
 
+**Resolved.** The program reads each word as the count of a shift of 1 to the right, which is 0 for a word of the generator and 1 for the 0 of `perf.vhd`, so the trace is the same on the emulator and the core, and differs when the decoder does not select the generator. A third run of each core, `randombus_memory`, has `G_CYCLE_COUNTER` false. On both cores, `C_RANDOM when false` fails `randombus` and `randombus_stall`, the select without `G_CYCLE_COUNTER` fails `randombus_memory`, and a select of `0xFFFFFF53` too fails the first two.
+
 ## 7. Smaller ones
 
 - **The emulator's speed.** 300 million steps of a loop of four instructions, with a store and a load, take 8.0 s on the head's build, where 7.5 to 7.6 s on `V3.3`'s: 6% more, on an idle machine, three runs of each in turn. With `--step-time` they take 8.2 s where 7.7. Builds of five commits between put the step at 98d9cdd, the block of the SD card's buffer: 7.2 to 7.5 s on the three builds before it, and 7.8 to 8.0 s on it. It adds a compare of the address with the block to each fetch, after those with the I/O range and the byte windows, and to each data access. The builds scatter by some 3% with the layout of the code, so the cost is between 3% and 8%. No document gives the emulator's speed, so none is wrong, and the notes do not name the cost.

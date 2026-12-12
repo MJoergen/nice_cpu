@@ -50,7 +50,7 @@ The testbenches, the test programs, and the scripts that run them. [hdl/README.m
 | [predict.nasm](predict.nasm) | Predicted jumps in the shapes of loops: two back to back, flags from the instruction before, stores into the target, into the jump's offset, and into the word after it, and a nested loop. |
 | [readorder.nasm](readorder.nasm) | The number and order of the data reads of late shifts, adjusted destinations, and skipped instructions, through the read counter. |
 | [instret_late.nasm](instret_late.nasm) | The instruction counter read right after late shifts, adjusted destinations, stores, and skipped instructions. |
-| [randombus.nasm](randombus.nasm) | Reads and writes the word of random numbers through `tb_core`'s bus decoder, and reads the words after it. The words it reads go to R0, which drops them. |
+| [randombus.nasm](randombus.nasm) | Reads and writes the word of random numbers through `tb_core`'s bus decoder, and reads the words before and after it. Each word it reads is the count of a shift, which tells a word of the generator from a 0, and it runs with the word as memory too. |
 | [todbus.nasm](todbus.nasm) | Sets and reads the clock of the time of day through `tb_core`'s bus decoder, and reads `READ_LO`, the word after it. It reads only what the emulator and a core have in common. |
 | [jumpwords.nasm](jumpwords.nasm) | Jumps into constant words and to the instruction itself, with conditions on F1, and backward conditional jumps, which DECODE predicts taken. It ends at a reserved word. |
 | [condlate.nasm](condlate.nasm) | Conditional late shifts, adjusted destinations in R14, `HALT` right after two-cycle flag writes, and more forms of R15. |

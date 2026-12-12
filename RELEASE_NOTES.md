@@ -301,7 +301,8 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   `tb_random` checks it against eSTREAM's key stream, and
   `formal/random.sby` proves its bus port and that a read never
   returns 0. `tb_core` decodes it, and makes it memory with
-  `G_CYCLE_COUNTER` false.
+  `G_CYCLE_COUNTER` false, and `test/randombus.nasm` checks both on
+  each core.
 - `src/eth_regs.vhd` has "no broadcasts" and the queue in chunks
   (#250), with no change of its ports. It reads the destination from
   words 0 and 1 of a frame as the station writes them, which a station

@@ -231,6 +231,8 @@ PROBES = logic dest carry r15 cond rotate selfmod addr cputest \
 # The runs that read the cycle counter or the time: memory in both.
 NOCYCLES_fpu        = yes
 NOCYCLES_fpu_stall  = yes
+# The run where the word of random numbers is memory in both.
+NOCYCLES_randombus_memory = yes
 # The console input of a run, a file, as the emulator's --input takes it.
 INPUT_input = ../emulator/test/input.txt
 # The runs with an SD card in slot 0: sd.img in the run's directory, the
@@ -500,9 +502,11 @@ endef
 # the host's clock, and the core, on its cycles, have in common, so the
 # runs are compared as the others are. It runs again on a stalling memory.
 # test/randombus.nasm reads the word of random numbers, src/random.vhd,
-# through the same decoder, into R0, which drops it, and writes it, and
-# reads the words after it, which are src/perf.vhd's. It runs again on a
-# stalling memory.
+# through the same decoder, as the count of a shift, which tells a word
+# of the generator, never 0, from the 0 of src/perf.vhd, and writes it,
+# and reads the words before and after it, which are src/perf.vhd's. It
+# runs again on a stalling memory, and with G_CYCLE_COUNTER false, where
+# the word is memory.
 
 # The runs of the core $(1).
 define core_runs
@@ -542,6 +546,7 @@ $(eval $(call core_run,$(1),todbus,$(BUILD)/todbus.bin))
 $(eval $(call core_run,$(1),todbus_stall,$(BUILD)/todbus.bin,-gG_STALL=30 -gG_SEED=57))
 $(eval $(call core_run,$(1),randombus,$(BUILD)/randombus.bin))
 $(eval $(call core_run,$(1),randombus_stall,$(BUILD)/randombus.bin,-gG_STALL=30 -gG_SEED=61))
+$(eval $(call core_run,$(1),randombus_memory,$(BUILD)/randombus.bin))
 $(eval $(call core_run,$(1),instret_stall,$(BUILD)/instret.bin,-gG_STALL=30 -gG_SEED=17))
 $(eval $(call core_run,$(1),addwave,$(BUILD)/addwave.bin))
 $(eval $(call core_run,$(1),hazard,$(BUILD)/hazard.bin,,check_core check_selfcheck))

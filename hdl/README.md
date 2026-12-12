@@ -1570,10 +1570,14 @@ program.
   is compared as the others are. It runs again on a memory that stalls in
   30% of the cycles.
 - `test/randombus.nasm` reads and writes the word of random numbers
-  through `tb_core`'s bus decoder, and reads the words after it, which
-  stay the performance counters'. The words go to R0, which drops them,
-  as the emulator's differ from the core's. It runs again on a memory
-  that stalls in 30% of the cycles.
+  through `tb_core`'s bus decoder, and reads the words before and after
+  it, which stay the performance counters'. The emulator's words differ
+  from the core's, so each is the count of a shift of 1 to the right,
+  which leaves 0 for a word of the generator, as it is never 0, and 1
+  for the 0 that the performance counters read there. So the run fails
+  when the decoder does not select the generator. It runs again on a
+  memory that stalls in 30% of the cycles, and with `G_CYCLE_COUNTER`
+  false, where the word is memory, which the shifts tell too.
 - The hazard programs of MICROARCH.md §9, step 4, each also on a memory
   that stalls in 30% of the cycles. `test/hazard.nasm` makes each hazard
   of MICROARCH.md §5 with no padding: flags tested by the next

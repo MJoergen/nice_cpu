@@ -388,6 +388,8 @@ CLAUDE.md is what a session of Claude Code reads first, with CONTRIBUTING.md, wh
 
 **Fix:** "the buffer of the SD card" in the list of DEVICES.md, here and in doc/README.md; "or, with `--entries`, functions into routines for a host" for `nicebuild.py`; and for `hdl/` one sentence, "The devices of DEVICES.md that have VHDL are in `src/` too, and `src/README.md` lists every file."
 
+**Resolved.** The entry of DEVICES.md has the SD card's buffer, here and in doc/README.md, that of `nicebuild.py` has `--entries`, and that of `hdl/` says that the devices' units are in `src/` and that `src/README.md` lists every file.
+
 ### 5.3 The Commands lack `make slow` and five more
 
 The Commands have 53 lines, nearly every target of every Makefile. These are targets that the documents send a reader to, and that the list lacks:

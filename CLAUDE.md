@@ -18,7 +18,7 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
 - `doc/DEVICES.md`: the devices that the emulator maps into the I/O range
   (console, math unit, counters, SD card, network station,
   Ethernet frames, clock, FPU, sound, random numbers), and below it the screen with its
-  modes, the font, the sprites, and the keys held down. ISA.md reserves the range and defines no device.
+  modes, the font, the sprites, the keys held down, and the SD card's buffer. ISA.md reserves the range and defines no device.
   ISA.md wins over it.
 - `doc/TOOLCHAIN.md`: the tools, what each reads and writes, the steps
   that build a program, how the tools use each other, and the compilers
@@ -49,7 +49,8 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
 - `runtime/`: start-up code and runtime routines in NICE assembly (`runtime/ABI.md`).
   `runtime/libc/` is the C library for translated programs.
 - `translator/nicewasm.py`: wasm -> NICE assembly (`translator/WASM.md`; how it does it is `translator/DESIGN.md`). Same rules as niceasm.py.
-  `translator/nicebuild.py` builds a `.c`, `.zig`, or `.rs` file into a `.bin`.
+  `translator/nicebuild.py` builds a `.c`, `.zig`, or `.rs` file into a `.bin`:
+  a program, or with `--entries` routines that a running program loads and calls.
 - `bench/bench.c`: a benchmark of translated code, six kernels with known
   results, timed with the performance counters. `hand.nasm` is the same
   benchmark written by hand, the ceiling to compare with. `simple.nasm` is
@@ -76,7 +77,9 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
   `pipe_dbus.vhd`, and `pipe_write.vhd`, with `pipe_pkg.vhd`; its choices
   are in `hdl/ASSUMPTIONS.md`; and a simple multi-cycle one in
   `src/multicycle.vhd`, the variant. Both use
-  `src/nice_pkg.vhd` and `src/trace_pkg.vhd`. Style follows `hdl/CODING_STYLE.md`,
+  `src/nice_pkg.vhd` and `src/trace_pkg.vhd`. The devices of DEVICES.md that
+  have VHDL are in `src/` too, each a unit beside the core, and
+  `src/README.md` lists every file. Style follows `hdl/CODING_STYLE.md`,
   checked by vsg with `hdl/vsg.yml`. `hdl/CLAUDE.md` has the Vivado path.
 
 ## Commands

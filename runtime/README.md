@@ -125,9 +125,9 @@ unit, and translated code that uses the math unit needs them (see
 translated with `--no-mpu` must use `muldiv_soft.nasm`.
 
 Some labels are not C routines: the `__mpu.` names above, the `__nice.`
-names in `lib.nasm` that give the devices' addresses (`__nice.console`,
-`__nice.cycle_lo`, `__nice.cycle_hi`, `__nice.instr_lo`, `__nice.instr_hi`,
-and `__nice.screen`), `__udivmod` and `__udivmod64` in
+names in `lib.nasm`, which give the devices' addresses, the blank of
+the screen, and the two tables of the default palette,
+`__udivmod` and `__udivmod64` in
 `muldiv_soft.nasm`, the unsigned divisions that the division routines
 share, `___console_putc` in `lib.nasm`, `_exit`, `___putc_vector`, and
 `___wasm_trap_vector` in the start-up files and `___exit.sp` in the `_mon`
@@ -184,7 +184,7 @@ to the console and then jumps to `___wasm_trap`:
 
 `lib.nasm` also has the device routines of ABI.md, for the console,
 the performance counters, the emulator's character screen, the frame
-counter, and the bitmap mode. Programs
+counter, the bitmap mode, the sprites, and the keys held down. Programs
 call them instead of using the devices' addresses. They are C functions,
 so their labels are their C names with `_` in front.
 

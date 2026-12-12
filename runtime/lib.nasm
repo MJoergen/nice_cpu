@@ -58,7 +58,9 @@ __popcnt64
                 RET
 
 ; The device routines of ABI.md: the console (DEVICES §1), the performance counters
-; (DEVICES §3), and the emulator's character screen. Unlike the routines above,
+; (DEVICES §3), the emulator's character screen, the frame counter, and the bitmap
+; mode (DEVICES §1), the sprites (DEVICES §13), and the keys held down (DEVICES
+; §14). Unlike the routines above,
 ; programs call them by their C names. The console output goes through
 ; ___putc_vector, so that a monitor can direct it to its screen.
 __nice.console  .EQU    0xFFFFFF00

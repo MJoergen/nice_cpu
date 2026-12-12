@@ -232,6 +232,8 @@ Lines 127 to 130 name the `__nice.` names "that give the devices' addresses (`__
 
 **Fix:** "the sprites, and the keys held down" in the first list and in the comment, and "the `__nice.` names in `lib.nasm`", without the six, in the second.
 
+**Resolved.** The list of the device routines, in the README and in the comment of `lib.nasm`, has the sprites and the keys held down. The sentence on the `__nice.` names says what they give, the devices' addresses, the blank of the screen, and the two tables of the default palette, and names none of the 18.
+
 ### 3.4 debugger/README.md cites DEBUG.md §7.2 for the `b` at a connection
 
 Lines 44 and 45: "the `b` notice that niceemu sends to each host that connects (DEBUG.md §7.2)". The sentence "The emulator sends `b` to each host that connects" is in §7.1, line 586. §7.2 has no `b`. The docstring of `wait_boot` in `debugger/nicelink.py`, line 789, cites §7.2 too. Both came here with the debugger on 2026-11-06.

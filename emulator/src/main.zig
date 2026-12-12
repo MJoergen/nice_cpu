@@ -32,12 +32,12 @@ const usage =
     \\of 0xFFFFFF00 returns the next byte of stdin plus 0x100, or 0x200 after
     \\the end of the input. The read counter is at 0xFFFFFF01, the sound at
     \\0xFFFFFF08-0xFFFFFF0F, the frame counter at 0xFFFFFF10, the math unit
-    \\at 0xFFFFFF20-0xFFFFFF3F, the performance counters and the clock at
-    \\0xFFFFFF40-0xFFFFFF7F, the screen's mode word at 0xFFFFFF87, the
-    \\floating-point unit at 0xFFFFFF88-0xFFFFFF8F, the SD card controller
-    \\at 0xFFFFFFA0-0xFFFFFFAF, the network station's registers at
-    \\0xFFFFFFB0-0xFFFFFFBF, and the port for Ethernet frames at
-    \\0xFFFFFFC0-0xFFFFFFCF. Below them are the screen at 0xFFFF0000, the
+    \\at 0xFFFFFF20-0xFFFFFF3F, the performance counters, the clock, and
+    \\the random numbers at 0xFFFFFF40-0xFFFFFF7F, the screen's mode word
+    \\at 0xFFFFFF87, the floating-point unit at 0xFFFFFF88-0xFFFFFF8F, the
+    \\SD card controller at 0xFFFFFFA0-0xFFFFFFAF, the network station's
+    \\registers at 0xFFFFFFB0-0xFFFFFFBF, and the port for Ethernet frames
+    \\at 0xFFFFFFC0-0xFFFFFFCF. Below them are the screen at 0xFFFF0000, the
     \\font at 0xFFFE0000, the sprites and the palettes at 0xFFFD0000, the
     \\keys held down at 0xFFFC0000, and the SD card's buffer at 0xFFFB0000.
     \\
@@ -84,9 +84,9 @@ const usage =
     \\                       value of R13, the stack pointer, the lowest since,
     \\                       and the words between them.
     \\      --no-cycle-counter  Make 0xFFFFFF40, 0xFFFFFF41, 0xFFFFFF44-
-    \\                       0xFFFFFF49, RANDOM at 0xFFFFFF52, and the frame
-    \\                       counter at 0xFFFFFF10 ordinary memory, for
-    \\                       comparing traces with an FPGA core.
+    \\                       0xFFFFFF49, the random numbers at 0xFFFFFF52,
+    \\                       and the frame counter at 0xFFFFFF10 ordinary
+    \\                       memory, for comparing traces with an FPGA core.
     \\      --no-fpu         Make the floating-point unit, 0xFFFFFF88-0xFFFFFF8F,
     \\                       ordinary memory, as on a system without one.
     \\      --no-sound       Make the sound, 0xFFFFFF08-0xFFFFFF0F, ordinary

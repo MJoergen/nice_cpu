@@ -311,7 +311,8 @@ window ends niceemu with status 0, as a signal does.
 `test/window.py` runs niceemu with SDL's dummy video driver
 (`SDL_VIDEODRIVER=dummy`), which needs no display, but can type no key and
 close no window. It checks the report at the halt with `--color`, and
-with `-2004` and its 25 rows, that no key is held, the
+with `-2004` and its 25 rows, the escapes of the attributes of the text
+in that report, that no key is held, the
 reads of `--input` and then 0, that stdin is not read, that the default is
 faster than `--speed 1000000`, that a program that polls the console
 sleeps, that one that reads `TIME_LO` between pieces of work does not,

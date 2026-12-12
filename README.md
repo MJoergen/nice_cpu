@@ -51,8 +51,8 @@ instruction set of [doc/ISA.md](doc/ISA.md) and the devices of
 characters with its chunky and bitmap modes and its sprites, the keys
 held down, the math unit, the performance counters, the SD card
 controller, the network station's registers, the port for Ethernet
-frames, the clock of the time of day, the floating-point unit, and the
-sound with its sample player. It is the
+frames, the clock of the time of day, the floating-point unit, the
+sound with its sample player, and the random numbers. It is the
 reference that the FPGA cores are compared with.
 It can:
 

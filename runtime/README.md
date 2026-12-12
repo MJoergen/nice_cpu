@@ -131,7 +131,9 @@ the screen, and the two tables of the default palette,
 `muldiv_soft.nasm`, the unsigned divisions that the division routines
 share, `___console_putc` in `lib.nasm`, `_exit`, `___putc_vector`, and
 `___wasm_trap_vector` in the start-up files and `___exit.sp` in the `_mon`
-ones, and
+ones, the `___entry.` and `___entries.` names and `___program_end` in
+the start-up code of routines for a host, which `nicebuild.py` writes
+(ABI.md), and
 `___trap_report` and the `___trap.` names in `trapmsg.nasm`. Every label is global in the joined
 program (ABI.md), so no other file may define these names either.
 
@@ -155,7 +157,7 @@ The wasm traps of WASM.md jump through the start-up code's vector to
 
 | Label | What it is |
 |---|---|
-| `___wasm_trap_vector` | The word of the start-up code that wasm traps jump through. It starts as `___wasm_trap`, or as `___trap_report` in `start_wasm_trap.nasm` and `start_wasm_trap_mon.nasm`. |
+| `___wasm_trap_vector` | The word of the start-up code that wasm traps jump through. It starts as `___wasm_trap`, or as `___trap_report` in `start_wasm_trap.nasm`, in `start_wasm_trap_mon.nasm`, and in the start-up code that `nicebuild.py --entries` writes for routines for a host. |
 | `___wasm_trap` | The default handler: the reserved control word `0x0FE00000`. It halts with the trap's code in R1 and address in R2. The emulator exits with status 2, not 0 as after `HALT`. |
 
 **The trap report.** The default handler halts without a word.
@@ -467,7 +469,7 @@ The library is small on purpose:
   the float conversions through a pointer that only `printf` and its
   relatives pass, so a program that calls both gets the formatter once.
 - `strtol` and `strtoul` saturate on overflow and set `errno` to `ERANGE`. A base other than 0 and 2 to 36 converts nothing, as no digits, and sets `errno` to `EINVAL`. `strtod` and `strtof`, and so `atof` and `scanf`, set it for a float, as the `errno.h` row above says. `getentropy` sets it as the `unistd.h` row above says. No other function sets `errno`: the math functions report no error (Math functions below), `malloc` returns `NULL` with no code, and `scanf` keeps the low bits of a number too large for its type, as C leaves it undefined.
-- `exit` is the assembly routine `_exit` of the start-up code: with `start_wasm.nasm`, the `HALT` after `main`, with the status in R1, so the emulator exits with status 0, and under a monitor a return to it (ABI.md). `EXIT_SUCCESS` is 0 and `EXIT_FAILURE` 1. There is no `atexit`. `abort` and a failed `assert` trap (WASM.md), so the emulator exits with status 2.
+- `exit` is the assembly routine `_exit` of the start-up code: with `start_wasm.nasm`, the `HALT` after `main`, with the status in R1, so the emulator exits with status 0, under a monitor a return to it, and in routines for a host a `HALT` too (ABI.md). `EXIT_SUCCESS` is 0 and `EXIT_FAILURE` 1. There is no `atexit`. `abort` and a failed `assert` trap (WASM.md), so the emulator exits with status 2.
 - `rand` is the linear congruential generator of the C standard's example, `srand(1)` at start, as ISO C wants of a program that calls no `srand`. It does not seed itself from the word of random numbers: a program that wants other numbers on each run calls `srand(nice_random())`.
 - `malloc` is first fit, with an 8-byte header on each block, and merges
   neighboring free blocks. `realloc` to a smaller size, 0 included,

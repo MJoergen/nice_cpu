@@ -320,6 +320,8 @@ Each list is in a paragraph that this release did not touch, or touched for anot
 
 **Fix:** the random numbers in the first three, with the frame counter in the third; a clause for the routines for a host in each of the three sentences; the three parts in the contents; and the attributes in the account of `window.py`.
 
+**Resolved.** The six lists have what was missing: the random numbers in README.md and in niceemu's usage text, the frame counter and `RANDOM` in DEVICES.md §3, the routines for a host in the three sentences of runtime/README.md, the three parts in the contents of translator/README.md, and the attributes in the account of `window.py`. The seventh is §5.2's.
+
 ### 4.3 Four points that the issues decided against are in the issues alone
 
 decisions.md has an entry for each of the 10 issues, and the entries were read against the "Decided" part of each issue. Their figures hold when recounted: 6 and 14 block RAM tiles more for 16 and 32 slots, 105 frames of 60 bytes where 128, 71 ms for 1627 bytes at 230400 baud, and 5, 14, 85, and 128 frames by (N + 33) / 32. Four points are missing:

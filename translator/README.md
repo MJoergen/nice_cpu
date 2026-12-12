@@ -13,11 +13,14 @@ anything else with an error, rather than translating it wrongly.
 the registers, for whoever changes `nicewasm.py`.
 
 - [Quick start](#quick-start)
-- [Usage](#usage): [nicewasm](#nicewasm), [nicebuild](#nicebuild), and
+- [Usage](#usage): [nicewasm](#nicewasm), [nicebuild](#nicebuild),
+  [routines for a host](#routines-for-a-host), and
   [what nicebuild runs](#what-nicebuild-runs)
 - [Target](#target)
 - [Supported features](#supported-features)
 - [Library modules](#library-modules)
+- [A program's memory in part](#a-programs-memory-in-part)
+- [Code in a ROM](#code-in-a-rom)
 - [Test](#test)
 
 ## Quick start

@@ -712,3 +712,19 @@ proposed again. The open items are the
 - **The host's console bytes after the file of `--input`** (#251). After
   the file the read must not wait, so the input has ended, and the host's
   bytes are dropped, as after any end of the input (DEBUG.md §1).
+
+- **An error of `niceemu --frames DIR` for a DIR that holds frames**
+  (#242), instead of their removal. Every run numbers its frames from
+  `000000`, so the frames in DIR are those of a run that this one
+  replaces, and niceemu replaces every other file that it writes. The
+  user would remove them with an `rm -rf` in a Makefile, which removes
+  more than the files named as frames. An option that refuses, or that
+  keeps the frames, has no use either: a run that must keep the frames
+  of another names another DIR.
+- **The removal of the older frames at the end of the run** (#242), of
+  those past its last frame. A signal or a failed write would leave
+  them, and until the end DIR would hold the frames of two runs.
+- **A file made in DIR at the start to find out whether it can be
+  written** (#242), as `--snap` makes its FILE. It would stay after a run
+  of less than a frame, where the files are as many as the frame counter
+  reads.

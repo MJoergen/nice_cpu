@@ -56,8 +56,8 @@ const usage =
     \\      --frames DIR     Write each frame of a run with --step-time to
     \\                       DIR/NNNNNN.png, as --snap does, file N at the
     \\                       step where the frame counter counts from N to
-    \\                       N + 1. Makes DIR if it is missing. Not with
-    \\                       --link or --window.
+    \\                       N + 1. Makes DIR if it is missing, and replaces
+    \\                       the frames in it. Not with --link or --window.
     \\  -2004                Put the screen at 0x400, as the 2004 emulator does,
     \\                       with 25 rows, and 100 rows of pixels.
     \\  -d, --dump ADDR:N    Print N memory words from ADDR. May be repeated.
@@ -752,7 +752,8 @@ const SnapFile = struct {
 
 /// The directory of --frames: a PNG of each frame of a run with
 /// --step-time, file N at the step where the frame counter counts from N
-/// to N + 1 (doc/DEVICES.md §1.11).
+/// to N + 1 (doc/DEVICES.md §1.11). The frames of an earlier run in it are
+/// removed at the start, so that it holds those of this run alone.
 const FramesDir = struct {
     io: std.Io,
     path: []const u8,
@@ -772,10 +773,17 @@ const FramesDir = struct {
             std.debug.print("niceemu: cannot make {s}: {s}\n", .{ path, @errorName(err) });
             return error.Load;
         };
-        const dir = cwd.openDir(io, path, .{}) catch |err| {
-            std.debug.print("niceemu: cannot make {s}: {s}\n", .{ path, @errorName(err) });
+        // Asked, and not tried with a file, which would stay after a run of
+        // less than a frame.
+        cwd.access(io, path, .{ .write = true, .execute = true }) catch |err| {
+            std.debug.print("niceemu: cannot write {s}: {s}\n", .{ path, @errorName(err) });
             return error.Load;
         };
+        const dir = cwd.openDir(io, path, .{ .iterate = true }) catch |err| {
+            std.debug.print("niceemu: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return error.Load;
+        };
+        try removeFrames(arena, io, path, dir);
         const self = try arena.create(FramesDir);
         self.* = .{
             .io = io,
@@ -786,6 +794,41 @@ const FramesDir = struct {
             .png = .init(arena),
         };
         return self;
+    }
+
+    /// Remove the frames of an earlier run from `dir`, and nothing else. All
+    /// names are read first, as `dir` must not change while it is read, and
+    /// so that a directory with the name of a frame is an error before
+    /// anything is removed.
+    fn removeFrames(arena: std.mem.Allocator, io: std.Io, path: []const u8, dir: std.Io.Dir) error{ Load, OutOfMemory }!void {
+        var names: std.ArrayList([]const u8) = .empty;
+        var it = dir.iterate();
+        while (it.next(io) catch |err| {
+            std.debug.print("niceemu: cannot read {s}: {s}\n", .{ path, @errorName(err) });
+            return error.Load;
+        }) |entry| {
+            if (!isFrameName(entry.name)) continue;
+            // Some file systems do not tell the kind with the name.
+            const kind = if (entry.kind != .unknown) entry.kind else if (dir.statFile(io, entry.name, .{ .follow_symlinks = false })) |st| st.kind else |err| return cannotRemove(path, entry.name, err);
+            if (kind == .directory) return cannotRemove(path, entry.name, error.IsDir);
+            try names.append(arena, try arena.dupe(u8, entry.name));
+        }
+        for (names.items) |name| dir.deleteFile(io, name) catch |err| return cannotRemove(path, name, err);
+    }
+
+    fn cannotRemove(path: []const u8, name: []const u8, err: anyerror) error{Load} {
+        std.debug.print("niceemu: cannot remove {s}/{s}: {s}\n", .{ path, name, @errorName(err) });
+        return error.Load;
+    }
+
+    /// Whether `name` is one that catchUp gives a file: six digits or more,
+    /// and then ".png".
+    fn isFrameName(name: []const u8) bool {
+        if (!std.mem.endsWith(u8, name, ".png")) return false;
+        const digits = name[0 .. name.len - ".png".len];
+        if (digits.len < 6) return false;
+        for (digits) |c| if (!std.ascii.isDigit(c)) return false;
+        return true;
     }
 
     /// Write the files of the frames that the counter has counted since
@@ -985,12 +1028,13 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     cpu.keys_enabled = opts.keys;
     cpu.mem.fonts = opts.fonts;
     cpu.mem.screen_mode_word = opts.screen_mode_word;
+    // Before the files below, which may lie in its directory.
+    const frames: ?*FramesDir = if (opts.frames_dir.len != 0) try FramesDir.open(arena, io, opts) else null;
     const wav: ?*WavFile = if (opts.wav.len != 0) try WavFile.open(arena, io, opts.wav, opm.sample_rate) else null;
     if (wav) |f| cpu.sound.sink = .{ .ctx = f, .put_fn = WavFile.put };
     const pcm_wav: ?*WavFile = if (opts.pcm_wav.len != 0) try WavFile.open(arena, io, opts.pcm_wav, pcm.max_rate) else null;
     if (pcm_wav) |f| cpu.pcm.sink = .{ .ctx = f, .put_fn = WavFile.putPcm };
     const snap: ?*SnapFile = if (opts.snap.len != 0) try SnapFile.open(arena, io, opts.snap) else null;
-    const frames: ?*FramesDir = if (opts.frames_dir.len != 0) try FramesDir.open(arena, io, opts) else null;
     // The clock counts from here, as a board's from its reset. A halt
     // stops it, the step limit does not (doc/DEVICES.md §3).
     var clock: Clock = .{ .io = io };

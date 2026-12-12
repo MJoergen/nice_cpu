@@ -111,7 +111,7 @@ goes through these steps on a small program, and a
 | `--color` | Like `--screen`, with the colors of each word as 24-bit ANSI escapes (see below). |
 | `--invert-fg` | Like `--color`, with the foreground inverted, as in the 2004 IDE, and the same in the frame of `--snap`. |
 | `--snap FILE` | After the halt or the step limit, write the frame that the window would show to FILE as a PNG, with the font, the cursor, and the sprites (see Snapshots and video below). An error with `--link` or `--window`. |
-| `--frames DIR` | Write every frame of a run with `--step-time` to `DIR/NNNNNN.png`, as `--snap` writes one, and make DIR if it is missing (see Snapshots and video below). An error without `--step-time`, and with `--link` or `--window`. |
+| `--frames DIR` | Write every frame of a run with `--step-time` to `DIR/NNNNNN.png`, as `--snap` writes one, and make DIR if it is missing. The frames in DIR are replaced (see Snapshots and video below). An error without `--step-time`, and with `--link` or `--window`. |
 | `-2004` | Put the screen at `0x400`, as the 2004 emulator does, with 25 rows, and 100 rows of pixels. The window of `--window` is then 1280×800. |
 | `-d`, `--dump ADDR:N` | After halting, print N memory words from ADDR. May be repeated. |
 | `-n`, `--max-steps N` | Stop after N steps. There is no limit by default, so a program that never halts runs until it is killed. |
@@ -380,12 +380,21 @@ counts from N to N + 1, so the first file is `000000.png`, and the
 files are as many as the counter reads at the end of the run. A skip
 of `TIME_SKIP` over several counts writes a file for each. A blinking
 cursor, and a blinking cell of DEVICES.md §1.1, is on in the files whose
-number divided by 15 is even, 250 ms on and 250 ms off, as in the window. niceemu makes DIR if it is missing,
-and removes nothing from one that is there: the files of an earlier,
-longer run stay after the new ones, so give each run a DIR of its own.
-A file that cannot be written ends the run there, with status 1 and no
-report. A signal that ends the run leaves the files written so far,
-each whole.
+number divided by 15 is even, 250 ms on and 250 ms off, as in the window.
+
+The run replaces the frames in DIR, as `--wav` replaces its FILE. At the
+start niceemu makes DIR if it is missing, and removes the files in it
+that are named as frames, six digits or more and then `.png`. Other
+files and directories stay. To keep the frames of a run, give the next
+one another DIR. A DIR that cannot be read or written is an error before
+the run, and so is a directory in it with the name of a frame; nothing is
+removed then. DIR is made before the files of `--wav`, `--pcm-wav`, and
+`--snap`, so they may lie in it. If the start fails after that, as at one
+of these files, the frames are gone already. A frame that cannot be
+written, as on a full disk, ends the run there, with status 1 and no
+report. A signal that ends the run leaves the files written so far, each
+whole.
+
 It needs `--step-time`, as without it the frame counter is the host's
 clock, and the run would not repeat. A frame whose screen changed takes
 some 20 ms to write, so a run of 600 frames, 10 s of the machine's
@@ -1170,7 +1179,10 @@ cursor, and checks the number of files, the file from which the block
 shows, and the blink. It runs another with the attributes on, and
 checks that a blinking cell blinks with the cursor's phase, that the
 underline shows in every file, and that a steady cursor on a blinking
-cell shows its foreground in both halves. And it checks the errors of `--snap` and
+cell shows its foreground in both halves. It runs a short program into
+the directory of a longer run, and checks that the frames are the short
+one's and that every other file stays, and the errors of a directory
+that `--frames` cannot use. And it checks the errors of `--snap` and
 `--frames`. Then `test/udp.py` checks the frames over the socket of `--eth-udp`
 (Ethernet frames above), and `test/tap.py` the same through
 `tools/nicetap.py` and a TAP device (A real network above).

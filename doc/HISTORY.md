@@ -1578,3 +1578,14 @@ a program under the link always waited for the host's bytes, or with
 console while it runs a program, stopped when the typed text was used
 up, and no host could follow a BASIC program without the window. #251
 made `--input FILE` the input of each run that the link starts.
+
+## The frames of an earlier run
+
+Until V3.4, `niceemu --frames DIR` removed nothing from a DIR that was
+there. Every run numbers its frames from `000000`, so the frames of an
+earlier, longer run stayed after the new ones, and ffmpeg joined them to
+the end of the new video. The README said to give each run a DIR of its
+own. A DIR that could not be written was found at the first frame, and
+not at all by a run of less than a frame, and the file of `--wav` could
+not lie in a DIR that the run made. #242 made a run replace the frames in
+DIR.

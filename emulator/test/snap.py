@@ -23,6 +23,11 @@ number divided by 15 is even. With the attributes on, an underlined
 cell shows its underline, and a blinking cell and a steady cursor on a
 blinking cell blink in the same phase as the cursor.
 
+A run into the directory of a longer run leaves its own frames alone
+there, and every file that is not named as a frame. The file of --wav may
+lie in the directory that --frames makes. A directory with the name of a
+frame, and a directory that cannot be written, are errors before the run.
+
 Then the usage errors of --snap and --frames.
 """
 
@@ -374,6 +379,100 @@ def check_attr_frames(tmp: str) -> List[str]:
     return fails
 
 
+def halt_after(tmp: str, frames: int) -> str:
+    """A program that halts after `frames` frames and less than one more:
+    the MOVE, the wait steps of its skip, and the HALT."""
+    src = os.path.join(tmp, f"skip{frames}.nasm")
+    binary = os.path.join(tmp, f"skip{frames}.bin")
+    with open(src, "w") as f:
+        f.write(f"                MOVE    @0xFFFFFF5F, {frames * FRAME_US + 100}\n                HALT\n")
+    subprocess.run([sys.executable, NICEASM, "-o", binary, src], check=True)
+    return binary
+
+
+def check_replace(tmp: str) -> List[str]:
+    """--frames DIR replaces the frames of an earlier run in DIR and keeps
+    everything else, and finds a DIR that it cannot use before the run."""
+    fails = []
+    long, short, none = halt_after(tmp, 8), halt_after(tmp, 3), halt_after(tmp, 0)
+
+    def run(out: str, binary: str, *more: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run([NICEEMU, "--step-time", "--frames", out, *more, binary], capture_output=True, text=True)
+
+    def frames(n: int) -> List[str]:
+        return [f"{i:06d}.png" for i in range(n)]
+
+    def make(path: str) -> None:
+        with open(path, "w") as f:
+            f.write("old\n")
+
+    def expect_error(what: str, p: "subprocess.CompletedProcess[str]", msg: str) -> None:
+        if p.returncode != 1 or p.stderr != msg or p.stdout:
+            fails.append(f"{what}: status {p.returncode}, stderr {p.stderr!r}, not {msg!r}")
+
+    # The sound in the directory that --frames makes, and the frames of a
+    # longer run, with names that stay, one of seven digits, and a link.
+    out = os.path.join(tmp, "replace")
+    p = run(out, long, "--wav", os.path.join(out, "run.wav"))
+    if p.returncode != 0:
+        return [f"--wav in a new DIR: exit status {p.returncode}: {p.stderr.strip()}"]
+    if sorted(os.listdir(out)) != frames(8) + ["run.wav"]:
+        fails.append(f"the long run leaves {sorted(os.listdir(out))}")
+    stay = ["notes.txt", "12345.png", "000001.PNG", "a000001.png", "000002.png.bak", "00000a.png", "000003png", ".png"]
+    for name in stay + ["0000010.png"]:
+        make(os.path.join(out, name))
+    os.mkdir(os.path.join(out, "sub"))
+    make(os.path.join(out, "sub", "000005.png"))
+    os.symlink("notes.txt", os.path.join(out, "000009.png"))
+    p = run(out, short)
+    if p.returncode != 0:
+        fails.append(f"the short run: exit status {p.returncode}: {p.stderr.strip()}")
+    want = sorted(frames(3) + stay + ["run.wav", "sub"])
+    if sorted(os.listdir(out)) != want:
+        fails.append(f"the short run leaves {sorted(os.listdir(out))}, not {want}")
+    for name in stay + [os.path.join("sub", "000005.png")]:
+        path = os.path.join(out, name)
+        if not os.path.exists(path):
+            fails.append(f"{name} is gone")
+            continue
+        with open(path) as f:
+            if f.read() != "old\n":
+                fails.append(f"{name} changed")
+
+    # A run of less than a frame leaves none.
+    p = run(out, none)
+    left = [n for n in frames(8) if os.path.exists(os.path.join(out, n))]
+    if p.returncode != 0 or left:
+        fails.append(f"a run of no frame: exit status {p.returncode}, leaves {left}")
+
+    # A directory with the name of a frame: nothing is removed.
+    out = os.path.join(tmp, "dirname")
+    os.makedirs(os.path.join(out, "000001.png"))
+    for name in ("000000.png", "000002.png"):
+        make(os.path.join(out, name))
+    expect_error("a directory named as a frame", run(out, short), f"niceemu: cannot remove {out}/000001.png: IsDir\n")
+    for name in ("000000.png", "000002.png"):
+        path = os.path.join(out, name)
+        if not os.path.exists(path) or os.path.getsize(path) != 4:
+            fails.append(f"a directory named as a frame: {name} is gone or changed")
+
+    # A DIR that cannot be written, found by a run that writes no frame.
+    # Root writes anywhere, so this is skipped for root.
+    if os.geteuid() != 0:
+        out = os.path.join(tmp, "locked")
+        os.mkdir(out)
+        make(os.path.join(out, "000000.png"))
+        os.chmod(out, 0o555)
+        expect_error("a DIR that cannot be written", run(out, none), f"niceemu: cannot write {out}: AccessDenied\n")
+        # One that can be written and not read.
+        os.chmod(out, 0o333)
+        expect_error("a DIR that cannot be read", run(out, none), f"niceemu: cannot read {out}: AccessDenied\n")
+        os.chmod(out, 0o755)
+        if os.listdir(out) != ["000000.png"]:
+            fails.append(f"a DIR that cannot be used: it holds {os.listdir(out)}")
+    return fails
+
+
 def errors(tmp: str, binary: str) -> List[str]:
     """The usage errors of --snap and --frames: each status 1 with its
     message."""
@@ -425,6 +524,12 @@ def main() -> int:
         fails += len(errs)
         if not errs:
             print("PASS frames attributes")
+        errs = check_replace(tmp)
+        for err in errs:
+            print(f"FAIL frames replaced: {err}")
+        fails += len(errs)
+        if not errs:
+            print("PASS frames replaced")
         if not fails:
             print("PASS snap errors")
     return 1 if fails else 0

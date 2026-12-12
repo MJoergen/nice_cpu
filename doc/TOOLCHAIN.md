@@ -1,6 +1,6 @@
 # Toolchain
 
-There are eight tools. Seven run on the host, and one is NICE assembly that
+There are nine tools. Eight run on the host, and one is NICE assembly that
 is joined into every program. Each follows one part of
 [ISA.md](ISA.md).
 
@@ -127,7 +127,7 @@ programs can use the small C library in
 functions, `malloc`, the `math.h` functions, and a few more. It is compiled to wasm with the
 program, so it is not one of the joined files.
 
-**Host tools.** Python 3 runs `niceasm`, `nicedis`, `nicefmt`, `nicedbg`, `nicetap`, `nicewasm`, and the test scripts.
+**Host tools.** Python 3 runs `niceasm`, `nicedis`, `nicefmt`, `nicedbg`, `nicetap`, `nicewasm`, `nicebuild`, and the test scripts.
 Nothing beyond the standard library is needed, and `make typecheck` checks
 the Python with `mypy --strict` if mypy is installed. Zig 0.17 builds
 `niceemu` and compiles the Zig test modules. clang with the wasm32 target,

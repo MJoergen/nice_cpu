@@ -203,6 +203,8 @@ Line 3. The table under it has nine rows, eight of them host tools. The count is
 
 **Fix:** "There are nine tools. Eight run on the host", and `nicebuild` in line 130.
 
+**Resolved.** TOOLCHAIN.md says "There are nine tools. Eight run on the host", and the list of what Python runs has `nicebuild`.
+
 ### 3.2 `make test` needs a git checkout, which no document says
 
 CONTRIBUTING.md lines 8 to 10: "The tests need what building the emulator needs: Python 3.10 or later, GNU make 4 or later with coreutils, and Zig 0.17 exactly." TOOLCHAIN.md line 139: "The tests use `make`, `cat`, `cmp`, `diff`, `sed`, `grep`, `cut`, and `nproc`." Three of the tests ask git for the files of the repository: the layout check of `make -C assembler test` (`git ls-files '*.nasm'`), `doc/check_refs.py` (`git ls-files`), and the mode of the `.wasm` files in `make -C doc test`. In the source archive of a release, which GitHub attaches to each, there is no `.git`, and `make test` fails. With `git archive HEAD` unpacked:

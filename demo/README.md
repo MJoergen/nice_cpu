@@ -215,8 +215,8 @@ NiceMonMEGA65, its variables from `0xFFFFF000`, the RAM that it keeps
 below them, and its stack below that.
 The assembler checks that the image stays below `VARS`, as the variables
 and the tested RAM are `.RES` blocks. The demo writes only these words,
-the screen, the cursor's registers, the math unit, the station's
-addresses, and its stack.
+the screen, the cursor's registers, the screen's mode word, the math
+unit, the station's addresses, and its stack.
 
 The demo scrolls by copying the rows, not with the display offset, so
 that the welcome stays, and so that it runs the same in `niceemu`, where

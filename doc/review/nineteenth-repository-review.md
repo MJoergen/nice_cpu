@@ -155,6 +155,8 @@ Lines 216 to 218. Since #245 the demo writes the screen's mode word too: `MOVE @
 
 **Fix:** "the screen's mode word" in the list.
 
+**Resolved.** The list has "the screen's mode word".
+
 ### 2.8 DEVICES.md §15 sends the reader to §8 for what feeds the generator, and §8 sends them on
 
 §15: "Its initial state is in the bitstream, so right after the load a word is only as hard to guess as the input so far, and §8 says for each board what feeds it." §8, **Random numbers**: "A system with it feeds the generator from sources of its own, the times of its events and the noise of a source, and its documents say which (§15). NiceMonMEGA65 has no generator yet". So §8 names no board's sources, and points back at §15. The notes say "§8 says what feeds the generator on each board".

@@ -256,6 +256,8 @@ Lines 4 to 7: "This file describes the devices that the emulator and the FPGA im
 
 **Fix:** "and outside it the byte windows, the block of the SD card's buffer, and what only the emulator has: the screen with its modes, the window, the font, the sprites, and the keys" for the first, and "the blocks for storage, input, and video" in the second.
 
+**Resolved.** The first paragraph names what both systems have outside the range, the byte windows and the block of the SD card's buffer, and what only the emulator has, with the sprites and the keys held down. The lead of the memory map names the blocks for storage, input, and video.
+
 ### 3.7 demo.nasm: after a break the console "takes no byte, from the line or the keyboard"
 
 demo/demo.nasm lines 53 to 56, which came here with the demo on 2026-11-05: "On the board it happens after a break on the line, or when an Ethernet host half-closes its connection, after which the console takes no byte, from the line or the keyboard, until the core is started again." DEVICES.md §8, **Console input**: "the UART's bytes are then dropped until the next start, ... but the keyboard's bytes still go into the FIFO, and a read returns them." The two disagree, and DEVICES.md wins over a comment. It was not checked on a board.

@@ -3,8 +3,10 @@
 The ISA ([ISA.md](ISA.md)) reserves the I/O range `0xFFFFFF00`–`0xFFFFFFFF`
 and defines no device (ISA §8.3). This file describes the devices that the
 emulator ([emulator/](../emulator/README.md)) and the FPGA implementation
-([hdl/](../hdl/README.md)) map into it, and the character screen, window, font, and
-keyboard that only the emulator has. They are properties of those systems, not of the ISA. The
+([hdl/](../hdl/README.md)) map into it, what both have outside it, the
+byte windows and the block of the SD card's buffer, and what only the
+emulator has: the screen with its modes, the window, the font, the
+keyboard, the sprites, and the keys held down. They are properties of those systems, not of the ISA. The
 runtime library ([runtime/](../runtime/README.md)) has routines for them.
 
 "ISA §8.2" refers to a section of ISA.md, and a plain "§2" to a section of
@@ -65,7 +67,7 @@ data read returns.
 
 ## Memory map
 
-The byte windows, the I/O range, the screen, the font, and what the systems put in them. The emulator's own map, with
+The byte windows, the blocks for storage, input, and video, the font, the screen, the I/O range, and what the systems put in them. The emulator's own map, with
 its ordinary memory, is in [emulator/README.md](../emulator/README.md).
 
 | Address | Words | What |

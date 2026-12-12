@@ -99,6 +99,11 @@ pub const Link = struct {
     /// dropped, and a read of an empty buffer returns 0x200. The keys of
     /// the window still go in (DEVICES.md §1).
     input_end: bool = false,
+    /// The file of `--input`, which is the console's input of each run
+    /// instead of the host's bytes, and the next byte of it to read
+    /// (DEBUG.md §7.2).
+    file: ?[]const u8 = null,
+    file_pos: usize = 0,
     /// An `o` was sent, and the buffer has had no room since.
     overflow_sent: bool = false,
     /// The bytes the current step has taken, which an undo puts back.
@@ -412,9 +417,10 @@ pub const Link = struct {
     /// or is paused, before the end of the input. One that finds the buffer
     /// full waits up to `wait_ms` for room, unless an `o` was sent and the
     /// buffer has had no room since, and is then lost with `o` (DEBUG.md
-    /// §1). False while it waits.
+    /// §1). False while it waits. With a file of `--input`, every one is
+    /// dropped, as after the end of the input (DEBUG.md §7.2).
     fn consoleByte(self: *Link, b: u8, now: i64) bool {
-        if (self.held or self.halted() or self.input_end) {
+        if (self.held or self.halted() or self.input_end or self.file != null) {
             self.wait_since = null;
             return true;
         }
@@ -611,7 +617,24 @@ pub const Link = struct {
         self.input_head = 0;
         self.input_len = 0;
         self.input_end = false;
+        self.file_pos = 0;
         self.overflow_sent = false;
+    }
+
+    /// The console's input with a file of `--input` (DEBUG.md §7.2): the
+    /// bytes of the file, and then the end. No read waits, so none stops a
+    /// step, and none is undone.
+    pub fn fileInput(self: *Link) cpu_zig.Input {
+        return .{ .ctx = self, .next_fn = nextOfFile };
+    }
+
+    fn nextOfFile(ctx: *anyopaque) cpu_zig.Input.Next {
+        const self: *Link = @ptrCast(@alignCast(ctx));
+        const file = self.file.?;
+        if (self.file_pos == file.len) return .end;
+        const b = file[self.file_pos];
+        self.file_pos += 1;
+        return .{ .byte = b };
     }
 
     /// The console's input with the window (doc/DEVICES.md §1): a read takes

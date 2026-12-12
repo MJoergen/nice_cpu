@@ -115,7 +115,7 @@ goes through these steps on a small program, and a
 | `-2004` | Put the screen at `0x400`, as the 2004 emulator does, with 25 rows, and 100 rows of pixels. The window of `--window` is then 1280×800. |
 | `-d`, `--dump ADDR:N` | After halting, print N memory words from ADDR. May be repeated. |
 | `-n`, `--max-steps N` | Stop after N steps. There is no limit by default, so a program that never halts runs until it is killed. |
-| `-i`, `--input FILE` | Read the console's input from FILE instead of stdin; `-` is stdin. A directory is an error. |
+| `-i`, `--input FILE` | Read the console's input from FILE instead of stdin; `-` is stdin. A directory is an error. With `--link`, each run reads FILE from its start, in place of the host's bytes (see Debug link below), and `-` is an error, as is `--window` beside the two. |
 | `--sd0 FILE` | Put a card into SD card slot 0, with FILE as its image: the card's 512-byte sectors in order. A FILE that cannot be written gives a write-protected card. An empty FILE, or one whose size is not a multiple of 512 bytes, is an error (see SD card below). |
 | `--sd1 FILE` | The same for slot 1. |
 | `--eth-in FILE` | Receive the Ethernet frames of FILE, one per line in hex, at the write that enables the port and at each frame sent (see Ethernet frames below). A line that is not hex, or whose frame is not 14 to 1514 bytes, is an error. |
@@ -137,7 +137,7 @@ goes through these steps on a small program, and a
 | `--step-rate N` | Like `--step-time`, at N steps a second: the microsecond counter reads C·10⁶ / N after C steps, rounded down, and what follows it, the frame counter, the clock, and the sound's samples, follows the rate with it, and a write of M to `TIME_SKIP` skips the wait steps of M microseconds (see Step rate below). `--step-time` alone is `--step-rate 1000000`. N is from 1 to 4294967295. |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
 | `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
-| `--link [ADDR:]PORT` | Serve the debug link on PORT of ADDR, `127.0.0.1` if no ADDR is given, instead of running the program once (see Debug link below). ADDR is an IPv4 address, or an IPv6 one in brackets, such as `[::1]`. With PORT 0, pick a free port and print `link: port N` on stderr. The program file is optional. `--input` is an error with it. |
+| `--link [ADDR:]PORT` | Serve the debug link on PORT of ADDR, `127.0.0.1` if no ADDR is given, instead of running the program once (see Debug link below). ADDR is an IPv4 address, or an IPv6 one in brackets, such as `[::1]`. With PORT 0, pick a free port and print `link: port N` on stderr. The program file is optional. |
 | `-h`, `--help` | Print the usage on stdout. |
 
 **Symbols file.** `niceasm.py --symbols` and `nicebuild.py --symbols` write one: one line per label, with an 8-digit hex address, a space, and the label. Only the labels of instructions and data are in it, not `.EQU` names. With `--symbols FILE`, niceemu prints `At label+0x1f`, the location of the halt, after a halt other than `HALT`, or at the step limit. The label is the nearest one at or before the address, the first in the file if several are at one address, so a second label at the same address is never named. After a halt at the default wasm trap handler, `___wasm_trap`, it also prints `Trap CODE (cause) at label+0x1f`, from R1 and R2 ([WASM.md](../translator/WASM.md)). `nicedis` reads the same file.
@@ -946,6 +946,19 @@ link, and what a run prints after it halts, and the trace, go to stderr.
 stdout stays empty. It runs until a signal, and then exits with status 0.
 With `--window`, closing the window ends it too (see Window above).
 
+With `--input FILE`, the console's input of each run is FILE and then the
+end, `0x200`, and the host's console bytes are dropped (DEBUG.md §7.2).
+No console read waits then, so a program that polls the console, as a
+board's BASIC does, runs on, and the host can stop it at a breakpoint or
+a watchpoint, read its memory, and hold its keys. With `--step-time` too,
+such a run repeats, whatever the host's timing. Without `--input`, the
+program sits at the read once the host's bytes are used up.
+
+    niceemu --link 4510 --step-time --input typed.txt rom.bin
+
+niceemu reads FILE when it starts, before it listens, and a start of the
+program begins it again.
+
 It serves the link every 4096 steps while a program runs, and at least
 every 100 ms while the processor is held, halted, or paused, or a console
 read waits. With `--window`, it serves the link and the window after each
@@ -1134,7 +1147,10 @@ keeps and releases them, `e02` while the program runs, that a program's
 write and one of the signature are ignored, and that `--no-keys` makes
 the words memory. And it steers a small game with them in a closed loop,
 one stop a frame at a write watchpoint, twice, and checks that the stops
-are at the same steps when the host waits at each. And it
+are at the same steps when the host waits at each. And it checks
+`--input FILE`: that each run reads the file and then the end, that no
+read waits, that the host's bytes are dropped, that a new connection
+changes nothing of it, and its errors. And it
 checks that a link read of `RANDOM` with `--step-time` returns the word
 that the program then reads, that a start does not repeat the words,
 that the host's words differ and are not 0, and that

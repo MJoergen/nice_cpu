@@ -1569,3 +1569,12 @@ NiceMonMEGA65's game `tennis.bas` held its keys at fixed frames, which
 moved with every change of the time that BASIC takes to start. #240 made
 the host's write hold keys, so that a host that reads the game's state
 can play it.
+
+## `--input` with the link
+
+Until V3.4, `--input` was an error with `--link`, and the console read of
+a program under the link always waited for the host's bytes, or with
+`--window` returned 0. So the BASIC of NiceMonMEGA65, which polls the
+console while it runs a program, stopped when the typed text was used
+up, and no host could follow a BASIC program without the window. #251
+made `--input FILE` the input of each run that the link starts.

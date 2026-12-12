@@ -83,7 +83,7 @@ one in full.
 | `d [ADDR [N]]` | Disassembles N instructions, 16 by default, with the labels before them. Without ADDR, it goes on after the last `d`, or at the PC of the last stop. |
 | `ctl [VALUE]` | Reads the control register, or writes it. |
 | `symbols [FILE]` | Reads the labels of a `.sym` file, or counts them. |
-| `send TEXT` | Sends text to the program, with escapes such as `\n` and `\x1b`. It waits up to 2 s for room in the program's input buffer, and a program that has not read it by then is an error. |
+| `send TEXT` | Sends text to the program, with escapes such as `\n` and `\x1b`. It waits up to 2 s for room in the program's input buffer, and a program that has not read it by then is an error. `niceemu --link` with `--input` drops it. |
 | `eof` | Ends the program's input. |
 | `console` (`c`) | Passes the terminal through to the program until Ctrl-]. It needs a terminal. The Enter key sends CR (`0x0D`), as in the emulator's window and from a terminal on a board's UART. Keys that the program's input buffer has no room for wait until it reads them. |
 | `quit` (`q`, `exit`) | Leaves the processor as it is, and quits. Ctrl-D quits too. |

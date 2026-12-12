@@ -63,6 +63,9 @@ const usage =
     \\  -d, --dump ADDR:N    Print N memory words from ADDR. May be repeated.
     \\  -n, --max-steps N    Stop after N steps (default: no limit).
     \\  -i, --input FILE     Read the console input from FILE, or stdin for -.
+    \\                       With --link, each run reads FILE from its start,
+    \\                       not -, and the host's console bytes are dropped.
+    \\                       Not with --link and --window together.
     \\      --sd0 FILE       Put a card into SD slot 0, with FILE as its image of
     \\                       512-byte sectors. Write-protected if FILE cannot be written.
     \\      --sd1 FILE       The same for slot 1.
@@ -543,7 +546,9 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
             opts.path = arg;
         }
     }
-    if (opts.link != null and opts.input_given) return fail("--input cannot be given with --link", .{});
+    if (opts.link != null and opts.input_given and opts.window) return fail("--input cannot be given with --link and --window", .{});
+    // Stdin may have no end, and a read of it would hold the link.
+    if (opts.link != null and opts.input_given and std.mem.eql(u8, opts.input, "-")) return fail("--input - cannot be given with --link", .{});
     if (speed_given and !opts.window) return fail("--speed needs --window", .{});
     if (opts.wav.len != 0 and (opts.link != null or opts.window)) return fail("--wav cannot be given with --link or --window", .{});
     if (opts.wav.len != 0 and !opts.sound) return fail("--wav cannot be given with --no-sound", .{});
@@ -1328,11 +1333,19 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
     serve_out = out;
     catchSignals();
 
+    // The console input of each run, read whole here, so that no read of
+    // the program waits (doc/DEBUG.md §7.2).
+    const input: ?[]const u8 = if (opts.input_given) std.Io.Dir.cwd().readFileAlloc(io, opts.input, arena, .limited(1 << 30)) catch |err| {
+        std.debug.print("niceemu: cannot read {s}: {s}\n", .{ opts.input, @errorName(err) });
+        return error.Load;
+    } else null;
+
     var link: Link = undefined;
     const actual = link.open(arena, io, cpu, addr, exitOnSignal) catch |err| {
         std.debug.print("niceemu: cannot serve the link on {f}: {s}\n", .{ addr, @errorName(err) });
         return error.Load;
     };
+    link.file = input;
     if (addr.getPort() == 0) std.debug.print("link: port {d}\n", .{actual});
     if (opts.trace) cpu.trace = out;
     cpu.console = &link.console_w;
@@ -1361,6 +1374,8 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
         if (opts.sound) win.playSound(&cpu.sound, &cpu.pcm);
         cpu.window_frames = !opts.step_time;
         cpu.input = link.pollInput();
+    } else if (input != null) {
+        cpu.input = link.fileInput();
     } else {
         cpu.input = .fromReader(&link.reader);
     }

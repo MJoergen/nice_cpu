@@ -699,3 +699,16 @@ proposed again. The open items are the
 - **The host's keys in place of the keyboard's** (#240), and not ORed
   with them. It would need a mode, and the keyboard would stop working
   while a host is there.
+
+- **An option of `niceemu --link` that makes a console read not wait**
+  (#251), instead of `--input FILE`. The window does that, and so does a
+  board. But then the program sees when the host's bytes arrive, and a
+  run repeats only while the host keeps ahead of it: a wait of 50 ms
+  before the host sent the text changed the whole game of `tennis.bas`.
+- **A request that ends the line's input** (#251), so that a host types,
+  ends the input, and keeps the connection. It would be a new minor of
+  the debug link, for what an option of the emulator does. A board needs
+  none, as its console read does not wait.
+- **The host's console bytes after the file of `--input`** (#251). After
+  the file the read must not wait, so the input has ended, and the host's
+  bytes are dropped, as after any end of the input (DEBUG.md §1).

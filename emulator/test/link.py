@@ -169,6 +169,25 @@ loop            MOVE    R15, loop
 there           MOVE    R15, there
 """
 
+# Copies the console's input to 0x1000 up, a word for each read up to the
+# end, writes a byte to the console, and then polls the console as a
+# board's monitor does, with the count of the polls in R3, and the
+# last poll that was not the end in R4.
+TAKE = """
+CONSOLE         .EQU    0xFFFFFF00
+                MOVE    R2, 0x1000
+take            MOVE    R1, @CONSOLE
+                MOVE    @R2++, R1
+                CMP     R1, 0x200
+        ?!Z     JMP     take
+                MOVE    @CONSOLE, 0x2E
+poll            MOVE    R1, @CONSOLE
+                ADD     R3, R3, 1
+                CMP     R1, 0x200
+        ?!Z     MOVE    R4, R1
+                JMP     poll
+"""
+
 # Tries to write word 2 of the keys held down, copies the keys' words 2
 # and 7 to 0x100 and 0x101, and halts (DEVICES.md §14).
 KEYCOPY = """
@@ -1740,11 +1759,92 @@ def test_not_at_0(tmp: str) -> None:
     expect("exit status", bytes([status]), b"\x00")
 
 
-def test_usage() -> None:
-    proc = subprocess.run([NICEEMU, "--link", "0", "--input", "x"], capture_output=True, text=True)
-    want = "niceemu: --input cannot be given with --link\n"
-    if proc.returncode != 1 or proc.stderr != want:
-        failures.append(f"--input: status {proc.returncode}, stderr {proc.stderr!r}")
+def test_input(take: List[int], count_addr: int, tmp: str) -> None:
+    """--input FILE with --link (DEBUG.md §7.2): each run reads the file
+    from its first byte, and then the end, and no read waits. The host's
+    console bytes are dropped with no `o`, and the free space stays 2048.
+    The file is read when niceemu starts. A half-close and a new
+    connection change nothing of the input."""
+    path = os.path.join(tmp, "input")
+    with open(path, "wb") as f:
+        f.write(b"a\xff\x00z")
+    want = [0x161, 0x1FF, 0x100, 0x17A, 0x200, 0]
+    e = Emu(["--input", path])
+    e.take(len(HELLO))
+    with open(path, "wb") as f:
+        f.write(b"later")
+    e.send(write(0, take))
+    e.expect("load", ok(0, len(take)))
+
+    def check(name: str) -> None:
+        """Pause in the poll loop, and check what the program took."""
+        e.send(write(CONTROL, [0x18]))
+        e.expect(f"{name}: pause", ok(CONTROL, 1) + PAUSED)
+        e.send(read(0x1000, 6) + read(0xFFFFFFE4, 1) + read(0xFFFFFFF3, 1))
+        e.expect(f"{name}: the input", answer(0x1000, want) + answer(0xFFFFFFE4, [0]) + answer(0xFFFFFFF3, [2048]))
+        if word(e, 0xFFFFFFE3) == 0:
+            failures.append(f"{name}: the program did not poll")
+
+    # A start, with more console bytes than the buffer holds before the
+    # pause, which neither reach the program nor fill the buffer.
+    e.send(write(CONTROL, [0x8]))
+    e.expect("start", ok(CONTROL, 1) + b".")
+    e.send(b"x" * 5000 + read(0xFFFFFFF3, 1))
+    e.expect("bytes dropped with no o", answer(0xFFFFFFF3, [2048]))
+    check("first run")
+    # Bytes to the paused program, and it goes on.
+    e.send(b"y" * 10 + write(CONTROL, [0x8]))
+    e.expect("go on", ok(CONTROL, 1))
+    check("after bytes while paused")
+    # A step at a console read runs: R15 moves on to count_addr.
+    e.send(write(0xFFFFFFEF, [count_addr - 2]) + write(CONTROL, [0x38]))
+    e.expect("a step at a read", ok(0xFFFFFFEF, 1) + ok(CONTROL, 1) + PAUSED)
+    e.send(read(0xFFFFFFEF, 1) + read(0xFFFFFFE1, 1))
+    e.expect("the read ran", answer(0xFFFFFFEF, [count_addr]) + answer(0xFFFFFFE1, [0x200]))
+    # A start begins the file again.
+    e.send(write(CONTROL, [0x9]) + write(0x1000, [0] * 6) + write(CONTROL, [0x8]))
+    e.expect("second start", ok(CONTROL, 1) + ok(0x1000, 6) + ok(CONTROL, 1) + b".")
+    check("second run")
+    # A start paused, and steps: each read takes one byte of the file.
+    e.send(write(CONTROL, [0x9]) + write(CONTROL, [0x18]))
+    e.expect("start paused", ok(CONTROL, 1) + ok(CONTROL, 1) + PAUSED)
+    for n, w in ((2, 0x161), (4, 0x1FF)):
+        for _ in range(n):
+            e.send(write(CONTROL, [0x38]))
+            e.expect("step", ok(CONTROL, 1) + PAUSED)
+        e.send(read(0xFFFFFFE1, 1))
+        e.expect("the byte of a stepped read", answer(0xFFFFFFE1, [w]))
+    # A half-close leaves the input where it is, and so does a new host.
+    e.sock.shutdown(socket.SHUT_WR)
+    e.sock.close()
+    e.sock = e.connect()
+    expect("b on reconnect", e.take(len(HELLO)), HELLO)
+    e.send(write(CONTROL, [0x8]))
+    e.expect("go on with a new host", ok(CONTROL, 1) + b".")
+    check("new host")
+    e.stop()
+    # An empty file is the end at once.
+    open(path, "w").close()
+    e = Emu(["--input", path])
+    e.take(len(HELLO))
+    e.send(write(0, take) + write(CONTROL, [0x8]))
+    e.expect("start with an empty file", ok(0, len(take)) + ok(CONTROL, 1) + b".")
+    want = [0x200, 0, 0, 0, 0, 0]
+    check("empty file")
+    e.stop()
+
+
+def test_usage(tmp: str) -> None:
+    missing = os.path.join(tmp, "missing")
+    for args, want in (
+        (["--input", "-"], "--input - cannot be given with --link"),
+        (["--input", "x", "--window"], "--input cannot be given with --link and --window"),
+        (["--input", missing], f"cannot read {missing}: FileNotFound"),
+        (["--input", tmp], f"cannot read {tmp}: IsDir"),
+    ):
+        proc = subprocess.run([NICEEMU, "--link", "0"] + args, capture_output=True, text=True, timeout=10)
+        if proc.returncode != 1 or proc.stderr != f"niceemu: {want}\n":
+            failures.append(f"{args}: status {proc.returncode}, stderr {proc.stderr!r}")
 
 
 def main() -> None:
@@ -1769,6 +1869,7 @@ def main() -> None:
         cmd1 = assemble(tmp, "cmd1", CMD1)
         random2 = assemble(tmp, "random2", RANDOM2)
         keycopy = assemble(tmp, "keycopy", KEYCOPY)
+        take = assemble(tmp, "take", TAKE)
         steer = assemble(tmp, "steer", STEER)
         tests: List[Callable[[], None]] = [
             test_example, test_errors, lambda: test_run(echo), lambda: test_reconnect(echo_on),
@@ -1782,7 +1883,8 @@ def main() -> None:
             lambda: test_time_skip(skipper), lambda: test_reserved_regs(count),
             lambda: test_old_host(stop, echo), lambda: test_net(spin), test_fpu, test_screen_mode,
             lambda: test_keys(keycopy, spin), lambda: test_steer(steer), lambda: test_sd_block(spin, tmp), lambda: test_random(random2), test_start_reset,
-            test_address, test_usage, lambda: test_not_at_0(tmp),
+            test_address, lambda: test_input(take, take.index(0xFFFFFF00, 10) + 1, tmp),
+            lambda: test_usage(tmp), lambda: test_not_at_0(tmp),
         ]
         for t in tests:
             t()

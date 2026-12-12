@@ -624,10 +624,21 @@ command line, with these differences:
   the control register.
 - Its memory starts as a `.bin` file given on its command line, if one is,
   and as 0 otherwise. The host can load a program with `W` either way.
-- The console's input comes from the link, so `--input` is an error with
-  `--link`. A console read waits for the next byte or the end of the input,
+- The console's input comes from the link, unless `--input FILE` is given
+  (below). A console read waits for the next byte or the end of the input,
   as it does from the command line. The input buffer holds 2048 bytes, as
   NiceMonMEGA65's does.
+- With `--input FILE`, the console's input of each run is FILE, from its
+  first byte, and then the end of the input: a read returns the next byte,
+  and `0x200` after the last one. No read waits, so a program that polls
+  the console runs on, and no pause or step at a read is undone. A start
+  begins FILE again. The link carries no console input then: the host's
+  console bytes are dropped with no `o`, as after the end of the line's
+  input (§7.1), and the free-space register reads 2048. A half-close and
+  a new connection change nothing of the input. The emulator reads FILE
+  whole when it starts, and sees no later change of it. `--input -` is an
+  error with `--link`, and so is `--input` with `--link` and `--window`
+  together.
 - It serves the link while a program runs and while a console read waits,
   often enough to answer within the 100 ms of §5. Its README says how often.
 - A pause takes effect between two steps, at once, and the emulator sends
@@ -644,7 +655,8 @@ command line, with these differences:
   and steps again.
 - A board's console read does not wait (DEVICES.md §1). A program that
   polls the console runs its loop there, and its breakpoints in the loop
-  stop it. In the emulator the program sits at the read, so they do not.
+  stop it. In the emulator the program sits at the read, so they do not,
+  unless `--input` or `--window` is given.
 - With `--window`, the emulator's console read does not wait either, and
   returns 0 when no byte is waiting, as a board's does. Then the two
   points above about a read that waits do not apply. The keys typed into
@@ -665,7 +677,7 @@ command line, with these differences:
   stays empty. A hold that stops a run is not a halt and prints nothing,
   and neither does a pause.
 - `--wav`, `--pcm-wav`, `--snap`, `--frames`, and `--keys` are errors with
-  `--link`, as `--input` is: each is for one run, from its start to its
+  `--link`: each is for one run, from its start to its
   end (the emulator's README). `-2004`, `--symbols`,
   `--no-cycle-counter`, and its other options work as usual.
 - It runs until it is stopped by a signal, and then exits with status 0.

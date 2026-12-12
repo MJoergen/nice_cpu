@@ -121,7 +121,7 @@ The emulator maps a console at `0xFFFFFF00`, and programs use it for input and o
 | No byte waits | 0, from a UART or from the emulator's window (§1.3). From stdin, a file, or the simulation memory of the FPGA core, the read waits for the next byte or the end of the input instead, and never returns 0. |
 | The input has ended | `0x200` (bit 9). A UART's input ends only if the system provides a break (§8), and a keyboard's never ends (§1.5). |
 
-The emulator reads its input from stdin, or from the file of its option `--input`, so stdin from `/dev/null` gives a console with no input. The simulation memory of the FPGA core reads a file too, and returns `0x200` without one. This repository has no UART. A system built on the FPGA core, such as the example design in [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65), maps one at the same address, with the same bits (MICROARCH.md §8).
+The emulator reads its input from stdin, or from the file of its option `--input`, also with `--link`, where each run reads the file anew ([DEBUG.md §7.2](DEBUG.md#72-the-emulator)), so stdin from `/dev/null` gives a console with no input. The simulation memory of the FPGA core reads a file too, and returns `0x200` without one. This repository has no UART. A system built on the FPGA core, such as the example design in [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65), maps one at the same address, with the same bits (MICROARCH.md §8).
 
 ### 1.3 Window
 
@@ -1273,7 +1273,7 @@ The runtime's `nice_keys_present` and `nice_key_down` do this ([runtime README](
 
 A host on the debug link finds the bitmap from the signature too, but without the write of 0, which would change the RAM of a paused program on a system without the bitmap. Then it writes its keys and reads them back. A system that takes the host's keys shows them, and one that does not shows the keyboard's alone.
 
-To play a game, a host stops it once a frame: with a write watchpoint (DEBUG.md §6) on a word that the game writes once a frame, such as the position of a sprite. At each stop it reads what it needs, writes its keys, and goes on. With `--step-time`, and a host that acts only at the stops, they come at the same steps in each run, however long the host takes.
+To play a game, a host stops it once a frame: with a write watchpoint (DEBUG.md §6) on a word that the game writes once a frame, such as the position of a sprite. At each stop it reads what it needs, writes its keys, and goes on. With `--step-time`, and a host that acts only at the stops, they come at the same steps in each run, however long the host takes. A game that polls the console, as a BASIC program of NiceMonMEGA65 does, needs `--input FILE` for that, with the text that starts it, as a console read of the link waits for the host's bytes (DEBUG.md §7.2).
 
 ## 15. Random numbers
 

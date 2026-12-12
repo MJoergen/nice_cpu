@@ -137,7 +137,10 @@ test modules. Their `.wasm` files are checked in, so `make test` needs no
 C or Rust compiler. The same holds for the C library's tests in
 `runtime/libc/`, which `make -C runtime/libc wasm` rebuilds. If `llvm-ar` has
 another name, set `AR`. The tests use
-`make`, `cat`, `cmp`, `diff`, `sed`, `grep`, `cut`, and `nproc`.
+`git`, `make`, the coreutils, `cmp`, `diff`, `sed`, `grep`, `awk`, and
+`xargs`. They run in a git checkout, as the layout check of the `.nasm`
+files and the checks of the documents ask git for the files of the
+repository.
 `make ymfmcheck`, which checks the model of the sound against ymfm
 ([DEVICES.md §12.6](DEVICES.md#126-differences-from-the-ym2151)),
 needs git, to fetch ymfm, and a C++ compiler, so `make test` leaves it

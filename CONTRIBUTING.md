@@ -7,7 +7,9 @@ tests, what they cover, and the rules a change follows.
 
 The tests need what [building the emulator](README.md#building-the-emulator) needs:
 Python 3.10 or later, GNU make 4 or later with coreutils, and Zig 0.17
-exactly. All the tests but those of the assembler and the documents run
+exactly. They run in a git checkout: those of the assembler and of the
+documents ask git for the files of the repository, so they fail in the
+source archive of a release. All the tests but those of the assembler and the documents run
 programs on the emulator, so they build it first. The `.wasm` files the
 tests translate are checked in, so the tests need no C, Zig, or Rust
 compiler for wasm. The tests of the cores need GHDL.

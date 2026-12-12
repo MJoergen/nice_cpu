@@ -222,6 +222,8 @@ CONTRIBUTING.md lines 8 to 10: "The tests need what building the emulator needs:
 
 **Fix:** "a git checkout" in CONTRIBUTING.md and in the Host tools of TOOLCHAIN.md, with `git` and `awk` in the list. Or the walk of `dis.py` in the other three, so that the archive of a release tests itself.
 
+**Resolved.** CONTRIBUTING.md and TOOLCHAIN.md say that the tests run in a git checkout, and why, and TOOLCHAIN.md's list of commands has `git`, `awk`, and `xargs`, with the coreutils named as one. The walk without `.git` is not taken: `dis.py` says of its own that outside a checkout it takes the files that the tests of other directories write and remove while `make test` runs in parallel.
+
 ### 3.3 runtime/README.md: two lists of `lib.nasm` stop before the sprites and the keys
 
 Lines 185 to 187: "`lib.nasm` also has the device routines of ABI.md, for the console, the performance counters, the emulator's character screen, the frame counter, and the bitmap mode." The table below it, and ABI.md, have the routines of the sprites and of the keys held down too, since `V3.2`. The comment at lib.nasm lines 60 and 61 is older still: "The device routines of ABI.md: the console (DEVICES §1), the performance counters (DEVICES §3), and the emulator's character screen."

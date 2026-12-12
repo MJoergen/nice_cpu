@@ -163,6 +163,8 @@ Lines 216 to 218. Since #245 the demo writes the screen's mode word too: `MOVE @
 
 **Fix:** in §15, "and a board's own documents say what feeds it (§8)". In the notes, "§8 says that a board's documents name what feeds the generator".
 
+**Resolved.** §15 says "and a board's own documents say what feeds it (§8)", and the notes say that §8 "says that a board's documents name what feeds its generator".
+
 ### 2.9 DEVICES.md §8 ties the queue in chunks to an issue that does not bring it
 
 §8, **Ethernet frames**: "It has neither "no broadcasts" nor the queue in chunks of §7 yet (MJoergen/NiceMonMEGA65#213): there bit 3 of `ETH_CSR` reads 0 after a write of 9, and the queue holds 4 frames of any length." That is so for the board's releases, which have `eth_regs.vhd` of `V3.3`. But #213 is "the monitor's use of "no broadcasts" and of the queue in chunks", and it says: "No VHDL changes here. Both are in `nice_cpu/hdl/src/eth_regs.vhd` ... So the bump of the submodule alone drops fewer frames". The board gets both with the core of `V3.4`, whether #213 is open or closed then. `release.py preflight` watches #213, so it would warn too late, or never. §7 says of the queue "on every system", which the same bump makes true of the board.

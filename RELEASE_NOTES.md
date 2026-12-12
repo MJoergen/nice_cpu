@@ -103,8 +103,9 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   generator, not even a reset of the system. A system without it
   reads 0 there, so a program falls back to the clock. §3 and the
   memory map name the word, and `0xFFFFFF53`–`0xFFFFFF5E` read 0. §8
-  says what feeds the generator on each board, and that NiceMonMEGA65
-  has none yet (MJoergen/NiceMonMEGA65#211). DEBUG.md §3 and §6 have
+  says that a board's documents name what feeds its generator, and
+  that NiceMonMEGA65 has none yet (MJoergen/NiceMonMEGA65#211).
+  DEBUG.md §3 and §6 have
   the link's read of the word and a start.
 - doc/review/decisions.md has what #249 decided against: a write that
   mixes into the generator, and a `rand()` that seeds itself.

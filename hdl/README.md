@@ -1031,7 +1031,10 @@ word, is a function of a few bits of the state before the cycle, and the
 logic is one or two LUTs deep. One synthesis in Vivado 2025.1 for the
 MEGA65's `xc7a200tfbg484-2`, out of context with one bit of input, gave
 146 LUTs and 303 flip-flops, and 5.3 ns of slack at 10 ns
-(2026-12-11), so it needs no unit of `make timing`.
+(2026-12-11), so it needs no unit of `make timing`. The slack is the
+estimate after synthesis, between the unit's registers, as the ports
+had no delays: placed and routed, the unit has 145 LUTs and 5.2 ns,
+and 4.9 ns with the delays of 0 on its ports that `timing.tcl` sets.
 
 | Generic | Default | What it is |
 |---|---|---|
@@ -1107,9 +1110,12 @@ register's. The generic `G_BUFFER` is the word that `SD_BUFFER` reads,
 inputs and the generic at their defaults, `'0'`, 0, and 0: it builds as
 before, and its `SD_BUFFER` reads 0. The buffer's address then takes one
 more input, the select, in front of its LUTs. Out of context in Vivado,
-on the MEGA65's part at 10 ns, the unit has 148 LUTs with the block
+on the MEGA65's part at 10 ns, placed and routed, the unit has 148 LUTs with the block
 against 141 without, the same 161 registers and 2 block RAM tiles, and
-slack 5.7 ns against 5.5, which is within placement's noise.
+slack 5.7 ns against 5.5, which is within placement's noise. The slack
+is that between the unit's registers, as the ports had no delays. With
+the delays of 0 on its ports that `timing.tcl` sets, the worst path
+runs from the block RAM to `buf_data_o`, with 4.6 ns.
 
 With the generic `G_HOLD_ACK`, the ACK of a write to `SD_CSR` that starts
 the engine waits until the command ends, with STALL high, so no access

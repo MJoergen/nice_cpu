@@ -309,7 +309,8 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   `ETH_DROPPED` counts there, where at `rx_start_i`. It notes the free
   chunks at `rx_start_i`, and writes a frame's words into those alone.
   The lengths and the chunks of the frames are in a RAM of 256 words
-  read without a clock. One synthesis of the port alone, on the
+  read without a clock. One run of the port alone in Vivado, placed
+  and routed with no delays on its ports, on the
   MEGA65's part, gave 363 LUTs, 96 of them RAM, 128 flip-flops, and 3
   block RAM tiles, where 153, 8, 100, and 3, and 3.1 ns of slack at
   10 ns, where 6.1, on the path from the head through that RAM. A
@@ -324,7 +325,8 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   `wb_buf_i` and `wb_word_i`, for a request for word `wb_word_i` of the
   block, and the generic `G_BUFFER`, which `SD_BUFFER` reads. Their
   defaults, `'0'`, 0, and 0, build the unit as before, with no block
-  and `SD_BUFFER` 0. One synthesis of the unit alone, on the MEGA65's
+  and `SD_BUFFER` 0. One run of the unit alone in Vivado, placed and
+  routed with no delays on its ports, on the MEGA65's
   part, gave 148 LUTs with the block, where 141, the same 161
   flip-flops and 2 block RAM tiles, and 5.7 ns of slack at 10 ns,
   where 5.5. `tb_sd_regs` checks the block against the chunks, a block

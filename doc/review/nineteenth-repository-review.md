@@ -351,6 +351,8 @@ That the ports have no delays is what a reader must know. With the delays of 0 t
 
 **Fix:** "between registers, placed and routed", or "after synthesis" for `random`, at each figure. Or the three as units of `make timing`, which is an issue, not a fix.
 
+**Resolved.** hdl/README.md says at the figures of `random` and of `sd_regs` how they were made, and gives beside each the slack with `timing.tcl`'s delays on the ports, 4.9 and 4.6 ns. The notes say "placed and routed with no delays on its ports" at the figures of `eth_regs` and `sd_regs`. The three are not units of `make timing`.
+
 ### 4.5 hdl/README.md: the tests and the rules of `eth_regs` are those of `V3.3`
 
 - **`tb_eth_regs`**, lines 1396 to 1402: "no frame taken or sent while not enabled, a frame that enters the queue only when whole, the queue filled and a frame dropped and counted, the window's chunks, ...". The paragraph did not change with #250. The head of `tb_eth_regs.vhd` lists what it checks now: the queue in chunks around the end of the RAM, a frame whose chunks are not free, a release in the cycle of `rx_start_i`, random steps against a model, and "no broadcasts".

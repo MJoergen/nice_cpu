@@ -264,7 +264,10 @@ __nice.level2
 ; §13), if the system has them, and returns 1 in R1; or else in mode R1
 ; alone, and returns 0. It writes R1 with bit 8 set to the mode word and
 ; reads it back, which a system without the sprites reads as 0. 6 steps
-; with the sprites, and 7 without. Uses R2 and the flags.
+; with the sprites, and 7 without. Uses R2 and the flags. R1 must be a mode
+; that the system has: with bit 9 on a system without the attributes, both
+; writes write 0, and it returns 0 whether the system has the sprites or
+; not. So a program finds the attributes first (DEVICES.md §1.10).
                 .ALIGN  2
 _nice_sprites_on
                 OR      R2, R1, 0x100

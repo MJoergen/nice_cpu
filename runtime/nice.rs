@@ -336,9 +336,9 @@ pub fn palette_default() {
     unsafe { nice_palette_default() }
 }
 
-/// Shows the screen in `mode` with the sprites, and returns true, if the
-/// system has them (doc/DEVICES.md §13); or else in `mode` alone, and
-/// returns false.
+/// Shows the screen in `mode`, one that the system has (find `MODE_ATTRS`
+/// first, doc/DEVICES.md §1.10), with the sprites, and returns true, if the
+/// system has them (§13); or else in `mode` alone, and returns false.
 pub fn sprites_on(mode: u32) -> bool {
     unsafe { nice_sprites_on(mode) != 0 }
 }

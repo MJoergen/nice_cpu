@@ -301,6 +301,8 @@ Such a system is no thought experiment: NiceMonMEGA65 at its `V3.2` and `V3.3` h
 
 **Fix:** a sentence at each: "The mode must be one that the system has, so a program that wants the attributes finds them first, with a write of `0x200` read back." Or the routine tries the mode without bit 9 before it gives up, at a few steps more on a system without the sprites.
 
+**Resolved.** Each description of the routine says that the mode must be one that the system has, and that a program finds the attributes first (DEVICES.md §1.10): the comment of `lib.nasm`, the rows of ABI.md and of runtime/README.md, and the comments of `nice.h`, `nice.zig`, and `nice.rs`. The routine is as it was: a retry without bit 9 would add words to every program that joins `lib.nasm`, and move the benchmarks' figures.
+
 ### 4.2 Seven lists lack what this release added
 
 Each list is in a paragraph that this release did not touch, or touched for another device.

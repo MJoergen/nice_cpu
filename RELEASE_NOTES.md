@@ -319,8 +319,8 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   read without a clock. One run of the port alone in Vivado, placed
   and routed with no delays on its ports, on the
   MEGA65's part, gave 363 LUTs, 96 of them RAM, 128 flip-flops, and 3
-  block RAM tiles, where 153, 8, 100, and 3, and 3.1 ns of slack at
-  10 ns, where 6.1, on the path from the head through that RAM. A
+  block RAM tiles, where 132, 8, 96, and 3, and 3.1 ns of slack at
+  10 ns, where 5.8, on the path from the head through that RAM. A
   frame that starts in the cycle of another's `rx_done_i` is not
   taken, and a release in the cycle of `rx_start_i` counts for the
   next frame only.

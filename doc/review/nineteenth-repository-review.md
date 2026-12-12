@@ -63,6 +63,8 @@ The item of `sd_regs.vhd`, lines 321 to 324, compares with `V3.3`, as the "where
 
 **Fix:** "where 132, 8, 96, and 3", and "where 5.8".
 
+**Resolved.** The item reads "where 132, 8, 96, and 3" and "where 5.8", the figures of `V3.3`.
+
 ### 1.3 The table of board tags says "none yet" for `V3.3`
 
 RELEASE_NOTES.md line 17. NiceMonMEGA65 has a tag `V3.3`, of 2026-12-10, which pins 2b471bd, `V3.3` here (`git ls-tree V3.3 nice_cpu` in the board's repository). `release.py preflight` warns of it:

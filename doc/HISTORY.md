@@ -1589,3 +1589,38 @@ own. A DIR that could not be written was found at the first frame, and
 not at all by a run of less than a frame, and the file of `--wav` could
 not lie in a DIR that the run made. #242 made a run replace the frames in
 DIR.
+
+## The bits of a sprite's control word
+
+Until V3.4, a sprite's control word (DEVICES.md §13.1) kept bits 31 and
+6..0, the bit that shows the sprite and the number of its bitmap, and
+bits 30..7 read 0. Every sprite was 32×32 pixels as its bitmap has
+them, in front of the screen. The runtime's `nice_sprite_show` masked
+its bitmap number to 7 bits, in 5 steps. #232 added bits 12..8, which
+mirror a sprite, magnify it, and draw it behind the screen's
+foreground, and the routine ORs its number in unmasked, in 4 steps.
+
+## The attributes of the text
+
+Until V3.4, the text had colors and no attributes (DEVICES.md §1.1):
+the 12 bits of a screen word's foreground and of its background were
+all color, and a write of `0x200` to the mode word wrote 0. The blank
+that `nice_screen_clear` writes was `0x000FFF20`, white on black. #245
+made bit 9 of the mode word turn the lowest bit of each blue into an
+underline and a blink, and made the blank `0x000FFE20`, which is not
+underlined with the attributes on.
+
+## Routines for a host
+
+Until V3.4, `nicebuild.py` built a program and nothing else: it joined
+one of four start-up files, which start at 0, or with `--monitor` at
+`0x8000`, and have one entry, `main`. Functions that a running program
+loads and calls, as the BASIC of NiceMonMEGA65 calls machine code with
+`USR`, were built by hand: clang, `nicewasm.py`, and niceasm, behind a
+hand-written file with the jumps and the trap vector. Nothing called
+`___wasm_start` there, so such functions used no memory that must be
+started, or were translated as a library module. And `nicebuild.py`
+left the `.bin` file to the assembler, so a file that could not be
+written was the assembler's error. #246 gave it `--entries`,
+`--export`, and `--limit`, which write that start-up code, and made it
+write the `.bin` file itself.

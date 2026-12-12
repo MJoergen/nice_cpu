@@ -335,6 +335,8 @@ HISTORY.md has a part for what #250, #244, #240, #251, and #242 replaced. What #
 
 **Fix:** the four entries in decisions.md, and a part in HISTORY.md for each of the three.
 
+**Resolved.** decisions.md has the four entries, each beside the others of its issue, and HISTORY.md has the three parts: "The bits of a sprite's control word", "The attributes of the text", and "Routines for a host".
+
 ### 4.4 How the three units' figures were made
 
 The notes and hdl/README.md give resources and slack for the three units that this release changed: `random` (146 LUTs, 303 flip-flops, 5.3 ns), `eth_regs` (363 LUTs, 3.1 ns), and `sd_regs` (148 LUTs, 5.7 ns). hdl/README.md says of them "One synthesis in Vivado 2025.1 ..., out of context" and "Out of context in Vivado, on the MEGA65's part at 10 ns". No script in the tree makes them: `timing.tcl` takes the core, `fpu`, `opm`, and `pcm`. Each figure came out again, to the LUT and to the picosecond, with a script of 20 lines: `synth_design -mode out_of_context`, a clock of 10 ns on `clk_i`, no delays on the ports, and for `eth_regs` and `sd_regs` place and route with the defaults. `random`'s 146 LUTs and 5.3 ns are those after synthesis, and routed it has 145 and 5.223 ns.

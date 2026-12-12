@@ -664,6 +664,10 @@ proposed again. The open items are the
 - **An option that leaves the UART's latency as it is** (#243). Nothing
   is known to need the 16 ms of an FTDI chip's default, and a port that
   refuses the mode opens as it is.
+- **A check of the driver's name before the UART's low latency mode is
+  set** (#243), so that only a port of `ftdi_sio` gets it. A user may
+  set the flag on any port, and a driver that has no use for it ignores
+  or refuses it, so the check would be more code for nothing.
 
 - **Requests in flight on the debug link** (#244), instead of the block
   of the SD card's buffer. A host could send K requests before their
@@ -685,6 +689,10 @@ proposed again. The open items are the
   would show a host other words than the program reads at the same
   addresses. Only the debug registers are there for the link alone
   (DEBUG.md §3), and the block costs a program nothing.
+- **A block for the buffers of the Ethernet frames** (#244), as the SD
+  card's buffer has. No host tool reads frames through the link. And
+  the read address of the queue is a sum of two registers (#250),
+  which a block would bring the bus's address into.
 
 - **A debug register for the host's keys** (#240), instead of link writes
   to `0xFFFC0000`–`0xFFFC0007`. The link's registers have no 8 free words
@@ -700,6 +708,8 @@ proposed again. The open items are the
 - **The host's keys in place of the keyboard's** (#240), and not ORed
   with them. It would need a mode, and the keyboard would stop working
   while a host is there.
+- **A command of nicedbg for the host's keys** (#240). Its `w` does it:
+  `w 0xFFFC0002 0x10000` holds Left, and `w 0xFFFC0002 0` releases it.
 
 - **An option of `niceemu --link` that makes a console read not wait**
   (#251), instead of `--input FILE`. The window does that, and so does a
@@ -713,6 +723,10 @@ proposed again. The open items are the
 - **The host's console bytes after the file of `--input`** (#251). After
   the file the read must not wait, so the input has ended, and the host's
   bytes are dropped, as after any end of the input (DEBUG.md §1).
+- **The window on SDL's dummy driver** (#251), where a console read does
+  not wait, as the way to run such a program under a script. It needs
+  the build with the window, which `make window-test` tests apart from
+  `make test`.
 
 - **An error of `niceemu --frames DIR` for a DIR that holds frames**
   (#242), instead of their removal. Every run numbers its frames from

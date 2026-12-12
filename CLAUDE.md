@@ -86,6 +86,8 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
 
     make                             # help: the top-level targets, which run the ones below
     make test                        # every quick make test below, in parallel
+    make all                         # test, typecheck, lint, and pdfcheck
+    make slow                        # the benchmarks on both cores, the FPU's long vectors, and the C library's fuzz, SIM=nvc (4 minutes) or ghdl (an hour); release.py figures reads its logs
     cd assembler && make test        # .nasm -> .bin comparisons, test/errors.py, fmt.py, and dis.py, and the layout of every .nasm
     cd assembler && make typecheck   # mypy --strict
     cd emulator  && make test        # zig fmt --check, zig unit tests, example and probe programs, test/errors.py, randomword.py, link.py, wav.py, snap.py, udp.py, and tap.py, the FPU's and the sound's models and vectors
@@ -94,13 +96,16 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
     cd emulator  && make bins        # reassemble test/*.bin after editing a probe .nasm
     cd emulator  && make fpu-long    # the FPU's vectors with a million random accesses, SEED=1
     cd emulator  && make ymfmcheck   # the sound's model against ymfm, SEEDS=20 (git, a C++ compiler)
+    cd emulator  && make dist        # the two archives of a release, with and without the window, each tested
     cd emulator  && make window-test # build with -Dwindow (SDL from source), run the unit tests on it with no display, then test/window.py headless
     cd debugger  && make test        # test/errors.py, then test/link.py: the link, the loader, and nicedbg's commands on niceemu --link
     cd debugger  && make typecheck   # mypy --strict
     cd runtime   && make test        # join, assemble, and run each test/*.nasm, the Zig and Rust tests, float_fpu.nasm against exact arithmetic, test/colors.py for the names in colors.nasm, nice.h, nice.zig, and nice.rs, the rule of .ALIGN 2, then the C library tests
     cd runtime   && make typecheck   # mypy --strict
+    cd runtime/libc && make fuzz     # random tests of printf, strtod, and math.h against models (clang)
     cd translator && make test       # test/run.py, errors.py, fuzz.py in seven modes, passes.py, and build.py
     cd translator && make typecheck  # mypy --strict
+    cd translator && make diff OLD=main # this translator against that of the revision OLD, on random modules (minutes)
     cd bench     && make test        # the benchmark on the emulator, with its results checked
     cd bench     && make core        # the benchmark on a core in simulation, CORE=pipeline or multicycle, SIM=ghdl or nvc (minutes)
     cd bench     && make dhry        # Dhrystone on the emulator, checked by dhrycheck.py
@@ -125,6 +130,7 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
     cd hdl && make timing            # the pipelined core's worst paths out of context in Vivado, UNIT=fpu for the FPU's, UNIT=opm for the sound's, UNIT=pcm for its sample player's, BOARD=mega65 or nexys4ddr, FLOW=default or timing (3 minutes)
     cd hdl && make timing-spread     # make timing in seven variants at once, and the median of each slack: counts of breakpoints and watchpoints, or UNIT=fpu orders of the FPU's functions (4 minutes, 9 with FLOW=timing; the FPU 4 and 5)
     cd hdl && make programs          # the runtime and translator programs on CORE, or its share SHARD=I/N, SIM=ghdl or nvc (minutes)
+    cd hdl && make random            # more random programs on CORE, with RANDOM_SEEDS, RANDOM_STALL, and RANDOM_STEPS
     cd hdl && make random-sweep      # random programs, seeds 1 to RANDOM_LAST (1000), on each core of CORES (4 minutes)
     cd doc/intro && make test        # run the slides' example programs, and check the README's worked examples
     cd doc/intro && make pdf         # rebuild the slides (pdflatex, beamer)

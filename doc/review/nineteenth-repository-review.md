@@ -403,6 +403,8 @@ The Commands have 53 lines, nearly every target of every Makefile. These are tar
 
 **Fix:** a line for each, `make slow` first.
 
+**Resolved.** The Commands have a line for each of the six, `make all` and `make slow` after `make test`.
+
 ### 5.4 What a session needs, and no file in the repository says
 
 Each of these is a rule of the work on this repository that has held for weeks. None is in CLAUDE.md, CONTRIBUTING.md, or RELEASE.md, so a session learns it only from the user, or from notes that it kept itself on one machine.

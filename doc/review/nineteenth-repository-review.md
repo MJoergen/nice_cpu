@@ -363,6 +363,8 @@ The first of the two rules is held by the proof alone: with `take_r <= en_v;` fo
 
 **Fix:** a sentence in each of the three places.
 
+**Resolved.** The paragraph on `tb_eth_regs` lists what the testbench checks since #250, the one on `formal_eth_regs` names the three invariants of the queue, and the part on the port has the two rules for a station, with what holds each.
+
 ## 5. CLAUDE.md
 
 CLAUDE.md is what a session of Claude Code reads first, with CONTRIBUTING.md, which it imports, and `hdl/CLAUDE.md` for work under `hdl/`. It was read line by line: each path of its Layout exists, each target of its Commands is a target of the Makefile it names, and the two cores do have the same ports but for `stats_o`. `hdl/CLAUDE.md` is right in its four lines: Vivado 2025.1 is at the path it gives, `hdl/Makefile` defaults `VIVADO` to it, and doc/review/pipeline-timing.md has the Method that `timing.tcl` follows. This release changed one line of CLAUDE.md, the random numbers in the devices of DEVICES.md. What follows is what lags, and what a session needs that no file in the repository tells it.

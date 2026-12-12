@@ -1159,6 +1159,11 @@ reads the destination from words 0 and 1, and decides at `rx_done_i`
 whether it takes the frame, drops and counts it, or keeps out a
 broadcast while bit 3 of `ETH_CSR` is 1, so the station need not know
 what the program wants. A frame enters the queue only when whole. A
+frame that starts in the cycle of another's `rx_done_i` is not taken,
+so a station starts a frame in a later cycle than the one before it
+ends, and a release in the
+cycle of `rx_start_i` counts for the next frame only. The proof holds
+the first of the two, and `tb_eth_regs` the second. A
 send raises `tx_start_o` with the length, the station reads the buffer
 through `tx_addr_i` and `tx_data_o`, and `tx_done_i` ends it; `busy_o`
 is high meanwhile. With `G_HOLD_ACK`,
@@ -1401,9 +1406,15 @@ the status that follow their inputs, the writes of the addresses with
 
 `tb_eth_regs` checks the port for Ethernet frames without the held ACK,
 as on a board: no frame taken or sent while not enabled, a frame that
-enters the queue only when whole, the queue filled and a frame dropped and
-counted, the window's chunks, a frame written during a release, a disable
-during a frame, a send with busy and the buffer on `tx_data_o`, the writes
+enters the queue only when whole, the window's chunks, the queue in
+chunks, filled with 5 frames of 1514 bytes and around the end of the
+RAM, with a frame that does not fit dropped and counted, a frame
+written during a release, a frame whose chunks are not free, which
+writes no word into the frames that wait, a release in the cycle of
+`rx_start_i`, which counts for the next frame only, 3000 random steps
+of frames and releases against a model of the queue, a disable
+during a frame, "no broadcasts", with room and at a full queue, a send
+with busy and the buffer on `tx_data_o`, the writes
 ignored while busy, and a reset during a send, which lets it finish and
 keeps the buffer.
 
@@ -1958,7 +1969,9 @@ free, and a station that ends a send only while one runs. It asserts that
 length is 14 to 1514 and holds, and what sets and clears "enabled". With
 the held ACK, it asserts what `formal_sd_regs` does of a port that may
 wait, and `eth_regs`'s `G_FORMAL` proves the invariants of its two held
-ACKs and the queue; `prove_nohold` adds `wb_slave_check`. The `cover`
+ACKs and of the queue: at most 256 chunks are used, the tail is the
+head plus the chunks used, and a word of the station lands only in a
+chunk that no frame waiting holds; `prove_nohold` adds `wb_slave_check`. The `cover`
 task shows a held send and a held enable that end with their ACK.
 
 `formal_nice_pkg` proves the functions that both cores share, for every

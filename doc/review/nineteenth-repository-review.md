@@ -276,6 +276,8 @@ Two of the 662 are new in this release, `libc_random` and `libc_random_none`.
 
 **Fix:** 939, 662, and "some 9.3 million".
 
+**Resolved.** The README says 939 programs, 662 of them run, and some 9.3 million steps.
+
 ### 3.9 hdl/README.md: `G_CYCLE_COUNTER` false "sends the two words of the cycle counter to the memory model"
 
 Lines 1730 and 1731. It sends nine words there, as the head of `tb_core.vhd` says, lines 60 to 63: `CYCLE_LO` and `CYCLE_HI`, `TIME_LO` and `TIME_HI`, the four of the clock, and since this release `RANDOM`. The README's own part on the word of random numbers has it right: "With `G_CYCLE_COUNTER` false, `tb_core` makes the word memory instead". The paragraph on the random programs, lines 1641 to 1647, and the comment before `RANDOM_SEEDS` in `hdl/Makefile` name the counters and the clock, and not `RANDOM`.

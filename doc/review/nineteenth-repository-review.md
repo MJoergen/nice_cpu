@@ -458,6 +458,8 @@ The other half of the notes' sentence, that the word is memory with `G_CYCLE_COU
 - **Three commit messages** have body lines of 71 and 72 characters, where CONTRIBUTING.md says 70: 1928dce, f151095, and 0ccdf07. They are pushed, and the subjects of all 32 commits have at most 50.
 - **nvc's messages.** `hdl/build/bench_pipeline.log` of `make -C bench core` in nvc is 24.7 MB of 68502 warnings of a metavalue, 55044 of them from the RAMs of `sd_regs.vhd` and `eth_regs.vhd`, whose addresses are undefined in cycles where no one reads them. They are in `V3.3` too.
 
+**Resolved.** The emulator's speed: `read`, `write`, and `fetch` test first whether the address is below the byte windows, and go to the memory at once. The loop takes 5.7 s where V3.3 took 7.4, and CoreMark with 600 iterations 10.2 s where 11.1, and the notes say so.
+
 ## 8. What is correct
 
 - **ISA.md** is unchanged, and the debug link stays version `0x10`: DEBUG.md's new sentences on the host's keys, on `--input FILE`, and on the block of the SD card's buffer agree with a host's requests to `niceemu --link`.

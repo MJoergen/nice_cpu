@@ -218,6 +218,12 @@ pub const Memory = struct {
 
 pub const Error = std.Io.Writer.Error || error{OutOfMemory};
 
+/// The addresses below this one are memory to every access: the byte
+/// windows start here (DEVICES §9), and every device, and every block of
+/// one, lies above them. `read`, `write`, and `fetch` test it first, as
+/// nearly every access is below it.
+const plain_end: u32 = 0x1000_0000;
+
 /// The byte windows of DEVICES §9: the top four bits of a data address,
 /// 1 to 5, if it is in one.
 pub fn window(addr: u32) ?u3 {
@@ -1292,6 +1298,7 @@ pub const Cpu = struct {
 
     /// A data read by the processor (§8.2).
     pub fn read(self: *Cpu, addr: u32) u32 {
+        if (addr < plain_end) return self.mem.read(addr);
         if (addr == console_addr) {
             if (self.input) |in| {
                 // Show a prompt before waiting for the input that answers it.
@@ -1432,6 +1439,11 @@ pub const Cpu = struct {
     /// A memory write by the processor (§8.2).
     pub fn write(self: *Cpu, addr: u32, value: u32) Error!void {
         if (self.stopped) return;
+        if (addr < plain_end) {
+            try self.mem.write(addr, value);
+            self.last_write = .{ .addr = addr, .value = value };
+            return;
+        }
         if (addr == console_addr) {
             if (self.console) |w| {
                 try w.writeByte(@truncate(value));
@@ -1674,7 +1686,9 @@ pub const Cpu = struct {
     /// memory to it, as to a data read (DEVICES §14.1).
     fn fetch(self: *Cpu) u32 {
         const pc = self.regs[15];
-        const word = if (pc >= io_base or window(pc) != null or sdBlockWord(pc) != null)
+        const word = if (pc < plain_end)
+            self.mem.read(pc)
+        else if (pc >= io_base or window(pc) != null or sdBlockWord(pc) != null)
             0
         else if (self.keysDevice(pc)) |i|
             self.keysRead(i)
@@ -3587,6 +3601,19 @@ test "the byte windows: reads, writes, and fetches (DEVICES §9)" {
     // A fetch from a window reads 0, whatever the memory holds there.
     try cpu.mem.write(0x5FFF_FFFF, 0x0C00_0000);
     cpu.regs[15] = 0x5FFF_FFFF;
+    try std.testing.expectEqual(@as(u32, 0), cpu.fetch());
+    // The last address below the windows is memory to a write, a read, and
+    // a fetch, and the next one is window 1 to them, which reaches word 0.
+    try cpu.write(0x0FFF_FFFF, 0x0C00_0000);
+    try std.testing.expectEqual(@as(u32, 0x0C00_0000), cpu.mem.peek(0x0FFF_FFFF));
+    try std.testing.expectEqual(@as(u32, 0x0FFF_FFFF), cpu.last_write.?.addr);
+    try std.testing.expectEqual(@as(u32, 0x0C00_0000), cpu.read(0x0FFF_FFFF));
+    try cpu.mem.write(0x1000_0000, 0x0C00_0000);
+    try cpu.write(0x1000_0000, 5);
+    try std.testing.expectEqual(@as(u32, 5), cpu.mem.peek(0));
+    try std.testing.expectEqual(@as(u32, 5), cpu.read(0x1000_0000));
+    cpu.regs[15] = 0x0FFF_FFFF;
+    try std.testing.expectEqual(@as(u32, 0x0C00_0000), cpu.fetch());
     try std.testing.expectEqual(@as(u32, 0), cpu.fetch());
 }
 

@@ -241,6 +241,12 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   are errors before the run, where the run ended at a frame. DIR is
   made before the files of `--wav`, `--pcm-wav`, and `--snap`, so they
   may lie in it.
+- An access below the byte windows, `0x10000000`, is tested for that
+  first, and goes to the memory without the tests for the devices and
+  their blocks, of which this release adds one. On one host, 300
+  million steps of a loop of four instructions with a store and a load
+  take 5.7 s, where 7.4, and CoreMark with 600 iterations, 405 million
+  steps, takes 10.2 s, where 11.1.
 
 **Debugger (`nicedbg`)**
 

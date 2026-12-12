@@ -240,6 +240,8 @@ Lines 44 and 45: "the `b` notice that niceemu sends to each host that connects (
 
 **Fix:** §7.1 in both.
 
+**Resolved.** Both cite DEBUG.md §7.1.
+
 ### 3.5 DEBUG.md §6 and §7.3: what runs on while the processor is paused
 
 §6, lines 411 to 416: "The counters stop, so the program cannot tell that it was paused, but by the wall clock, by the clock of the time of day, ... by the sound and its sample player, ... and by a snapshot that a host's read replaced". §7.3, **Counters**: "The SD card controller, the clock of the time of day, and the sound with its sample player do not stop". The frame counter does not stop either: DEVICES.md §1.11 says that on a board "it counts with the display, 60 times a second, also while the processor is held, paused, or halted". It is of `V3.2`. And since this release the generator of the random numbers runs on, in a word that lies among the counters: `hdl/src/random.vhd` has no input that stops it. A program learns nothing of a pause from it, so only §7.3 needs it.

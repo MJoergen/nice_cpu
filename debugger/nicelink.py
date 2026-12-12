@@ -786,7 +786,7 @@ def check_version(link: Link) -> int:
 
 def wait_boot(link: Link, where: str) -> None:
     """Waits for the b notice that niceemu sends to each host that connects
-    (DEBUG.md §7.2), and stops without one."""
+    (DEBUG.md §7.1), and stops without one."""
     end = time.monotonic() + BOOT_WAIT
     try:
         while not link.boots and time.monotonic() < end:

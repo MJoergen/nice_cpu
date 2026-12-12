@@ -99,6 +99,8 @@ Two more places follow it. demo/README.md lines 87 to 89: "the row says `none`, 
 
 **Fix:** "NiceMonMEGA65 has none (MJoergen/NiceMonMEGA65#202): its mode word writes 0 for a value with bit 9, and on the Nexys4DDR reads 0", with what the issue plans left to the issue; "as on a NiceMonMEGA65" in demo/README.md; and the sentence of the notes to match.
 
+**Resolved.** DEVICES.md §8 says "NiceMonMEGA65 has none yet (MJoergen/NiceMonMEGA65#202)", with what a write of bit 9 does on each board, read from the board's `scr_regs.vhd`. The demo's README sends the reader to §8 for which boards have the attributes, and the notes follow §8. With the "yet" before the issue, `release.py preflight` warns once #202 is closed.
+
 ### 2.2 decisions.md still has "the buffer mapped as 128 words" as decided against
 
 Lines 7 to 13, the first entry, of #107 and of `V1.5`: "**Other register designs for the SD card** ... The buffer mapped as 128 words: a board has only 64 words of I/O left." #244 mapped the buffer as 128 words in this release, at `0xFFFB0000`, outside the I/O range, where the reason does not reach. The file's head says that its ideas were "weighed and dropped, with the reason, so that they are not proposed again". The three new entries of #244 are right, and none of them touches this one.

@@ -95,8 +95,8 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   the bit, which the word keeps with every mode and with the sprites,
   and §13.2 the underline as foreground that hides a sprite behind. A
   program finds the attributes by writing `0x200` and reading it back.
-  §8 says that NiceMonMEGA65 has them on the MEGA65 from its `V3.4`
-  (MJoergen/NiceMonMEGA65#202), and the Nexys4DDR not.
+  §8 says that NiceMonMEGA65 has none yet
+  (MJoergen/NiceMonMEGA65#202).
 - DEVICES.md §15 has the word of random numbers (#249): `RANDOM` at
   `0xFFFFFF52`, 32 bits that cannot be predicted, never 0, with no
   side effect on a read. A write is ignored, and nothing resets the

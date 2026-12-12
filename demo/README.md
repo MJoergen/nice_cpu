@@ -85,8 +85,9 @@ Below them are the attributes of the text
 blinking, and one with both, and whether the attributes are on. The key
 A turns them on and off, with bit 9 of the mode word. With them off, the
 three words show in plain white. On a system without them the mode
-word stays 0, and the row says `none`, as on the Nexys4DDR and on a
-NiceMonMEGA65 before its `V3.4`. With them on, the blue of each color
+word stays 0, and the row says `none`:
+[DEVICES.md §8](../doc/DEVICES.md#8-systems-built-on-the-fpga-core)
+says which boards have them. With them on, the blue of each color
 has 3 bits, so the ramps of blue, cyan, magenta, and gray show their
 intensities in pairs, and the odd ones are underlined in the
 foregrounds and blink in the backgrounds, as the mode shows any color.

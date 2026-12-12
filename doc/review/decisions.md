@@ -8,7 +8,8 @@ proposed again. The open items are the
   cursor moves on every access, as QNICE-FPGA has: a read with a side
   effect needs a rule of its own for the debug link, and a memory page of
   the on-board debugger shown over it would eat the program's buffer. The
-  buffer mapped as 128 words: a board has only 64 words of I/O left. A DMA
+  buffer mapped as 128 words inside the I/O range: a board has only 64
+  words of I/O left, so #244 mapped it in a block outside the range. A DMA
   engine that copies the sector to memory: it would be a third master on
   the data bus, which the core and the link share.
 - **SD card commands that take time in the emulator** (#107), so that a

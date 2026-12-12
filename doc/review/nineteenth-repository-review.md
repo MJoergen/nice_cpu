@@ -107,6 +107,8 @@ Lines 7 to 13, the first entry, of #107 and of `V1.5`: "**Other register designs
 
 **Fix:** "The buffer mapped as 128 words inside the I/O range", and a clause that #244 put it in a block outside the range.
 
+**Resolved.** The entry says "The buffer mapped as 128 words inside the I/O range", and that #244 mapped it in a block outside the range.
+
 ### 2.3 bench/README.md: the float benchmark is "8955 words", and "9381 words" inline
 
 Lines 608 and 635: "The program is 8955 words, the float library among them." and "The program takes 9381 words, 426 more". `wc -l bench/build/float.bin` gives 8953, and `float_inline.bin` 9379. The two words are the `AND R2, R2, 0x7F` that f6dfbe8 took out of `_nice_sprite_show`: the same join with `V3.3`'s `lib.nasm` gives 8955 and 9381. The 426 holds, and so does the 4.8% of translator/README.md. No check reads the two figures: `release.py figures` reads the cycles.

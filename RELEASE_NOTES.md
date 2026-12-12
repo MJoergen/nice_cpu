@@ -65,7 +65,8 @@ card's buffer is also a block of 128 words at `0xFFFB0000`, which
 the debug link, where 35 (#244). A host on the debug link holds keys
 down, so that a script can play a game (#240), and `niceemu --link`
 takes `--input FILE`, so that a program that polls the console runs on
-under it (#251). The debug link stays version `0x10`.
+under it (#251). `niceemu --frames DIR` replaces the frames of an
+earlier run in DIR (#242). The debug link stays version `0x10`.
 
 **Specification and documents**
 
@@ -159,6 +160,8 @@ under it (#251). The debug link stays version `0x10`.
   NiceMonMEGA65 does. DEBUG.md §3, §6, and §7.1 follow.
 - DEBUG.md §7.2 has `--input FILE` with `--link` (#251).
 - doc/review/decisions.md has what #240 and #251 decided against.
+- doc/review/decisions.md has what #242 decided against: a refusal of a
+  DIR that holds frames, and their removal at the end of the run.
 
 **Translator (`nicewasm`, `nicebuild.py`)**
 
@@ -220,6 +223,15 @@ under it (#251). The debug link stays version `0x10`.
   then. With `--step-time`, such a run repeats, whatever the host's
   timing. `--input -` with `--link`, and `--input` with `--link` and
   `--window` together, are errors.
+- `--frames DIR` replaces the frames in DIR (#242): at the start it
+  removes the files named as frames, six digits or more and then
+  `.png`, and nothing else, where the frames of an earlier, longer run
+  stayed after the new ones, and in a video made from DIR. A run that
+  must keep the frames of another names another DIR. A DIR that cannot
+  be read or written, and a directory in it with the name of a frame,
+  are errors before the run, where the run ended at a frame. DIR is
+  made before the files of `--wav`, `--pcm-wav`, and `--snap`, so they
+  may lie in it.
 
 **Debugger (`nicedbg`)**
 

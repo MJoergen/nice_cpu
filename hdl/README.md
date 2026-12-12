@@ -1643,9 +1643,10 @@ program.
   and more steps add little: so the runs are many and short, and the 100
   run 11169 different instructions in 29687 steps. A random program may read any address, and now and then one reaches the cycle counter at
   `0xFFFFFF40`, where the core counts cycles and the emulator counts steps
-  (DEVICES.md §3). The microsecond counter at `0xFFFFFF44` and the clock of
-  the time of day at `0xFFFFFF46`–`0xFFFFFF49` differ likewise. So these
-  runs make the words of the counters and the clock ordinary memory on both
+  (DEVICES.md §3). The microsecond counter at `0xFFFFFF44`, the clock of
+  the time of day at `0xFFFFFF46`–`0xFFFFFF49`, and the random numbers at
+  `0xFFFFFF52` differ likewise. So these
+  runs make the words of the counters, the clock, and `RANDOM` ordinary memory on both
   sides, with the generic `G_CYCLE_COUNTER` and the emulator's
   `--no-cycle-counter`, which makes the emulator's frame counter at
   `0xFFFFFF10` (DEVICES.md §1.11) memory too, as the core's memory model
@@ -1731,8 +1732,11 @@ the names of the I/O words it knows:
     test/trace_reads.py build/random_65.bin build/run/pipeline/random_65/core.expected \
       build/run/pipeline/random_65/core.out
 
-**The generics of `tb_core`.** The generic `G_CYCLE_COUNTER` set to false sends the
-two words of the cycle counter to the memory model instead of `perf`, as
+**The generics of `tb_core`.** The generic `G_CYCLE_COUNTER` set to false sends
+nine words to the memory model instead of their devices: `CYCLE_LO` and
+`CYCLE_HI` at `0xFFFFFF40` and `0xFFFFFF41`, `TIME_LO` and `TIME_HI` at
+`0xFFFFFF44` and `0xFFFFFF45`, the clock of the time of day at
+`0xFFFFFF46`–`0xFFFFFF49`, and `RANDOM` at `0xFFFFFF52`, as
 `--no-cycle-counter` does in the emulator. The generic `G_FPU` set to false sends the
 FPU's eight words to the memory model, as `--no-fpu` does. The generic
 `G_MAP` gives the memory model its map register at `0xFFFFFF02`, which

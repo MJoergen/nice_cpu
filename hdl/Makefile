@@ -431,7 +431,8 @@ endef
 # its instructions, whatever its steps (test/random_stats.py), so the runs
 # are many and short. A random program may read any address, so the cycle
 # counter, which the core and the emulator count differently, is memory in
-# both: G_CYCLE_COUNTER=false and --no-cycle-counter, which makes the
+# both, and so are the microsecond counter, the clock, and RANDOM:
+# G_CYCLE_COUNTER=false and --no-cycle-counter, which makes the
 # emulator's frame counter, which the cores do not have, memory too. The
 # emulator's fonts, which the cores do not have, are memory too: --no-font,
 # and so are the screen's mode word, the palette, and the sprites:

@@ -284,6 +284,8 @@ Lines 1730 and 1731. It sends nine words there, as the head of `tb_core.vhd` say
 
 **Fix:** the words of `tb_core.vhd`'s head in the first, and `RANDOM` in the other two.
 
+**Resolved.** The sentence on the generic names the nine words, and the paragraph on the random programs and the Makefile's comment name `RANDOM` with the counters and the clock.
+
 ## 4. What the documents leave out
 
 ### 4.1 `nice_sprites_on` with the attributes: 0 is not "no sprites"

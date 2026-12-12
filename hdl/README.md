@@ -1509,11 +1509,15 @@ program.
   `assembler/test/`.
 - The emulator's probes in `emulator/test/`, `cputest` among them, but
   those that check what only the emulator has: `scrbound`, `screencolor`,
-  `screeninvert`, `chunky`, `bitmap`, `sprites`, and `font` its screen, sprites, and font, with `--color`
-  and `--invert-fg`; `clock`, `clockhost`, `time`, `skip`, and `frames`
+  `screeninvert`, `chunky`, `bitmap`, `attrs`, `sprites`, and `font` its
+  screen, attributes, sprites, and font, with `--color`
+  and `--invert-fg`; `clock`, `clockhost`, `time`, `skip`, `steprate`, and `frames`
   the clock of the time of day, the microsecond counter, `TIME_SKIP`, and
-  the frame counter, with `--step-time` or on the host's clock; `keys` the
-  keys held down; `sound` and `pcm` the sound and
+  the frame counter, with `--step-time`, with `--step-rate`, or on the
+  host's clock; `keys` and `keyhold` the
+  keys held down, the second from the file of `--keys`; `random` the
+  words of the emulator's generator, where `tb_random` tests the cores'
+  by itself; `sound` and `pcm` the sound and
   its sample player, with `--step-time`, which `tb_opm` and `tb_pcm`
   test by themselves; and `stack` and `trapsym` the
   options `--stack` and `--symbols`. Their memory dumps

@@ -179,6 +179,8 @@ Lines 1510 to 1519 list the emulator's probes that `make test` of `hdl/` does no
 
 **Fix:** `attrs` with the screen's probes; `keyhold` with `keys`, for `--keys`; `steprate` with the clock's, for `--step-rate`; and `random` for the words of the emulator's generator, which `tb_random` and `randombus` test on the cores.
 
+**Resolved.** The list has `attrs`, `steprate`, `keyhold`, and `random`, each with its reason. Its 21 names are the emulator's `PROBES` less those of `hdl/Makefile`.
+
 ### 2.11 MICROARCH.md §8 gives the word of the random numbers to `perf.vhd`, and has no word of the SD card's block
 
 §8 is unchanged in this release, and the release made three of its sentences wrong.

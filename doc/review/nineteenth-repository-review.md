@@ -378,6 +378,8 @@ CLAUDE.md is what a session of Claude Code reads first, with CONTRIBUTING.md, wh
 
 **Fix:** `randomword.py` in the first, "test/float_fpu.py, colors.py, the rule of .ALIGN 2" in the second, "and the mode of the .wasm files" in the third, and "the unit tests of window.zig and test/window.py, with no display" in the fourth.
 
+**Resolved.** The four lines name `randomword.py`, `test/colors.py`, the mode of the `.wasm` files, and the unit tests on the build with the window.
+
 ### 5.2 Three entries of the Layout lag the tree
 
 - **`doc/DEVICES.md`:** "and below it the screen with its modes, the font, the sprites, and the keys held down". Since this release the block for storage, with the SD card's buffer at `0xFFFB0000`, is below the range too (DEVICES.md, Memory map). doc/README.md has the same list, without it.

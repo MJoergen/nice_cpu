@@ -71,6 +71,8 @@ RELEASE_NOTES.md line 17. NiceMonMEGA65 has a tag `V3.3`, of 2026-12-10, which p
 
 **Fix:** `V3.3` in the row of `V3.3`, and a row `V3.4`, "none yet", as RELEASE.md step 2.8 asks.
 
+**Resolved.** The row of `V3.3` names the board's `V3.3`, and `V3.4` has its row, "none yet". `release.py preflight` no longer warns of the table.
+
 ### 1.4 `emulator/build.zig.zon` says `3.3.0`, and the emulator's README names the files of `V3.3`
 
 RELEASE.md step 2.9: both are the new tag's, set before `release.py check`, as a change to them after the stamp makes the stamp stale. emulator/README.md names the files in lines 14, 18, 19, 28, and 29. `release.py tag` refuses `V3.4` until both say so, and `make -C release test` passes now only because the two agree with each other.

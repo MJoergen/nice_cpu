@@ -1872,7 +1872,8 @@ formal/UNIT/TASK` runs one task, for example `make formal/pipe_fetch/prove`.
 | `pcm` | The sample player's port and FIFO, as for the sound. | k-induction of depth 4, Yices | seconds |
 
 Each job also has a `cover` task, with Yices, or Boolector for
-`nice_pkg`, and `debug_link` a `cover_side` for its side client. The
+`nice_pkg`, `debug_link` a `cover_side` for its side client, and
+`eth_regs` a `cover_nohold` for the port without the held ACK. The
 times are those of one `make formal` with Yosys 0.56, all jobs at once
 on 20 CPUs. The paragraphs below say what each job assumes and asserts.
 
@@ -1979,7 +1980,8 @@ wait, and `eth_regs`'s `G_FORMAL` proves the invariants of its two held
 ACKs and of the queue: at most 256 chunks are used, the tail is the
 head plus the chunks used, and a word of the station lands only in a
 chunk that no frame waiting holds; `prove_nohold` adds `wb_slave_check`. The `cover`
-task shows a held send and a held enable that end with their ACK.
+task shows a held send and a held enable that end with their ACK, and
+`cover_nohold` a send that runs on through a reset.
 
 `formal_nice_pkg` proves the functions that both cores share, for every
 input. They are combinational, so a bounded check of depth 1 covers every

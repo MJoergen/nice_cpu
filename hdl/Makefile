@@ -705,7 +705,7 @@ FORMAL_TASKS_fpu = prove prove_stack cover
 # The debug link is proven twice, with and without a ROM.
 FORMAL_TASKS_debug_link = prove prove_held cover cover_side
 FORMAL_TASKS_sd_regs = prove prove_nohold cover
-FORMAL_TASKS_eth_regs = prove prove_nohold cover
+FORMAL_TASKS_eth_regs = prove prove_nohold cover cover_nohold
 
 define check_formal
 	@mkdir -p $(BUILD)

@@ -187,7 +187,8 @@ TWICE_NASM = "_twice          ADD     R1, R1, R1\n                MOVE    R15, @
 def test_c_options(tmp: str) -> None:
     """-D, -I, two C files, --asm, --stack, --memory, the float library,
     --no-mpu, and --memory-bytes give the same program; a compiler that fails, and an output
-    file that cannot be written, are reported, and leave the file alone."""
+    file that cannot be written, the .sym file and the files of --keep among
+    them, are reported, and leave the file alone."""
     src = os.path.join(tmp, "opts")
     os.makedirs(os.path.join(src, "inc"))
     for name, text in (("main.c", MAIN_C), ("helper.c", HELPER_C), ("twice.nasm", TWICE_NASM),
@@ -226,6 +227,26 @@ def test_c_options(tmp: str) -> None:
             if f.read() != "old\n":
                 fail("an output file that cannot be written", "the file changed")
     os.chmod(locked, 0o600)
+    # The .sym file and the files of --keep are output files too. One that is
+    # there and cannot be written is found before the build, so no .bin is
+    # written; one that is a directory is found when it is written.
+    for ext, option in ((".sym", "--symbols"), (".full.nasm", "--keep")):
+        stem = os.path.join(tmp, "locked" + option.replace("-", "_"))
+        with open(stem + ext, "w") as f:
+            f.write("old\n")
+        os.chmod(stem + ext, 0o400)
+        if os.geteuid() != 0:
+            p = build(["-o", stem + ".bin", option] + base)
+            if p.returncode != 1 or p.stderr.splitlines() != [f"nicebuild: {stem + ext}: Permission denied"]:
+                fail(f"a {ext} file that cannot be written", f"exit status {p.returncode}\n{p.stderr}")
+            if os.path.exists(stem + ".bin"):
+                fail(f"a {ext} file that cannot be written", "a .bin file was written")
+        os.chmod(stem + ext, 0o600)
+        stem = os.path.join(tmp, "dir" + option.replace("-", "_"))
+        os.mkdir(stem + ext)
+        p = build(["-o", stem + ".bin", option] + base)
+        if p.returncode != 1 or p.stderr.splitlines() != [f"nicebuild: {stem + ext}: Is a directory"]:
+            fail(f"a {ext} file that is a directory", f"exit status {p.returncode}\n{p.stderr}")
 
 
 # Deep recursion by tail calls: down(n) returns sp(), the SP less 1 in

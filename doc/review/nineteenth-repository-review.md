@@ -139,6 +139,8 @@ The `.sym` file and the files of `--keep` are written after the `.bin`, with no 
 
 **Fix:** the guard of the `.bin` around the `.sym` and the `--keep` files too, with a case in `test/build.py`. Or "a `.bin` file that cannot be written".
 
+**Resolved.** Every output file of `nicebuild.py` has the guard: the `.bin`, the `.sym`, and the three files of `--keep`. One that is there and cannot be written is found before the build, and one that fails at its write, such as a directory in its place, gives its name and the reason. `test/build.py` has both cases for the `.sym` file and for a file of `--keep`, which fail on the old script. The README and the notes say so.
+
 ### 2.6 emulator/README.md: a fetch outside the I/O range reads 0 only "in the byte windows"
 
 Lines 922 to 924: "Outside the range, a fetch reads what a data read does, the keys held down of DEVICES.md §14 among them, except in the byte windows, where it reads 0 (DEVICES.md §9)." Since this release a fetch from the block of the SD card's buffer reads 0 too: with `0xAAAA0019` stored at `0xFFFB0019`, the trace shows `fffb0019 00000000`. The row of the README's own map, line 440, says so: "Instruction fetches read 0."

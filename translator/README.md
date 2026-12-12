@@ -163,13 +163,17 @@ out. The defaults are the options of
 the recipes below, but for `-Wl,--allow-undefined`, which only `--asm`
 adds. The script builds `runtime/libc/libc.a` first if needed. `CLANG`, `ZIG`, and `RUSTC` in the environment name the
 compilers. If the compiler of the language is not installed, the script
-says so and exits with status 1. It also checks the output directory and
-the `--asm` files before it compiles. A step that fails ends the script
+says so and exits with status 1. It also checks the output directory,
+the output files that are there already, and the `--asm` files before
+it compiles. A step that fails ends the script
 with "nicebuild: NAME failed with status N", where NAME is the compiler or
-the Python script. The `.bin` file is written last, after the assembler
-has run and `--limit` is checked, so a build that fails leaves the file
-of an earlier build as it was, and an output file that cannot be written
-is "nicebuild: FILE: Permission denied".
+the Python script. The `.bin` file is written after the assembler
+has run and `--limit` is checked, and the `.sym` file and the files of
+`--keep` after it, so a build that fails leaves the files
+of an earlier build as they were. An output file that cannot be written
+is "nicebuild: FILE: Permission denied", before the build if the file
+is there, and one that is a directory is "nicebuild: FILE: Is a
+directory", when it is written.
 
 A program that runs on a system with the byte windows, such as the
 emulator, is smaller and faster with `--trust-alignment --byte-windows`.

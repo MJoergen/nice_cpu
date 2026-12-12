@@ -184,9 +184,12 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   program has a word at ADDR or above, the words that it reserves
   included. It names the end of the room that a host or a monitor
   gives, and works in every mode but `--ram`.
-- `nicebuild.py` writes its `.bin` file last, after the assembler has
-  run. An output file that cannot be written is then its own error,
-  "nicebuild: FILE: Permission denied", where it was the assembler's.
+- `nicebuild.py` writes its `.bin` file after the assembler has run,
+  and its `.sym` file and the files of `--keep` after that. An output
+  file that cannot be written is then its own error, "nicebuild: FILE:
+  Permission denied", where it was the assembler's for the `.bin` and
+  a traceback for the others. It is found before the build if the
+  file is there.
 
 **Emulator (`niceemu`)**
 

@@ -25,7 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import List, Optional, Set
+from typing import Callable, List, Optional, Set
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -207,6 +207,15 @@ def write_symbols(sym: str, program: str, output: str) -> None:
         f.write("\n".join(lines) + "\n")
 
 
+def write_output(path: str, write: Callable[[], object]) -> None:
+    """Writes the output file path with write, and exits with the file's
+    name and the reason if it cannot be written."""
+    try:
+        write()
+    except OSError as e:
+        sys.exit(f"nicebuild: {path}: {e.strerror}")
+
+
 def compile_wasm(lang: str, args: argparse.Namespace, wasm: str) -> None:
     """Compiles the inputs to the wasm module in the file wasm. With --ram
     or --memory-bytes, the module exports __heap_base, the end of its
@@ -362,6 +371,12 @@ def main() -> None:
         sys.exit(f"nicebuild: {out}: No such file or directory")
     if not os.access(outdir, os.W_OK):
         sys.exit(f"nicebuild: {out}: Permission denied")
+    outputs = [out] + ([base + ".sym"] if args.symbols else [])
+    if args.keep:
+        outputs += [base + ".wasm", base + ".nasm", base + ".full.nasm"]
+    for path in outputs:
+        if os.path.exists(path) and not os.access(path, os.W_OK):
+            sys.exit(f"nicebuild: {path}: Permission denied")
     python = sys.executable
 
     need_compiler(lang)
@@ -429,17 +444,13 @@ def main() -> None:
             if end > limit:
                 sys.exit(f"nicebuild: the program ends at 0x{end - 1:08X}, not below --limit"
                          f" 0x{limit:08X}")
-        try:
-            shutil.copyfile(binary, out)
-        except OSError as e:
-            sys.exit(f"nicebuild: {out}: {e.strerror}")
+        write_output(out, lambda: shutil.copyfile(binary, out))
         if args.symbols:
-            write_symbols(sym, program, base + ".sym")
-
+            write_output(base + ".sym", lambda: write_symbols(sym, program, base + ".sym"))
         if args.keep:
-            shutil.copy(wasm, base + ".wasm")
-            shutil.copy(prog, base + ".nasm")
-            shutil.copy(full, base + ".full.nasm")
+            write_output(base + ".wasm", lambda: shutil.copyfile(wasm, base + ".wasm"))
+            write_output(base + ".nasm", lambda: shutil.copyfile(prog, base + ".nasm"))
+            write_output(base + ".full.nasm", lambda: shutil.copyfile(full, base + ".full.nasm"))
 
 
 if __name__ == "__main__":

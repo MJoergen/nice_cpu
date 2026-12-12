@@ -14,8 +14,8 @@
 -- No step uses a bit of the state until 66 steps after the bit changed.
 -- So in 32 steps at once, each new bit, and each bit of the word, is a
 -- function of a few bits of the state before the cycle: the loop of
--- p_steps unrolls into logic of one or two LUTs a bit, and no longer
--- paths.
+-- p_steps unrolls into logic of one or two LUTs a bit. The longest path
+-- is one LUT more, the test of the word for 0.
 --
 -- Each bit of entropy_i is XORed into one of the 96 new bits of the
 -- state in every cycle: bit i into the new bit i / 3 of the register

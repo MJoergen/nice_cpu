@@ -1028,7 +1028,8 @@ for a word of 0. A read has no side effect, and a write is ignored.
 Trivium uses no bit of its state until 66 steps after the bit changed, so
 in the 32 steps of a cycle each new bit of the state, and each bit of the
 word, is a function of a few bits of the state before the cycle, and the
-logic is one or two LUTs deep. One synthesis in Vivado 2025.1 for the
+logic of a bit is one or two LUTs deep. The worst path is three LUTs
+deep, from the state to the test of the word for 0. One synthesis in Vivado 2025.1 for the
 MEGA65's `xc7a200tfbg484-2`, out of context with one bit of input, gave
 146 LUTs and 303 flip-flops, and 5.3 ns of slack at 10 ns
 (2026-12-11), so it needs no unit of `make timing`. The slack is the
@@ -1383,7 +1384,9 @@ eSTREAM's key stream of Trivium for the key 0 and the IV 0, and the
 words of cycles 0 and 2, that the key stream of cycle 1, 32 zeros, reads
 as 1, that a pulse of one cycle on the one input bit of a generator, and
 on bit 95 of the 96 of another, leaves the words up to the cycle after it and changes every word
-from 5 cycles after it on, of 100 checked, that STALL is low and each
+from 5 cycles after it on, of 105 checked, that the first word each
+pulse changes is the one that a model of the cipher gives, which
+holds the bit of the state that an input bit goes to, that STALL is low and each
 request is acknowledged in the next cycle, and that a write and a reset
 leave the generator, against one that gets neither. A model of the cipher
 gave the cycles of the pulse.

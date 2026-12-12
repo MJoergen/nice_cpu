@@ -2,7 +2,7 @@
 --
 -- THEORY OF OPERATION
 -- Four generators run from the load: i_zero and i_ref with their input
--- at 0, i_one with one bit of input, and i_wide with 96, the most. All three read in
+-- at 0, i_one with one bit of input, and i_wide with 96, the most. All four read in
 -- every cycle from the first, so the read accepted at the clock edge k
 -- returns the word of cycle k - 1, the cycles counted from 0 at the load.
 -- The checks:
@@ -13,9 +13,12 @@
 -- * The key stream of cycle 1 is 32 zeros, which reads as 1.
 -- * A pulse of one cycle on an input bit, in cycle 10, leaves the words
 --   up to cycle 11 as they were, and changes every word from cycle 15
---   on, of 100 checked. i_one takes the pulse on its bit 0, the first
+--   on, of 105 checked. i_one takes the pulse on its bit 0, the first
 --   new bit of s1-s93, and i_wide on its bit 95, the last new bit of
 --   s178-s288. A model of the cipher in Python gave the cycles.
+-- * The first word that each pulse changes is the one that the model
+--   gives: that of cycle 13 for i_one, and of cycle 12 for i_wide. With
+--   the pulse in the bit of the state beside it, both are other words.
 -- * STALL is low, and every request is acknowledged in the next cycle.
 -- * A write to i_zero is ignored: it keeps the data of the last read,
 --   and the words after it are those of i_ref, which gets no write.
@@ -191,6 +194,12 @@ begin
          check(one_v(c), zero_v(c), "the word of i_one before the pulse, cycle " & to_string(c));
          check(wide_v(c), zero_v(c), "the word of i_wide before the pulse, cycle " & to_string(c));
       end loop;
+
+      -- The first word that each pulse changes, which holds the bit of the
+      -- state that takes it.
+      check(one_v(12), zero_v(12), "the word of i_one, cycle 12");
+      check(one_v(13), X"A3BDD998", "the first word that the pulse of i_one changes, cycle 13");
+      check(wide_v(12), X"84ABFC37", "the first word that the pulse of i_wide changes, cycle 12");
 
       for c in 15 to C_CYCLES - 1 loop
          if one_v(c) = zero_v(c) then

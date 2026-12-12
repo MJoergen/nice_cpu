@@ -248,6 +248,8 @@ Lines 44 and 45: "the `b` notice that niceemu sends to each host that connects (
 
 **Fix:** "by the frame counter of a board (DEVICES.md §1.11)" in §6, and the frame counter and the generator in §7.3.
 
+**Resolved.** §6 has the frame counter of a board among what tells a program of a pause, and §7.3 has the frame counter and the generator of the random numbers among what does not stop.
+
 ### 3.6 DEVICES.md: its first paragraph and the lead of its memory map
 
 Lines 4 to 7: "This file describes the devices that the emulator and the FPGA implementation map into it, and the character screen, window, font, and keyboard that only the emulator has." Line 68, of the memory map: "The byte windows, the I/O range, the screen, the font, and what the systems put in them." Neither names the sprites, the keys held down, or the blocks outside the range, which the map lists since `V3.2`. And the block of the SD card's buffer, new in this release, is one that the FPGA implementation has too, so "that only the emulator has" no longer covers all that lies outside the range.

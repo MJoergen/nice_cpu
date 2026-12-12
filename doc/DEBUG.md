@@ -410,7 +410,9 @@ host that writes back what it read never steps by accident.
   again when it goes on.
   The counters stop, so the program cannot tell that it was
   paused, but by the wall clock, by the clock of the time of day, which
-  runs on (DEVICES.md §10), by the sound and its sample player, which
+  runs on (DEVICES.md §10), by the frame counter of a board, which
+  counts on with the display (DEVICES.md §1.11), by the sound and its
+  sample player, which
   run on too and empty their FIFOs (DEVICES.md §12), and by a snapshot
   that a host's read
   replaced (§3). The SD card controller runs on, so a host can use the card
@@ -745,8 +747,9 @@ are the rules that `hdl/src/debug_link.vhd` asks of its board:
   `wch_pc_o` back to the link, which reads them when the core pauses.
 - **Counters.** The counters stop while the processor is
   paused, and run during a step (MICROARCH.md §8). The SD card controller,
-  the clock of the time of day, and the sound with its sample player do
-  not stop (DEVICES.md §5, §10, §12).
+  the clock of the time of day, the sound with its sample player, the
+  frame counter, and the generator of the random numbers do
+  not stop (DEVICES.md §5, §10, §12, §1.11, §15).
 - **Clear.** When the link asks for a clear, the board sets every word of
   the memory to 0 and then says so. The link makes no access meanwhile.
 

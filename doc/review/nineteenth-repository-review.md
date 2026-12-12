@@ -127,6 +127,8 @@ gives "error: no comma between 'A' and '&': on a line with commas, only commas s
 
 **Fix:** in colors.nasm, "as in NICE_FG_WHITE - NICE_ATTR_UNDERLINE, which takes out the one bit that the color has". In the README, the same for assembly beside the C expression.
 
+**Resolved.** The comment of `colors.nasm` gives `NICE_FG_WHITE - NICE_ATTR_UNDERLINE`, which assembles to `0x000FFE00`, and runtime/README.md has it for assembly beside the C expression.
+
 ### 2.5 translator/README.md: "an output file that cannot be written is "nicebuild: FILE: Permission denied""
 
 Lines 169 to 172, new in this release, and the notes say the same. It holds for the `.bin` file. With `--symbols` and a `.sym` file that cannot be written, `nicebuild.py` writes the `.bin` and ends in a traceback:

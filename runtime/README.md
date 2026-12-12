@@ -285,8 +285,10 @@ word `NICE_MODE_ATTRS` (`0x200`) in `nice.h`, `mode_attrs` in
 `F`, `BLUE`, `MAGENTA`, `CYAN`, `WHITE`, and `LIGHT_BLUE`, have the
 bits set, so a program that turns the attributes on clears them where
 it wants neither: `NICE_FG_WHITE & ~NICE_ATTR_MASK` is white, without
-the underline. The blank of the screen, `NICE_SCREEN_BLANK`, is white
-on black without them, `0x000FFE20`.
+the underline. Assembly has no `&`, and takes out the one bit that the
+color has: `NICE_FG_WHITE - NICE_ATTR_UNDERLINE`. The blank of the
+screen, `NICE_SCREEN_BLANK`, is white on black without them,
+`0x000FFE20`.
 
 ## Floating point
 

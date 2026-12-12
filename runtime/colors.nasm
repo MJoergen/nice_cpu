@@ -40,8 +40,8 @@ NICE_BG_DARK_BLUE .EQU  0x03600000
 ; in the text (DEVICES.md §1.1, §1.10): the lowest bit of the foreground's
 ; blue underlines it, and that of the background's blue makes it blink. The
 ; colors above with a blue of 0xF have them set, so a program with the
-; attributes on clears them where it wants neither, as in
-; NICE_FG_WHITE & ~NICE_ATTR_MASK.
+; attributes on takes them out where it wants neither, as in
+; NICE_FG_WHITE - NICE_ATTR_UNDERLINE, the one bit that the color has.
 NICE_ATTR_UNDERLINE .EQU 0x00000100
 NICE_ATTR_BLINK .EQU    0x00100000
 NICE_ATTR_MASK  .EQU    0x00100100

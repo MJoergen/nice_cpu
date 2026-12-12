@@ -49,6 +49,8 @@ RELEASE_NOTES.md has the section, from line 48, and each of the 10 closed issues
 
 **Fix:** a part "Upgrade notes." with the sentences above, "The version is 3.4.0." under the emulator's heading, "Zig stays 0.17.0." and the benchmark's unchanged cycles in the upgrade notes, the timing after `release.py check`, and the date at the tag.
 
+**Resolved.** The section has a part "Upgrade notes." with those sentences, "Zig stays 0.17.0." and the benchmark's 2315058 cycles in it, and "The version is 3.4.0." under the emulator's heading. The timing line waits for `release.py check`, and the date for the tag (RELEASE.md steps 5 and 2.8).
+
 ### 1.2 The notes compare `eth_regs.vhd` with a commit inside the branch
 
 RELEASE_NOTES.md lines 306 to 309, in the item of #250: "One synthesis of the port alone, on the MEGA65's part, gave 363 LUTs, 96 of them RAM, 128 flip-flops, and 3 block RAM tiles, where 153, 8, 100, and 3, and 3.1 ns of slack at 10 ns, where 6.1". #250 is two commits to `eth_regs.vhd`: f9bc329, "no broadcasts", and 878307f, the queue in chunks. The "where" figures are those of the message of 878307f, "before and after", so they are of f9bc329, not of `V3.3`. The three states, out of context on the MEGA65's part at 10 ns, placed and routed:

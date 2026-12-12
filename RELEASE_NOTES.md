@@ -69,6 +69,38 @@ takes `--input FILE`, so that a program that polls the console runs on
 under it (#251). `niceemu --frames DIR` replaces the frames of an
 earlier run in DIR (#242). The debug link stays version `0x10`.
 
+**Upgrade notes.**
+
+- **Words that get a meaning.** A program that used one of them as
+  memory, or counted on its 0, sees a change. A write to
+  `0xFFFB0000`–`0xFFFB007F` writes the SD card's buffer (#244), and a
+  fetch from there reads 0 in the emulator. `SD_BUFFER`, `0xFFFFFFA7`,
+  reads the block's address, and `RANDOM`, `0xFFFFFF52`, a random
+  word (#249), where both read 0. The mode word keeps bit 9, so a
+  write of `0x200` turns on the attributes of the text (#245), and a
+  sprite's control word keeps bits 12..8 (#232). On a system without
+  them, the two words and the bits still read 0.
+- **The blank of the screen is `0x000FFE20`**, where `0x000FFF20`
+  (#245), so a program that compares a cell with the blank of `V3.3`
+  finds none after `nice_screen_clear`.
+- **`nice_sprite_show` does not mask its bitmap number** to 7 bits
+  (#232), so a number above 127 sets bits of the control word.
+- **`niceemu --frames DIR` removes the frames in DIR** (#242). A run
+  that must keep the frames of another names another DIR.
+- **A host's write to the keys holds them** (#240), where it was
+  ignored, and `--input FILE` with `--link` is no error (#251).
+- **A station of `eth_regs.vhd`** writes the destination into words 0
+  and 1 of every frame before its `rx_done_i`, and starts no frame in
+  the cycle of another's `rx_done_i` (#250). `ETH_DROPPED` counts at
+  `rx_done_i`, where at `rx_start_i`. The ports are unchanged.
+- **`sd_regs.vhd` has two new inputs and a generic** (#244), whose
+  defaults leave the unit without the block, so a system that does
+  not name them builds it with `SD_BUFFER` at 0.
+- **The cores, the FPU, and the sound are unchanged**, and so are
+  their ports. The estimate of the benchmark's cycles on the pipelined
+  core is 2315058, as in `V3.3`.
+- Zig stays 0.17.0.
+
 **Specification and documents**
 
 - ISA.md is unchanged.
@@ -247,6 +279,9 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   million steps of a loop of four instructions with a store and a load
   take 5.7 s, where 7.4, and CoreMark with 600 iterations, 405 million
   steps, takes 10.2 s, where 11.1.
+- The usage text names the random numbers among the devices, and the
+  SD card's buffer below the I/O range.
+- The version is 3.4.0.
 
 **Debugger (`nicedbg`)**
 
@@ -327,7 +362,8 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   `tb_eth_regs` checks the queue against a model with frames of random
   lengths and random releases, and `formal/eth_regs.sby` proves that
   at most 256 chunks are used and that a word of the station never
-  lands in a frame that waits.
+  lands in a frame that waits, and its task `cover_nohold` shows a
+  send that runs on through a reset.
 - `src/sd_regs.vhd` has the block of the buffer (#244): the inputs
   `wb_buf_i` and `wb_word_i`, for a request for word `wb_word_i` of the
   block, and the generic `G_BUFFER`, which `SD_BUFFER` reads. Their

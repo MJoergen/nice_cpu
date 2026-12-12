@@ -193,6 +193,8 @@ Lines 1510 to 1519 list the emulator's probes that `make test` of `hdl/` does no
 
 **Fix:** an item for the word of random numbers, "but the word at `0xFFFFFF52`" in the two sentences, and a sentence on the block in the SD card's item.
 
+**Resolved.** §8 has an item for `hdl/src/random.vhd`, the two sentences on the range of `perf.vhd` name the word at `0xFFFFFF52`, and the SD card's item has the block with `wb_buf_i`, `wb_word_i`, and `G_BUFFER`.
+
 ## 3. Older errors
 
 ### 3.1 TOOLCHAIN.md: "There are eight tools. Seven run on the host"

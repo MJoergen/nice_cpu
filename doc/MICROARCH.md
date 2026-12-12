@@ -860,7 +860,8 @@ system built from them must follow these rules:
   A read of a result holds off its ACK until the result is ready, so the
   data bus must allow a slave to take many cycles.
 - **Performance counters.** At `0xFFFFFF40`–`0xFFFFFF7F` (DEVICES §3), in
-  two devices, with the clock below inside the range of the first. The
+  two devices, with the clock and the word of random numbers below inside
+  the range of the first. The
   cycle, instruction, microsecond, and event counters are
   `hdl/src/perf.vhd` at `0xFFFFFF40`–`0xFFFFFF5F`, 32 words, so the
   decoder compares address bits 31..5. Its generic `G_CLK_HZ`
@@ -883,10 +884,17 @@ system built from them must follow these rules:
   4 words inside the range of `perf.vhd` and across a boundary of four.
   So the decoder compares address bits 31..4 with `0xFFFFFF4` and bits
   3..0 with 6 to 9, gives the clock bits 1..0 xor "10", and gives the
-  other words of `0xFFFFFF40`–`0xFFFFFF5F` to `perf.vhd`. The clock
+  other words of `0xFFFFFF40`–`0xFFFFFF5F` to `perf.vhd`, but the word
+  at `0xFFFFFF52`. The clock
   counts in every cycle, also while the core is held, paused, or halted.
   It takes the reset of the system, and not that of a start of the
   processor, which must leave its time (DEBUG.md §6).
+- **Random numbers.** `hdl/src/random.vhd` at `0xFFFFFF52` (DEVICES §15),
+  one word inside the range of `perf.vhd`, so the decoder compares all
+  32 address bits. The generator steps in every cycle, also while the
+  core is held, paused, or halted, and takes one input bit for each
+  source of the system's. It has no reset
+  ([hdl/README.md](../hdl/README.md#the-word-of-random-numbers)).
 - **Counter run input.** A system drives `run_i` of `perf.vhd` and
   `fetch_stats.vhd` with "the core is running": 0 while it holds the core,
   and while `paused_o` or `halted_o` is 1, and 1 otherwise. A device that
@@ -935,7 +943,11 @@ system built from them must follow these rules:
 - **SD card controller.** `hdl/src/sd_regs.vhd` at `0xFFFFFFA0`–`0xFFFFFFAF`
   (DEVICES §5): the registers and the buffer, with a port to a protocol
   engine that the board adds. With `G_HOLD_ACK`, as in simulation, the ACK
-  of a write that starts a command waits for the command's end.
+  of a write that starts a command waits for the command's end. A system
+  with the block of the buffer selects the unit for
+  `0xFFFB0000`–`0xFFFB007F` as well, with `wb_buf_i` high and the number
+  of the word on `wb_word_i`, and sets `G_BUFFER` to the block's address,
+  which `SD_BUFFER` then reads.
 - **Network station.** `hdl/src/net_regs.vhd` at `0xFFFFFFB0`–`0xFFFFFFBF`
   (DEVICES §6): the IP and MAC addresses as outputs, and the counts and the
   link's status as inputs from the board's station. It takes the reset of

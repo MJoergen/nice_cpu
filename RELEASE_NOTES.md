@@ -62,7 +62,10 @@ of the shortest, and bit 3 of `ETH_CSR` keeps out the broadcasts
 round trip takes about 4 ms where 17 on an FTDI chip (#243). The SD
 card's buffer is also a block of 128 words at `0xFFFB0000`, which
 `SD_BUFFER` names, so a host reads or writes a sector in 4 requests of
-the debug link, where 35 (#244). The debug link stays version `0x10`.
+the debug link, where 35 (#244). A host on the debug link holds keys
+down, so that a script can play a game (#240), and `niceemu --link`
+takes `--input FILE`, so that a program that polls the console runs on
+under it (#251). The debug link stays version `0x10`.
 
 **Specification and documents**
 
@@ -146,6 +149,16 @@ the debug link, where 35 (#244). The debug link stays version `0x10`.
 - doc/review/decisions.md has what #244 decided against: requests in
   flight on the debug link, a signature in the block, and a block for
   the link alone.
+- DEVICES.md §14 has keys from the host (#240): a link write to
+  `0xFFFC0000`–`0xFFFC0007`, which was ignored, sets the keys that the
+  host holds, and every read returns them ORed with the keyboard's. A
+  hold, a start, and a clear keep them, and after every `b` there are
+  none. A program's write is still ignored. §14.3 says how a host finds
+  out, by reading back what it wrote, and how it plays a game in a
+  closed loop. §8 says that a system may ignore the write, as
+  NiceMonMEGA65 does. DEBUG.md §3, §6, and §7.1 follow.
+- DEBUG.md §7.2 has `--input FILE` with `--link` (#251).
+- doc/review/decisions.md has what #240 and #251 decided against.
 
 **Translator (`nicewasm`, `nicebuild.py`)**
 
@@ -198,6 +211,15 @@ the debug link, where 35 (#244). The debug link stays version `0x10`.
   where 0. No option makes the block memory, as the simulation of the
   cores has it too. A program that wrote memory there now writes the
   buffer.
+- With `--link`, a host's write to the keys held down holds them (#240),
+  where it was ignored. A new connection releases them. With `--no-keys`
+  the words are memory, as before.
+- `--input FILE` goes with `--link` (#251), where it was an error: each
+  run that the host starts reads FILE from its first byte, and then the
+  end, and the host's console bytes are dropped. No console read waits
+  then. With `--step-time`, such a run repeats, whatever the host's
+  timing. `--input -` with `--link`, and `--input` with `--link` and
+  `--window` together, are errors.
 
 **Debugger (`nicedbg`)**
 

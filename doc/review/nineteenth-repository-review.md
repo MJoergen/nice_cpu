@@ -115,6 +115,8 @@ Lines 608 and 635: "The program is 8955 words, the float library among them." an
 
 **Fix:** 8953 and 9379.
 
+**Resolved.** bench/README.md says 8953 and 9379 words.
+
 ### 2.4 colors.nasm gives a C expression to a program in assembly
 
 runtime/colors.nasm lines 42 to 44, new in this release: "so a program with the attributes on clears them where it wants neither, as in NICE_FG_WHITE & ~NICE_ATTR_MASK." niceasm has no `&` and no `~`: an expression is numbers and symbols joined with `+`, `-`, and `*` (ISA.md §10). The line

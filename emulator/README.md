@@ -430,7 +430,7 @@ address twice and a file with no words are errors.
 | `0x60000000`–`0xFFFAFFFF` | 2684026880 | Ordinary memory. |
 | `0xFFFB0000`–`0xFFFB007F` | 128 | The SD card's buffer (DEVICES.md §5), the same as the controller's `SD_BUF0`–`SD_BUF7`. Instruction fetches read 0. |
 | `0xFFFB0080`–`0xFFFBFFFF` | 65408 | Ordinary memory, reserved for storage up to `0xFFFB00FF` (DEVICES.md §5). |
-| `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down (DEVICES.md §14), read-only. With `--no-keys`, ordinary memory. |
+| `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down (DEVICES.md §14), read-only to a program. With `--no-keys`, ordinary memory. |
 | `0xFFFC0008` | 1 | The keys' signature, `0x4B455953`, read-only. With `--no-keys`, ordinary memory. |
 | `0xFFFC0009`–`0xFFFCFFFF` | 65527 | Ordinary memory, reserved for input up to `0xFFFC00FF` (DEVICES.md §14.1). |
 | `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31, 12..8, and 6..0. With `--no-screen-mode`, ordinary memory. |
@@ -595,14 +595,22 @@ word ordinary memory, as `random_mem` checks.
 The keys held down of DEVICES.md §14 are at `0xFFFC0000`–`0xFFFC0007`,
 bit `n mod 32` of word `n / 32` for the key with the USB HID usage ID
 n, and the signature `0x4B455953` at `0xFFFC0008`. All 9 words are
-read-only: a write is ignored, also over the debug link. An instruction
+read-only to a program: its write is ignored. An instruction
 fetch reads them as a data read does. With `--window`, the window keeps
 the bitmap from SDL's key down and key up events, whose scancodes are
 those IDs: a repeat changes nothing, a scancode above 0xFF has no bit,
 and the window clears the bitmap when it loses the focus. The bitmap
 follows the keys while the processor is held, paused, or halted, and a
 reset and the link's clear keep it. Without the window, no key is held,
-but those of `--keys`.
+but those of `--keys` and those of a host on the debug link.
+
+With `--link`, a host holds keys by writing the 8 words, while the
+processor is held, halted, or paused: `w 0xFFFC0002 0x10000` in
+`nicedbg` holds Left, and `w 0xFFFC0002 0` releases it. They are a
+bitmap apart from the window's, and a read returns both, ORed. A hold, a
+start, and a clear keep them, and a new connection releases them. A
+write to the signature is ignored.
+
 `--no-keys` makes the 9 words ordinary memory. `test/keys.nasm` checks
 the words, the ignored writes, and the reserved word after them, and
 `keys_mem` runs it again with `--no-keys`. The update of the bitmap
@@ -1120,9 +1128,13 @@ but `h` (DEBUG.md §9). And it checks that the reserved registers
 control register, read 0 and take no write, and that the range answers
 while the program runs. And it checks the screen's mode word, the
 palette, and a sprite's words over the link, that a clear makes them
-0, and that `--no-screen-mode` holds after a clear. And it checks that
-a write of the keys held down or of their signature is ignored, that a
-clear keeps the signature, and that `--no-keys` makes them memory. And it
+0, and that `--no-screen-mode` holds after a clear. And it checks the
+keys that the host holds: that the program and the host read them, what
+keeps and releases them, `e02` while the program runs, that a program's
+write and one of the signature are ignored, and that `--no-keys` makes
+the words memory. And it steers a small game with them in a closed loop,
+one stop a frame at a write watchpoint, twice, and checks that the stops
+are at the same steps when the host waits at each. And it
 checks that a link read of `RANDOM` with `--step-time` returns the word
 that the program then reads, that a start does not repeat the words,
 that the host's words differ and are not 0, and that

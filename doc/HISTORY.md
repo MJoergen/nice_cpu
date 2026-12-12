@@ -1559,3 +1559,13 @@ reads 989 sectors, spent 553 s and then 134 s in its SD card test. #244
 made the buffer a block at `0xFFFB0000` too, which `SD_BUFFER` at
 `0xFFFFFFA7` names, so a host reads a sector in 4 requests and 1184
 bytes.
+
+## The keys from the host
+
+Until V3.4, a write of the debug link to the keys held down (DEVICES.md
+§14) was ignored, as a program's is. The keys came only from the
+keyboard, the window, or the schedule of `--keys`, so a test of
+NiceMonMEGA65's game `tennis.bas` held its keys at fixed frames, which
+moved with every change of the time that BASIC takes to start. #240 made
+the host's write hold keys, so that a host that reads the game's state
+can play it.

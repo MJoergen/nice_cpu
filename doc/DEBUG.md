@@ -164,6 +164,9 @@ program's data accesses, with these differences:
   the pause, not at its own read. The two differ only if the low word
   wrapped in between.
 - A link write to the console or the read counter is ignored. A link write
+  to the keys held down, `0xFFFC0000`–`0xFFFC0007`, which a program
+  cannot write, sets the keys that the host holds (DEVICES.md §14.1). A
+  system may ignore it. A link write
   to another device register acts as a program's write. A host that writes a
   device register or the memory while the processor is paused changes what
   the program sees when it goes on.
@@ -356,7 +359,8 @@ host that writes back what it read never steps by accident.
   read counter keeps its value (DEVICES.md §1), the network station its
   addresses and counts (DEVICES.md §6), the clock of the time of day
   its time and runs on (DEVICES.md §10), and the generator of random
-  numbers runs on (DEVICES.md §15). The input buffer is emptied,
+  numbers runs on (DEVICES.md §15). The keys that the host holds stay held
+  (DEVICES.md §14.1). The input buffer is emptied,
   and an earlier end of the input (§7.1) is cleared. Bit 1 and the halt reason are cleared, and
   R0–R15 are not defined until the next halt.
 - **Restart.** A halt leaves bit 0 at 0, so a restart after a halt takes
@@ -580,10 +584,11 @@ and bit 3 at 0. A system without one waits, held, with bit 0 at 1.
   another and closes that connection at once, with nothing sent. A host
   that has half-closed does not keep another out: it counts as
   disconnected when another connects. The emulator sends `b` to each
-  host that connects, and clears the breakpoints (§6). A board that
-  serves the link over TCP, as NiceMonMEGA65 does on its Ethernet port,
-  need not: without a `b`, the breakpoints and all else stay as the last
-  host left them.
+  host that connects, clears the breakpoints and the watchpoints (§6),
+  and releases the keys that the last host held (DEVICES.md §14.1). A
+  board that serves the link over TCP, as NiceMonMEGA65 does on its
+  Ethernet port, need not: without a `b`, the breakpoints and all else
+  stay as the last host left them.
 - **Flow control.** TCP has flow control, and the UART does not: a UART
   receiver overwrites a byte that the system does not take. So over TCP a
   console byte that finds the input buffer full waits (§1), and the

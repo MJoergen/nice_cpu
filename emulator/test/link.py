@@ -169,6 +169,43 @@ loop            MOVE    R15, loop
 there           MOVE    R15, there
 """
 
+# Tries to write word 2 of the keys held down, copies the keys' words 2
+# and 7 to 0x100 and 0x101, and halts (DEVICES.md §14).
+KEYCOPY = """
+KEYS            .EQU    0xFFFC0000
+                MOVE    @KEYS+2, 0xFF
+                MOVE    @0x100, @KEYS+2
+                MOVE    @0x101, @KEYS+7
+                HALT
+"""
+
+# A game for a host in a closed loop: once a frame, it moves the position
+# at 0x200 by one with Left or Right held (DEVICES.md §14.1), stores it,
+# and at the goal at 0x201 takes the next goal. It halts at the last one.
+STEER = """
+FRAMES          .EQU    0xFFFFFF10
+KEYS            .EQU    0xFFFC0000
+                MOVE    @0x201, @goals
+                MOVE    R4, goals
+frame           MOVE    R1, @FRAMES
+:               CMP     R1, @FRAMES
+        ?Z      JMP     :-
+                AND[M]  R0, @KEYS+2, 0x10000    ; Left
+        ?!Z     SUB     R2, R2, 1
+                AND[M]  R0, @KEYS+2, 0x8000     ; Right
+        ?!Z     ADD     R2, R2, 1
+                MOVE    @0x200, R2              ; a write watchpoint
+                CMP     R2, @0x201
+        ?!Z     JMP     frame
+                ADD     R4, R4, 1
+                MOVE    @0x201, @R4
+                CMP     R4, last
+        ?!Z     JMP     frame
+                HALT
+goals           .DAT    3, 1, 4
+last            .DAT    0
+"""
+
 
 def pkt(tag: str, payload: str) -> bytes:
     """ESC, the tag, the payload, '#', and the checksum (DEBUG.md §2)."""
@@ -197,6 +234,7 @@ HELLO = b"\xffb10#C3"
 PAUSED = b"\xffp#70"
 CYCLE_LO = 0xFFFFFF40
 TIME_LO = 0xFFFFFF44
+KEYS = 0xFFFC0000
 RANDOM = 0xFFFFFF52
 
 
@@ -1456,25 +1494,98 @@ def test_screen_mode() -> None:
     e.stop()
 
 
-def test_keys() -> None:
-    """The keys held down over the link (DEVICES.md §14.1): a write of
-    the keys or of their signature is ignored, and a clear keeps the
-    signature. No key is held without the window. With --no-keys the
-    words are ordinary memory."""
-    keys = 0xFFFC0000
+def test_keys(keycopy: List[int], spin: List[int]) -> None:
+    """The keys that the host holds (DEVICES.md §14.1, §14.2): a write sets
+    them, a program and the host read them, and a hold, a start, a clear,
+    and a halt keep them. A new connection releases them. While the program
+    runs, the write gets e02. A program's write, and the host's to the
+    signature, are ignored. With --no-keys the words are memory."""
     e = Emu()
     e.take(len(HELLO))
-    e.send(write(keys + 7, [5, 0]) + read(keys, 10))
-    e.expect("the keys", ok(keys + 7, 2) + answer(keys, [0] * 8 + [0x4B455953, 0]))
+    e.send(read(KEYS, 10))
+    e.expect("no key held", answer(KEYS, [0] * 8 + [0x4B455953, 0]))
+    # Left, Left Shift, and the signature, which is not written.
+    e.send(write(KEYS + 2, [0x10000]) + write(KEYS + 7, [2, 0]) + read(KEYS, 10))
+    held = [0, 0, 0x10000, 0, 0, 0, 0, 2, 0x4B455953, 0]
+    e.expect("the host's keys", ok(KEYS + 2, 1) + ok(KEYS + 7, 2) + answer(KEYS, held))
     # 0x5 clears and stays held.
-    e.send(write(CONTROL, [0x5]) + read(keys + 8, 1))
-    e.expect("the keys after a clear", ok(CONTROL, 1) + answer(keys + 8, [0x4B455953]))
+    e.send(write(CONTROL, [0x5]) + read(KEYS, 10))
+    e.expect("the keys after a clear", ok(CONTROL, 1) + answer(KEYS, held))
+    # The program's write changes nothing, and it reads the host's keys.
+    e.send(write(0, keycopy) + write(CONTROL, [0x8]))
+    e.expect("load and start", ok(0, len(keycopy)) + ok(CONTROL, 1) + pkt("h", "01"))
+    e.send(read(0x100, 2) + read(KEYS, 10))
+    e.expect("a program reads the keys", answer(0x100, [0x10000, 2]) + answer(KEYS, held))
+    # While halted, a write of a word replaces its 32 keys.
+    e.send(write(KEYS + 2, [0x8000]) + read(KEYS + 2, 1) + write(KEYS + 2, [0x10000]))
+    e.expect("a word replaced", ok(KEYS + 2, 1) + answer(KEYS + 2, [0x8000]) + ok(KEYS + 2, 1))
+    # While the program runs: e02, and nothing is written.
+    e.send(write(CONTROL, [0x9]) + write(0, spin) + write(CONTROL, [0x8]))
+    e.expect("load and start SPIN", ok(CONTROL, 1) + ok(0, len(spin)) + ok(CONTROL, 1))
+    e.send(write(KEYS + 2, [0]))
+    e.expect("a write while running", pkt("e", "5702"))
+    e.send(write(CONTROL, [0x18]))
+    e.expect("pause", ok(CONTROL, 1) + PAUSED)
+    e.send(read(KEYS, 10) + write(KEYS + 2, [0]) + read(KEYS, 10))
+    released = held[:2] + [0] + held[3:]
+    e.expect("a write while paused", answer(KEYS, held) + ok(KEYS + 2, 1) + answer(KEYS, released))
+    # A hold of the paused processor keeps them, and a new host finds none.
+    e.send(write(CONTROL, [0x9]) + read(KEYS, 10))
+    e.expect("the keys after a hold", ok(CONTROL, 1) + answer(KEYS, released))
+    e.sock.close()
+    e.sock = e.connect()
+    expect("b on reconnect", e.take(len(HELLO)), HELLO)
+    e.send(read(KEYS, 10))
+    e.expect("a new connection releases", answer(KEYS, [0] * 8 + [0x4B455953, 0]))
     e.stop()
+    # As memory: the signature takes a write, and a clear clears it all.
     e = Emu(["--no-keys"])
     e.take(len(HELLO))
-    e.send(write(keys + 7, [5, 0]) + read(keys + 7, 2))
-    e.expect("--no-keys: memory", ok(keys + 7, 2) + answer(keys + 7, [5, 0]))
+    e.send(write(KEYS + 7, [5, 6]) + read(KEYS + 7, 2) + write(CONTROL, [0x5]) + read(KEYS + 7, 2))
+    e.expect("--no-keys: memory", ok(KEYS + 7, 2) + answer(KEYS + 7, [5, 6]) + ok(CONTROL, 1)
+             + answer(KEYS + 7, [0, 0]))
     e.stop()
+
+
+def test_steer(steer: List[int]) -> None:
+    """A host in a closed loop (DEVICES.md §14.3): it stops the program
+    once a frame at a write watchpoint, reads the position and the goal,
+    and holds Left or Right until they are equal. From 0, the goals 3, 1,
+    and 4 take the positions below: one more frame in place after a goal,
+    as the host sees the next goal a frame later. With --step-time the
+    stops are at the same cycles however long the host waits."""
+    runs: List[List[Tuple[int, int, int]]] = []
+    for wait in (0.0, 0.03):
+        e = Emu(["--step-time"])
+        e.take(len(HELLO))
+        e.send(write(0, steer))
+        e.expect("load", ok(0, len(steer)))
+        set_watches(e, [0x200], 0x2)
+        time.sleep(wait)
+        e.send(write(CONTROL, [0x8]))
+        e.expect("start", ok(CONTROL, 1))
+        stops: List[Tuple[int, int, int]] = []
+        while len(stops) < 20:
+            got = e.take(len(whit(0)))
+            if got != whit(0):
+                expect("the notice after the last goal", got, pkt("h", "01"))
+                break
+            time.sleep(wait)
+            pos, goal = word(e, 0x200), word(e, 0x201)
+            stops.append((word(e, CYCLE_LO), pos, goal))
+            key = 0x8000 if pos < goal else 0x10000 if pos > goal else 0
+            e.send(write(KEYS + 2, [key]) + write(CONTROL, [0x8]))
+            e.expect("the keys and a go on", ok(KEYS + 2, 1) + ok(CONTROL, 1))
+        runs.append(stops)
+        e.stop()
+    want = [(0, 3), (1, 3), (2, 3), (3, 3), (3, 1), (2, 1), (1, 1), (1, 4), (2, 4), (3, 4), (4, 4)]
+    if [s[1:] for s in runs[0]] != want:
+        failures.append(f"steer: got {runs[0]}")
+    # One stop in each frame of 16667 steps, from frame 1 on.
+    if [s[0] // 16667 for s in runs[0]] != list(range(1, 12)):
+        failures.append(f"steer: not one stop a frame: {runs[0]}")
+    if runs[0] != runs[1]:
+        failures.append(f"steer: the runs differ: {runs}")
 
 
 def test_sd_block(spin: List[int], tmp: str) -> None:
@@ -1657,6 +1768,8 @@ def main() -> None:
         cmd2 = assemble(tmp, "cmd2", CMD2)
         cmd1 = assemble(tmp, "cmd1", CMD1)
         random2 = assemble(tmp, "random2", RANDOM2)
+        keycopy = assemble(tmp, "keycopy", KEYCOPY)
+        steer = assemble(tmp, "steer", STEER)
         tests: List[Callable[[], None]] = [
             test_example, test_errors, lambda: test_run(echo), lambda: test_reconnect(echo_on),
             lambda: test_overflow(spin), lambda: test_flood(echo, spin),
@@ -1668,7 +1781,7 @@ def main() -> None:
             lambda: test_write_regs(regs, at20, count),
             lambda: test_time_skip(skipper), lambda: test_reserved_regs(count),
             lambda: test_old_host(stop, echo), lambda: test_net(spin), test_fpu, test_screen_mode,
-            test_keys, lambda: test_sd_block(spin, tmp), lambda: test_random(random2), test_start_reset,
+            lambda: test_keys(keycopy, spin), lambda: test_steer(steer), lambda: test_sd_block(spin, tmp), lambda: test_random(random2), test_start_reset,
             test_address, test_usage, lambda: test_not_at_0(tmp),
         ]
         for t in tests:

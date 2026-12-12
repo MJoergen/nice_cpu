@@ -1002,10 +1002,10 @@ pub const Cpu = struct {
     /// The keys held down (DEVICES §14), which the window keeps, bit
     /// `n mod 32` of word `n / 32` for key n. A reset leaves them.
     keys: [key_words]u32,
-    /// The keys held down by the file of `--keys`, apart from the window's,
-    /// so that the window's loss of the focus leaves them. A read returns
-    /// both, ORed (DEVICES §14.2).
-    file_keys: [key_words]u32,
+    /// The keys held down by the file of `--keys`, or with `--link` by the
+    /// host, apart from the window's, so that the window's loss of the
+    /// focus leaves them. A read returns both, ORed (DEVICES §14.2).
+    host_keys: [key_words]u32,
     /// When false, the keys and their signature are ordinary memory
     /// (`--no-keys`).
     keys_enabled: bool,
@@ -1088,7 +1088,7 @@ pub const Cpu = struct {
             .sound_us = 0,
             .frames = 0,
             .keys = @splat(0),
-            .file_keys = @splat(0),
+            .host_keys = @splat(0),
             .keys_enabled = true,
             .window_frames = false,
             .perf = .{},
@@ -1253,9 +1253,19 @@ pub const Cpu = struct {
         return if (self.keys_enabled) keysWord(addr) else null;
     }
 
+    /// A write of the debug link to `addr`: whether it set a word of the
+    /// keys that the host holds (DEVICES §14.1). A program's write there is
+    /// ignored, and so is one of the link to the signature.
+    pub fn writeHostKeys(self: *Cpu, addr: u32, value: u32) bool {
+        const i = self.keysDevice(addr) orelse return false;
+        if (i == key_words) return false;
+        self.host_keys[i] = value;
+        return true;
+    }
+
     /// A word of the keys, or their signature (DEVICES §14.1).
     fn keysRead(self: *const Cpu, i: u4) u32 {
-        return if (i < key_words) self.keys[i] | self.file_keys[i] else keys_signature;
+        return if (i < key_words) self.keys[i] | self.host_keys[i] else keys_signature;
     }
 
     /// The word of the sound that `addr` names, if it names one and the
@@ -1465,7 +1475,7 @@ pub const Cpu = struct {
         } else if (ethWord(addr)) |i| {
             self.eth.write(i, value, self.station());
         } else if (self.keysDevice(addr) != null) {
-            // The keys and their signature cannot be written.
+            // A program cannot write the keys or their signature.
         } else if (window(addr)) |n| {
             const w = windowWord(addr);
             try self.mem.write(w, windowWrite(n, addr, self.mem.read(w), value));
@@ -2525,13 +2535,13 @@ test "the keys held down are read-only, with their signature (DEVICES §14)" {
     try testing.expectEqual(0x10000, cpu.read(keys_base + 2));
     try testing.expectEqual(0x22, cpu.peek(keys_base + 7));
     // The keys of --keys are ORed with the window's (DEVICES §14.2).
-    cpu.file_keys[2] = 0x8;
-    cpu.file_keys[7] = 0x22;
+    cpu.host_keys[2] = 0x8;
+    cpu.host_keys[7] = 0x22;
     try testing.expectEqual(0x10008, cpu.read(keys_base + 2));
     try testing.expectEqual(0x22, cpu.peek(keys_base + 7));
     cpu.keys = @splat(0);
     try testing.expectEqual(0x8, cpu.read(keys_base + 2));
-    cpu.file_keys = @splat(0);
+    cpu.host_keys = @splat(0);
     cpu.keys[2] = 0x10000;
     cpu.keys[7] = 0x22;
     // A write is ignored, and writes no memory.

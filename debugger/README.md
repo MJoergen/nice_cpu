@@ -79,7 +79,7 @@ one in full.
 | `set Rn VALUE` | Writes a register of a paused processor. `SP`, `SR`, and `PC` name R13, R14, and R15. |
 | `pc [ADDR]` | Shows the PC of a paused processor and its instruction, or sets it. |
 | `r [ADDR [N]]` | Reads N words, 16 by default. Without ADDR, it goes on after the last read. |
-| `w ADDR WORD...` | Writes words. |
+| `w ADDR WORD...` | Writes words. A write to `0xFFFC0000`–`0xFFFC0007` holds keys down, on a system that takes them from the host (DEVICES.md §14.1): `w 0xFFFC0002 0x10000` holds Left, and `w 0xFFFC0002 0` releases it. |
 | `d [ADDR [N]]` | Disassembles N instructions, 16 by default, with the labels before them. Without ADDR, it goes on after the last `d`, or at the PC of the last stop. |
 | `ctl [VALUE]` | Reads the control register, or writes it. |
 | `symbols [FILE]` | Reads the labels of a `.sym` file, or counts them. |

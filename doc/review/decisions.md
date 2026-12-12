@@ -684,3 +684,18 @@ proposed again. The open items are the
   would show a host other words than the program reads at the same
   addresses. Only the debug registers are there for the link alone
   (DEBUG.md §3), and the block costs a program nothing.
+
+- **A debug register for the host's keys** (#240), instead of link writes
+  to `0xFFFC0000`–`0xFFFC0007`. The link's registers have no 8 free words
+  in a row. A register of events, a key and a down bit, would fit in one,
+  but then `hdl/src/debug_link.vhd` would keep 256 bits and need a port
+  for them, with its proofs. It would let a host change its keys while
+  the program runs, for which there is no use: a host in a closed loop
+  is paused when it writes.
+- **A new minor of the debug link for the host's keys** (#240). The rule
+  is the device's, and a host finds out by reading back what it wrote. A
+  minor `0x11` would need a way to say that a system of that version
+  takes no keys from the host.
+- **The host's keys in place of the keyboard's** (#240), and not ORed
+  with them. It would need a mode, and the keyboard would stop working
+  while a host is there.

@@ -417,7 +417,7 @@ test "the keys of --keys stay when the window loses the focus (DEVICES §14.2)" 
     defer w.close(testing.allocator);
     // LEFT, 0x50, held by the file, and A, 0x04, and LEFT down in the
     // window: a read returns both, ORed.
-    cpu.file_keys[2] = 0x10000;
+    cpu.host_keys[2] = 0x10000;
     var ev: c.SDL_Event = std.mem.zeroes(c.SDL_Event);
     ev.type = c.SDL_EVENT_KEY_DOWN;
     for ([_]c.SDL_Scancode{ c.SDL_SCANCODE_A, c.SDL_SCANCODE_LEFT }) |sc| {

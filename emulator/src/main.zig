@@ -1064,7 +1064,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
 fn applyKeys(cpu: *Cpu, s: *keys_.Schedule) void {
     const due = s.due() orelse return;
     const now = cpu.stepFrames();
-    if (now >= due) s.apply(&cpu.file_keys, now);
+    if (now >= due) s.apply(&cpu.host_keys, now);
 }
 
 /// The events of the file of --keys, or an error with the file's name and

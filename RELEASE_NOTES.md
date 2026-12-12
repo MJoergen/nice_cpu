@@ -120,8 +120,11 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
   they are free, else it is dropped and counted. The queue holds 5
   frames of 1514 bytes, 14 of 566, 85 of 66, and 128 of 60, where 4 of
   any length. A program written for 4 frames runs as it did, with
-  fewer frames dropped. No register tells the size. §8 says that
-  NiceMonMEGA65 has neither yet (MJoergen/NiceMonMEGA65#213).
+  fewer frames dropped. No register tells the size. The FPGA
+  implementation counts the free chunks as a frame begins to arrive,
+  so a release meanwhile makes room only for the frames after it.
+  §8 says that NiceMonMEGA65 has neither yet
+  (MJoergen/NiceMonMEGA65#213).
 - doc/review/decisions.md has what #250 decided against: a station
   that keeps out the ARP requests for others, the filter in the
   station, more slots, frames packed by the word, and room for the

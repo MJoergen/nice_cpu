@@ -30,15 +30,15 @@ CI is green on d917eee, all 16 jobs. It ran what was not run here: `make -C emul
 
 No finding is in the behavior of a core or of the emulator. Two are at the edge of a tool's: the traceback of `nicebuild.py` (§2.5), which `V3.3` has too, and `nice_sprites_on` (§4.1). The emulator takes 6% longer for a step than `V3.3`'s, which comes of the compare with the SD card's block at each fetch (§7).
 
-**The findings are fixed**, on 2026-12-12, each in a commit of its own on `dev-V3.4`, with a paragraph "**Resolved.**" under it, but for §1.5, the label of #244, which is the user's to set. The smaller ones of §7 are four commits. The branch is not pushed, and no issue was filed.
+**The findings are fixed**, on 2026-12-12, each in a commit of its own on `dev-V3.4`, with a paragraph "**Resolved.**" under it. The smaller ones of §7 are four commits, and the label of #244 was set by hand (§1.5). The branch is not pushed. Two issues came of the review: #253, whether `make test` should run in a tree without git (§3.2), and #254, the three units as units of `make timing` (§4.4).
 
 What the fixes added beside sentences. Five checks are new or stronger. `randombus` reads each word of `RANDOM` as the count of a shift, and runs a third time with the word as memory, so a decoder that does not select the generator fails `make test` on both cores (§6.1). `tb_random` holds the bit of the state that an input bit goes to, against a model of the cipher (§7). `formal/eth_regs.sby` has a task `cover_nohold`, which reaches the cover that no task built (§7). `translator/test/build.py` has the output files that cannot be written (§2.5), and the emulator's unit test of the byte windows the two addresses at their start (§7). Two fixes change what a tool does: `nicebuild.py` names every output file that fails, and finds it before the build if the file is there (§2.5), and the emulator tests an address for plain memory first, which makes it faster than that of `V3.3`, 5.7 s where 7.4 for the loop of §7, where the review found it slower. `nice_sprites_on` is as it was, and its rule is where the routine is described (§4.1).
 
-What the fixes cost, and what they left. `make test` of `hdl/` has two runs more, and `make formal` one task more, of 2 seconds. The words of §5.4, in CONTRIBUTING.md, RELEASE.md, CLAUDE.md, and `hdl/CLAUDE.md`, state how the user works, so they are a proposal. The three units of §4.4 are still no units of `make timing`, and `make test` still needs a git checkout (§3.2): the documents say so, and neither has an issue. nvc's warnings and the three commit messages stay (§7). The emulator's times in the notes are of one host.
+What the fixes cost, and what they left. `make test` of `hdl/` has two runs more, and `make formal` one task more, of 2 seconds. The words of §5.4, in CONTRIBUTING.md, RELEASE.md, CLAUDE.md, and `hdl/CLAUDE.md`, state how the user works, so they are a proposal. The three units of §4.4 are still no units of `make timing`, and `make test` still needs a git checkout (§3.2): the documents say so, and #254 and #253 ask whether that should change. nvc's warnings and the three commit messages stay (§7). The emulator's times in the notes are of one host.
 
 On the result `make all` passes, which is `make test`, with 1933 lines of `PASS`, every `make typecheck`, `make -C hdl lint`, and `make -C doc/intro pdfcheck`. So do `make slow` in nvc, `make -C hdl programs` in nvc, 662 of 662 on each core, `make wasmcheck`, `release.py figures`, and `make -C emulator window-test` in a copy of the tree, with its 18 tests. Of `make formal`, the two cover tasks of `eth_regs` ran. Not run: the rest of `make formal` and `make timing`, as the fixes change no VHDL under `hdl/src` but a comment of `random.vhd`, and `make ymfmcheck`, which the fixes do not touch.
 
-What is left is the release's: the label of #244, the push of `dev-V3.4`, a green CI run on the new head, as CI has not run on the fixes, `release.py check`, whose stamp is that of `V3.3`, and with it the timing line of the notes and the date of the tag (§1.1). `release.py preflight` on the head fails only on the branch and on `origin/main`, as it does before a release starts, and warns of nothing.
+What is left is the release's: the push of `dev-V3.4`, a green CI run on the new head, as CI has not run on the fixes, `release.py check`, whose stamp is that of `V3.3`, and with it the timing line of the notes and the date of the tag (§1.1). `release.py preflight` on the head fails only on the branch and on `origin/main`, as it does before a release starts, and warns of nothing.
 
 ## 1. The release
 
@@ -96,6 +96,8 @@ RELEASE.md step 2.9: both are the new tag's, set before `release.py check`, as a
 CONTRIBUTING.md: "Label them `bug`, `enhancement`, `documentation`, `question`, or `idea`". Of the 10 issues of the milestone, #244 (the SD card's buffer in one link request) alone has none. Eight have `enhancement`, and #242 has `question`.
 
 **Fix:** `enhancement`, the user's to set.
+
+**Resolved.** #244 has the label `enhancement`, set at the user's word on 2026-12-12.
 
 ## 2. What the documents say that is not so
 
@@ -232,7 +234,7 @@ CONTRIBUTING.md lines 8 to 10: "The tests need what building the emulator needs:
 
 **Fix:** "a git checkout" in CONTRIBUTING.md and in the Host tools of TOOLCHAIN.md, with `git` and `awk` in the list. Or the walk of `dis.py` in the other three, so that the archive of a release tests itself.
 
-**Resolved.** CONTRIBUTING.md and TOOLCHAIN.md say that the tests run in a git checkout, and why, and TOOLCHAIN.md's list of commands has `git`, `awk`, and `xargs`, with the coreutils named as one. The walk without `.git` is not taken: `dis.py` says of its own that outside a checkout it takes the files that the tests of other directories write and remove while `make test` runs in parallel.
+**Resolved.** CONTRIBUTING.md and TOOLCHAIN.md say that the tests run in a git checkout, and why, and TOOLCHAIN.md's list of commands has `git`, `awk`, and `xargs`, with the coreutils named as one. The walk without `.git` is not taken: `dis.py` says of its own that outside a checkout it takes the files that the tests of other directories write and remove while `make test` runs in parallel. Whether the tests should run in a tree without git is #253: in an unpacked archive of the head, `make -k test` fails at the layout check, at `check_refs.py`, and at that walk of `dis.py`, and in no other directory.
 
 ### 3.3 runtime/README.md: two lists of `lib.nasm` stop before the sprites and the keys
 
@@ -361,7 +363,7 @@ That the ports have no delays is what a reader must know. With the delays of 0 t
 
 **Fix:** "between registers, placed and routed", or "after synthesis" for `random`, at each figure. Or the three as units of `make timing`, which is an issue, not a fix.
 
-**Resolved.** hdl/README.md says at the figures of `random` and of `sd_regs` how they were made, and gives beside each the slack with `timing.tcl`'s delays on the ports, 4.9 and 4.6 ns. The notes say "placed and routed with no delays on its ports" at the figures of `eth_regs` and `sd_regs`. The three are not units of `make timing`.
+**Resolved.** hdl/README.md says at the figures of `random` and of `sd_regs` how they were made, and gives beside each the slack with `timing.tcl`'s delays on the ports, 4.9 and 4.6 ns. The notes say "placed and routed with no delays on its ports" at the figures of `eth_regs` and `sd_regs`. The three are not units of `make timing`: whether they should be is #254.
 
 ### 4.5 hdl/README.md: the tests and the rules of `eth_regs` are those of `V3.3`
 

@@ -139,7 +139,7 @@ const usage =
     \\  -h, --help           Print this help.
     \\
     \\Numbers may be decimal or 0x hex. Exit status: 0 after HALT, 1 on a
-    \\usage, file or memory error, 2 after any other halt, 3 at the step
+    \\usage, file, or memory error, 2 after any other halt, 3 at the step
     \\limit, 4 when the window was closed before either.
     \\
 ;

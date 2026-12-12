@@ -59,7 +59,7 @@ and `make timing` found in the release stamp
 | [ASSUMPTIONS.md](ASSUMPTIONS.md) | Where the pipelined core settles a question that MICROARCH.md leaves open, or departs from it. |
 | [timing.tcl](timing.tcl) | The Vivado script of `make timing`: the pipelined core, the FPU, the sound, or its sample player alone, placed and routed, and its worst paths. |
 | [src/](src/README.md) | The synthesizable VHDL: the two cores, their shared packages, and the devices. |
-| [sim/](sim/README.md) | The trace writer, the memory model, and the SD card engine, for simulation only. |
+| [sim/](sim/README.md) | The trace writer, the memory model, the SD card engine, and the station of the Ethernet frames, for simulation only. |
 | [test/](test/README.md) | The testbenches, the test programs, and the scripts that run them. |
 | [formal/](formal/README.md) | The formal checks: the checkers of the ports, and a wrapper and a SymbiYosys job for each unit that is checked. |
 
@@ -77,7 +77,7 @@ GHDL 6.0.0-dev and GHDL 4.1.0 (mcode backend). CI installs 4.1.0, the
 |---|---|---|
 | `make test` | The synthesis check, the unit tests, `tb_trace`, and the test programs on both cores, each run compared with the emulator ([What the tests check](#what-the-tests-check)). | 7 minutes in GHDL on 20 CPUs (2026-12-09), as long as the wide run of `tb_fpu_unit`, its longest run, takes |
 | `make lint` | vsg on every VHDL file, with the rules of CODING_STYLE.md. | seconds |
-| `make formal` | The SymbiYosys jobs of `formal/` ([The formal checks](#the-formal-checks)). | 28 minutes on 20 CPUs at the release check of `V2.1` (2026-11-11), most of it the debug link's `cover`, and 31 in CI (2026-11-14); the FPU's `prove_stack` runs beside it, 12 minutes alone (2026-11-14) |
+| `make formal` | The SymbiYosys jobs of `formal/` ([The formal checks](#the-formal-checks)). | 29 minutes on 20 CPUs at the release check of `V3.3` (2026-12-10), most of it the debug link's `cover`, and 31 in CI (2026-12-12); the FPU's `prove_stack` runs beside it, 24 minutes there and 12 alone (2026-11-14) |
 | `make timing` | Vivado on the pipelined core alone, out of context, with `UNIT=fpu` on the FPU, with `UNIT=opm` on the sound, or with `UNIT=pcm` on its sample player ([Timing](#timing)). | 3 minutes, 2 for the sound or the player |
 | `make timing-spread` | `make timing` in seven variants at once, and the least, median, and most of each slack: seven counts of breakpoints and watchpoints, or with `UNIT=fpu` seven orders of the FPU's functions in its ROM ([Timing](#timing)). | 4 minutes on 20 CPUs, 9 with `FLOW=timing` (2026-11-25); for the FPU 4 and 5 (2026-11-26) |
 | `make programs` | The runtime's and the translator's test programs, and random modules of `translator/test/fuzz.py`, on `CORE`; `SHARD=I/N` runs the Ith of N shares. | 7 minutes on the pipelined core in nvc on 20 CPUs (2026-11-14), and 15 and 24 on the two cores in CI; several times longer in GHDL |
@@ -1108,8 +1108,9 @@ for a system that decodes it. Its request has the select `wb_buf_i` high
 and the word's number on `wb_word_i`, 7 bits, and is acknowledged as a
 register's. The generic `G_BUFFER` is the word that `SD_BUFFER` reads,
 `0xFFFB0000` for such a system. A system without the block leaves the two
-inputs and the generic at their defaults, `'0'`, 0, and 0: it builds as
-before, and its `SD_BUFFER` reads 0. The buffer's address then takes one
+inputs and the generic at their defaults, `'0'`, 0, and 0: it has no
+logic for the block, and its `SD_BUFFER` reads 0. With the block, the
+buffer's address takes one
 more input, the select, in front of its LUTs. Out of context in Vivado,
 on the MEGA65's part at 10 ns, placed and routed, the unit has 148 LUTs with the block
 against 141 without, the same 161 registers and 2 block RAM tiles, and

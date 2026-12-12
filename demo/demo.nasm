@@ -52,9 +52,10 @@
 ; and then the program halts. In niceemu that happens after the last byte
 ; of the input file. On the board it happens after a break on the line, or
 ; when an Ethernet host half-closes its connection, after which the console
-; takes no byte, from the line or the keyboard, until the core is started
-; again. So the halt is on purpose: no key could come, and the tools and
-; the tests end on the halt.
+; takes no byte from the line until the core is started again. A key of
+; the keyboard still arrives (doc/DEVICES.md §8), but a read between two
+; keys returns 0x200. So the halt is on purpose: the host has left, and the
+; tools and the tests end on the halt.
 ;
 ; It is assembled with three files joined after it (demo/Makefile): the
 ; names of the colors, ../runtime/colors.nasm, the text of the system it

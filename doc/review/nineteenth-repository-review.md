@@ -264,6 +264,8 @@ demo/demo.nasm lines 53 to 56, which came here with the demo on 2026-11-05: "On 
 
 **Fix:** the comment after DEVICES.md §8: the line's bytes are dropped, and a key still arrives.
 
+**Resolved.** The comment says that the console takes no byte from the line, that a key of the keyboard still arrives, and that the demo halts because the host has left. The board's `rx_fifo.vhd` was read for it, and agrees with DEVICES.md §8.
+
 ### 3.8 hdl/README.md: `make programs` "makes 920 programs and runs 649 of them"
 
 Lines 1677 to 1679: "it makes 920 programs and runs 649 of them, the others being the same as one of those, with some 8.4 million steps on the emulator." The figures are of 2026-11-25. It makes 939, and runs 662, with 9269082 steps by the script's own count. CI says so on the head, for each core:

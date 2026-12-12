@@ -920,8 +920,8 @@ Instruction fetches from `0xFFFFFF00`–`0xFFFFFFFF` read 0, as ISA.md §8.3
 requires, whatever the memory there holds. So a program that runs into the
 I/O range runs through it as NOPs. `test/iofetch.nasm` shows this.
 Outside the range, a fetch reads what a data read does, the keys held
-down of DEVICES.md §14 among them, except in the byte windows, where it
-reads 0 (DEVICES.md §9).
+down of DEVICES.md §14 among them, except in the byte windows and in the
+block of the SD card's buffer, where it reads 0 (DEVICES.md §9, §5).
 
 All 2³² words of memory exist, and addresses wrap from `0xFFFFFFFF` to 0
 (ISA.md §1.1). Memory is allocated in pages of 4096 words when a nonzero

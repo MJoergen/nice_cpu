@@ -147,6 +147,8 @@ Lines 922 to 924: "Outside the range, a fetch reads what a data read does, the k
 
 **Fix:** "except in the byte windows and in the block of the SD card's buffer, where it reads 0 (DEVICES.md §9, §5)".
 
+**Resolved.** The sentence says "except in the byte windows and in the block of the SD card's buffer, where it reads 0 (DEVICES.md §9, §5)".
+
 ### 2.7 demo/README.md: "The demo writes only these words, the screen, the cursor's registers, the math unit, the station's addresses, and its stack"
 
 Lines 216 to 218. Since #245 the demo writes the screen's mode word too: `MOVE @MODE, R7` at demo.nasm line 447 for the key A, and a store of 0 at lines 1279 and 1395, when F12 leaves for the monitor and when a demo draws its frame. The head of `demo.nasm` lists the mode word.

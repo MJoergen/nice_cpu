@@ -46,7 +46,7 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V3.4 (2026-12-10)
+## V3.4 (2026-12-13)
 
 `nicebuild.py --entries ADDR` builds C, Zig, or Rust functions into
 routines that a program which is already running loads beside itself
@@ -99,6 +99,11 @@ earlier run in DIR (#242). The debug link stays version `0x10`.
 - **The cores, the FPU, and the sound are unchanged**, and so are
   their ports. The estimate of the benchmark's cycles on the pipelined
   core is 2315058, as in `V3.3`.
+- **Timing**, out of context on the MEGA65 in the default flow, on
+  2026-12-13, is that of `V3.3`, as the sources are. The pipelined core
+  meets its budget. The FPU leaves 0.969 ns on its own paths, where its
+  budget is 1.0 ns, a miss by less than one run varies, and still meets
+  100 MHz.
 - Zig stays 0.17.0.
 
 **Specification and documents**

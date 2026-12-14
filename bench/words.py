@@ -9,9 +9,9 @@ Each module is translated with ../translator/nicewasm.py, and assembled
 on its own. A FILE.nasm, such as the float library, is not translated,
 and is counted as it is. OPTIONS are options for nicewasm, in one argument, such as
 "--trust-alignment --byte-windows". The labels it uses but does not define, such as the runtime's
-routines, are defined as 0 with .EQU first. A constant takes a whole word
-whatever its value (ISA.md §2.3),
-so that changes no size. The count is the words the assembler emits for
+routines, are defined as 0 with .EQU first. A constant with a label takes
+a whole word whatever its value (ISA.md §10.1), so that changes no size.
+The count is the words the assembler emits for
 the module, its instructions and data, the words of 0 of .BLK, and the
 padding of .ALIGN, which depends on where the module starts: here at 0.
 The words that .RES reserves, such as the linear memory, are not counted,
@@ -61,12 +61,14 @@ def translate(wasm: str, tmp: str, options: List[str]) -> List[str]:
 
 
 # --test: a snippet whose words are counted by hand. An instruction is one
-# word, and each constant one more (ISA.md §2.3): MOVE R1, 0x1234 is 2, and
-# the CALL of the undefined label is 1, the distance in the instruction
+# word, and each constant one more (ISA.md §2.3), but for a quick
+# instruction (§5.4): MOVE R1, 0x12345 is 2, MOVE R1, 0x1234 is 1, and the CALL of the undefined label is 1, the distance in the instruction
 # word (ISA.md §5.3). .RES emits nothing, .DAT one word, and .BLK 3 three
-# words of 0. .ALIGN 2 at 3 emits a word of 0, and at 14, after the .RES,
-# none. So 8 words.
-TEST = """                MOVE    R1, 0x1234
+# words of 0. .ALIGN 2 at 5 emits a word of 0, and at 16, after the .RES,
+# none. So 10 words.
+TEST = """                MOVE    R1, 0x12345
+                MOVE    R1, 0x1234
+                ADD     R1, R1, 1
                 CALL    __helper
                 .ALIGN  2
                 .RES    10
@@ -78,8 +80,8 @@ x               .DAT    7
 
 def test() -> None:
     n = words(TEST.splitlines(keepends=True), "test")
-    if n != 8:
-        sys.exit(f"FAIL words.py --test: {n} words, expected 8")
+    if n != 10:
+        sys.exit(f"FAIL words.py --test: {n} words, expected 10")
     print("PASS words.py --test")
 
 

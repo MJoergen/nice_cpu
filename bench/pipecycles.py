@@ -299,7 +299,7 @@ class Uop:
 class Info:
     """What the model needs of one instruction word."""
     __slots__ = ("cond", "control", "words", "uops", "redirect", "early", "dm", "dr",
-                 "src", "nreads", "shift_late", "shift_regs", "sum_regs", "adjust")
+                 "src", "nreads", "shift_late", "shift_regs", "sum_regs", "adjust", "const")
     cond: bool
     control: bool
     words: int
@@ -314,6 +314,7 @@ class Info:
     shift_regs: List[int]   # the register of a shift's count, if one
     sum_regs: List[int]     # registers of sum operands and store addresses
     adjust: bool            # a destination in mode 001 or 010, or a computed jump
+    const: Optional[int]    # the constant of a quick instruction (ISA.md §5.4)
 
 
 def base_of(mode: int, reg: int) -> Optional[int]:
@@ -323,7 +324,11 @@ def base_of(mode: int, reg: int) -> Optional[int]:
 
 def decode(iw: int, c: int = 0) -> Info:
     h = hazards.decode(iw, c)
+    quick = hazards.long_form(iw)
+    if quick is not None:  # the instruction it stands for (ISA.md §5.4)
+        iw = quick[0]
     info = Info()
+    info.const = None if quick is None else quick[1]
     info.cond = h.conditional
     info.control = h.control
     info.words = h.words
@@ -415,7 +420,9 @@ def read_addresses(info: Info, pc: int, regs: List[int], mem: Dict[int, int]) ->
     if info.dm in (3, 7):
         a += 1
     for m, _ in info.src:
-        if m in (3, 7):
+        if m in (3, 7) and info.const is not None:
+            consts.append(info.const)
+        elif m in (3, 7):
             consts.append(mem.get(a & 0xFFFFFFFF, 0))
             a += 1
         else:
@@ -1557,7 +1564,7 @@ def test() -> None:
             with open(nasm, "w") as f:
                 f.write(src)
             subprocess.run([sys.executable, os.path.join(HERE, "..", "assembler", "niceasm.py"),
-                            "-o", binp, nasm], check=True, stdout=subprocess.DEVNULL)
+                            "--long", "-o", binp, nasm], check=True, stdout=subprocess.DEVNULL)
             if opts is None:
                 # The times of the options by default, as main gives them.
                 m = model(parser().parse_args([]), load_bin(binp))

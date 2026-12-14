@@ -34,6 +34,10 @@ import sys
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, Iterator, List, Optional, Tuple
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assembler"))
+
+from niceasm import long_form as long_form  # noqa: E402
+
 # The modes of ISA.md §4: those with a side effect on the register, those
 # that read memory as a source, and those that take a constant word.
 SIDE_EFFECT = {1, 2, 5, 6}
@@ -79,7 +83,20 @@ def is_short(iw: int) -> bool:
 
 def decode(iw: int, c: int = 0) -> Instr:
     """The instruction word iw, with c its first constant word, which
-    decides whether DECODE predicts a conditional jump."""
+    decides whether DECODE predicts a conditional jump. A quick instruction
+    (ISA.md §5.4) is the one it stands for, in one word, and WRITE resolves
+    its jumps."""
+    long = long_form(iw)
+    if long is None:
+        return decode_word(iw, c, True)
+    d = decode_word(long[0], long[1], False)
+    d.words = 1
+    return d
+
+
+def decode_word(iw: int, c: int, early: bool) -> Instr:
+    """The instruction word iw, not a quick one. Without early, DECODE
+    redirects for no jump."""
     conditional = ((iw >> 31) & 1, (iw >> 28) & 7) != (0, 0)
     if is_short(iw):
         # The one-word JMP, JMPR, and CALL (ISA.md §5.3): a jump is MOVE
@@ -145,9 +162,9 @@ def decode(iw: int, c: int = 0) -> Instr:
     alu = (iw >> 27) & 1 == 0 and f0 == 0x0F
     relative = (alu and (iw >> 26) & 1 == 0 and (iw >> 21) & 15 == 3 and
                 {f1, f2} == {0x0F, 0x30})
-    early_jump = (not conditional and alu and (
+    early_jump = early and ((not conditional and alu and (
         ((iw >> 21) & 0x3F == 0 and (f1, f2) == (0x30, 0)) or relative)) or (
-        conditional and relative and bool(c >> 31))
+        conditional and relative and bool(c >> 31)))
     d = Instr(conditional, False, frozenset(reads), frozenset(writes), mem_reads, store,
               constants + 1, uops, bool(m) or 14 in writes, 15 in writes, early_jump,
               r15_known, r15_pointer)
@@ -512,6 +529,16 @@ def test() -> None:
     for label in LABELS:
         if p.counts[label] != TEST_COUNTS[label]:
             bad.append(f"{label}: {p.counts[label]}, expected {TEST_COUNTS[label]}")
+    # The quick instructions (ISA.md §5.4): ?Z CMP R3, 5; MOVE @5[R2], R1;
+    # SHL R1, R2, 5; and MOVE R15, 5, which WRITE resolves.
+    cmp, store, shl, jump = (decode(w) for w in (0x3D260005, 0x0E424005, 0x0E824005, 0x0D1E0005))
+    checks = [cmp.words == store.words == shl.words == jump.words == 1,
+              cmp.conditional, cmp.sr_write, cmp.reads == {3}, not cmp.writes,
+              store.store, store.reads == {1, 2}, store.store_sum_reg == 2,
+              shl.shift_count == "constant", shl.writes == {1},
+              jump.redirect, not jump.early_jump, jump.jump_kind == "constant"]
+    if not all(checks):
+        bad.append(f"quick instructions: {cmp}, {store}, {shl}, {jump}")
     if bad:
         sys.exit("FAIL hazards.py --test\n  " + "\n  ".join(bad))
     print("PASS hazards.py: the counts of the test program are the ones worked out by hand")

@@ -97,7 +97,8 @@ def listing(lines: List[str], runs: "collections.Counter[int]", costs: Costs) ->
 # the 6 cycles of the pipeline start. Each of the 9 taken jumps costs 7
 # cycles, charged to the SUB at its target, which waits for the refetch.
 # The jump itself and the HALT after its last, untaken, run cost nothing.
-TEST = """                MOVE    R1, 10
+# The MOVE is in the long form, so that the target is at an even address.
+TEST = """                MOVE[L] R1, 10
 loop            SUB[M]  R1, R1, 1
         ?!Z     MOVE    R15, loop
                 HALT

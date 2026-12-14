@@ -1600,6 +1600,10 @@ its bitmap number to 7 bits, in 5 steps. #232 added bits 12..8, which
 mirror a sprite, magnify it, and draw it behind the screen's
 foreground, and the routine ORs its number in unmasked, in 4 steps.
 
+Until V3.5, bit 13 read 0 too, and every sprite had 4 bits a pixel, with
+15 colors of its own palette. #248 made bit 13 give a sprite 8 bits a
+pixel, with the colors of the palette of the bitmap mode.
+
 ## The attributes of the text
 
 Until V3.4, the text had colors and no attributes (DEVICES.md §1.1):

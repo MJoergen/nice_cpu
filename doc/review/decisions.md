@@ -762,3 +762,18 @@ proposed again. The open items are the
   written** (#242), as `--snap` makes its FILE. It would stay after a run
   of less than a frame, where the files are as many as the frame counter
   reads.
+
+- **Other forms of a sprite of 8 bits a pixel** (#248), than an image in
+  bitmaps 2k and 2k + 1 with the colors of the bitmap mode's palette:
+  - The 256 words from bitmap b, for any b. They wrap after bitmap 127,
+    and need an adder on a board. They save at most one bitmap of 4 bits
+    in a mix of both kinds.
+  - The leftmost pixel in bits 31..24 of a word, as in a bitmap of 4
+    bits. The image would not have the bytes of a frame, and a C program
+    would swap the bytes of each word.
+  - A window of 256 words in the sprites' own palettes, from
+    `0xFFFD1000` + 16n. Two sprites could not share their colors, the
+    windows of neighbors overlap, and those of sprites 113 to 127 run
+    past the 2048 words.
+  - A routine of the runtime that copies the 256 words. Two calls of
+    `nice_sprite_bitmap` do it.

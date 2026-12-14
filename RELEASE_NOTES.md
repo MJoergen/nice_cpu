@@ -55,7 +55,9 @@ An instruction with a small constant takes one word (#252): `MOVE R1, 5`,
 class with the constant in the instruction word. The assembler writes
 them by itself, so a translated program has 14% to 19% fewer words from
 the same source. The speed of the pipelined core stays as it was, and the
-multi-cycle core runs translated code in 10% to 12% fewer cycles.
+multi-cycle core runs translated code in 10% to 12% fewer cycles. A
+sprite may have 8 bits a pixel, 255 colors of the palette of the bitmap
+mode (#248).
 
 **Upgrade notes.**
 
@@ -80,8 +82,12 @@ multi-cycle core runs translated code in 10% to 12% fewer cycles.
   for, and a long one that has a quick form with `[L]`, so that its
   output assembles to the same words. The output for an older `.bin`
   file therefore has many `[L]`.
+- **Bit 13 of a sprite's control word** is kept, and gives the sprite 8
+  bits a pixel (#248). It read 0 until `V3.4`, so a program that writes
+  0 there sees no change. `nice_sprite_show` passes it on with its
+  bitmap number.
 - **The ports of the cores are unchanged**, and so are the FPU, the
-  sound, the devices, and the debug link, which stays version `0x10`.
+  sound, the devices but for that bit, and the debug link, which stays version `0x10`.
   The estimate of the benchmark's cycles on the pipelined core is
   2310030, where it was 2315058.
 - **Timing**, out of context on the MEGA65 on 2026-12-14, over the seven
@@ -109,6 +115,15 @@ multi-cycle core runs translated code in 10% to 12% fewer cycles.
 - doc/review/decisions.md has what #252 decided against: a short constant
   in an operand field, more quick instructions, and one chosen by the
   value of a label.
+- DEVICES.md §13 has bit 13 of a sprite's control word, 8 bits a pixel
+  (#248). The image is 32×32 bytes in bitmaps 2k and 2k + 1, with the
+  leftmost pixel of a word in bits 7..0, as in the bitmap mode. A pixel
+  has the color of its value in the palette at `0xFFFD2000`, in every
+  mode of the screen, and 0 is transparent. The sprite mirrors,
+  magnifies, and goes behind the foreground as one of 4 bits does. A
+  program finds the bit by writing a control word and reading it back.
+  §8 says that a board may have the sprites without it.
+- decisions.md has what #248 decided against.
 - HISTORY.md has the sizes and the cycles before and after.
 - The slides have "Quick instructions", and their listings and outputs
   are those of the tools now, and so is README.md's worked example.
@@ -123,6 +138,8 @@ multi-cycle core runs translated code in 10% to 12% fewer cycles.
 **Emulator (`niceemu`)**
 
 - It runs the quick instructions, with the probe `quick` (#252).
+- A sprite's control word keeps bit 13, and the window, `--snap`, and
+  `--frames` draw such a sprite with 8 bits a pixel (#248).
 
 **Debugger (`nicedbg`)**
 
@@ -134,6 +151,9 @@ multi-cycle core runs translated code in 10% to 12% fewer cycles.
   `%d` alone 4989, where it was 6100. The sources are unchanged. `make
   test` runs the programs of the runtime in their long and their quick
   form.
+- `nice.h`, `nice.zig`, and `nice.rs` name the bit of a sprite of 8 bits
+  a pixel, `NICE_SPRITE_8BIT`, `sprite_8bit`, and `SPRITE_8BIT` (#248).
+  Two calls of `nice_sprite_bitmap` copy its image.
 
 **Translator (`nicewasm`, `nicebuild.py`)**
 

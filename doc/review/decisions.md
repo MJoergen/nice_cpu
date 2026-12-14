@@ -777,3 +777,19 @@ proposed again. The open items are the
     past the 2048 words.
   - A routine of the runtime that copies the 256 words. Two calls of
     `nice_sprite_bitmap` do it.
+- **Collision detection of the sprites in hardware** (#247): a bit a
+  sprite that the display sets where the sprite touches another, or the
+  foreground of the screen.
+  - A program finds them itself at little cost. A trial in NICE
+    assembly compared all 8128 pairs of 128 sprites, by position and
+    then by a mask of 32 bits a row, in some 100,000 to 150,000 cycles
+    by the estimate of `pipecycles.py`, 6 to 9 % of a frame at 100 MHz.
+    One sprite against the other 127 takes some 0.1 %.
+  - A bit says that a sprite touches something, and not what, so the
+    program compares positions anyway. It comes up to a frame late,
+    after a fast sprite has moved on.
+  - The emulator without the window has no event at a frame, as it
+    computes the frame counter from the time at a read. It would have
+    to look at the sprites' memory at each frame.
+  - A board's line buffers hold only the sprite in front, so it would
+    miss a sprite behind another that touches the foreground.

@@ -103,9 +103,16 @@ begin
       variable jump_v : boolean;
    begin
       -- A control instruction writes no register, but for the jump and
-      -- the call of one word, commands 4 to 6, which write R15.
+      -- the call of one word, commands 4 to 6, which write R15, and the
+      -- quick instructions with a register destination, commands 8, 11,
+      -- 12, 16, 17, 19, and 20, which write Rx, in bits 20..17.
       if r_iw_i(27 downto 26) = "11" then
-         jump_v := r_iw_i(25 downto 23) = "001" and r_iw_i(22 downto 21) /= "11";
+         jump_v := (r_iw_i(25 downto 23) = "001" and r_iw_i(22 downto 21) /= "11") or
+                   (r_iw_i(20 downto 17) = "1111" and
+                     (r_iw_i(25 downto 21) = "01000" or r_iw_i(25 downto 21) = "01011" or
+                        r_iw_i(25 downto 21) = "01100" or r_iw_i(25 downto 21) = "10000" or
+                        r_iw_i(25 downto 21) = "10001" or r_iw_i(25 downto 21) = "10011" or
+                        r_iw_i(25 downto 21) = "10100"));
       else
          -- dest in mode 000, 001, 010, 101, or 110; s0 or s1 in mode 001,
          -- 010, 101, or 110; register 15 in each

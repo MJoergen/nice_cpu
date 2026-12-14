@@ -7,7 +7,9 @@
 --
 --   BOUNDARY  Pause, stop at a breakpoint, or start an instruction.
 --   FETCH     Read the instruction word, then each constant word, through
---             the instruction bus. Each read increments R15.
+--             the instruction bus. Each read increments R15. A quick
+--             instruction (§5.4) has its constant in its word, and runs
+--             from here on as the instruction it stands for.
 --   COND      Test the condition. Run a control instruction.
 --   SRC       Evaluate s0, then s1, with their side effects. A memory
 --             operand is read through the data bus.
@@ -208,6 +210,7 @@ architecture synthesis of multicycle is
 
    -- The current instruction
    signal iw         : std_logic_vector(31 downto 0);
+   signal xiw        : std_logic_vector(31 downto 0);   -- What it runs as (quick_iw)
    signal consts     : t_consts;
    signal fetch_iw   : std_logic;                       -- FETCH reads the instruction word
    signal fetch_need : std_logic_vector(0 to 2);        -- Constant words still to read
@@ -254,6 +257,9 @@ begin
    regs_o        <= regs;
    wch_hit_o     <= wch;
    wch_pc_o      <= wch_pc;
+
+   -- A quick instruction runs as the one it stands for (ISA.md §5.4).
+   xiw <= quick_iw(iw);
 
 
    p_fsm : process (clk_i)
@@ -309,7 +315,7 @@ begin
          if i = 1 then
             src_idx <= 2;
             state   <= SRC_ST;
-         elsif iw(27) = '1' and iw(23 downto 21) = "101" then
+         elsif xiw(27) = '1' and xiw(23 downto 21) = "101" then
             state <= MOD33_ST;
          else
             state <= EXEC_ST;
@@ -367,6 +373,10 @@ begin
                      fetch_iw <= '0';
                      iw       <= word_v;
                      need_v   := const_fields(word_v);
+                     -- The constant of a quick instruction is in its word.
+                     if is_quick(word_v) then
+                        consts(quick_field(word_v)) <= quick_const(word_v);
+                     end if;
                   else
                      need_v := fetch_need;
                      for i in 0 to 2 loop
@@ -400,7 +410,7 @@ begin
                      rep_mem_we <= '1';
                      state      <= DEST_WAIT_ST;
                   end if;
-               elsif is_ctrl(iw) then
+               elsif is_ctrl(xiw) then
                   -- ISA.md §5.3: HALT is command 0 with bits 20..0 at 0,
                   -- and every other control word is reserved and halts too.
                   state <= RETIRE_ST;
@@ -413,7 +423,7 @@ begin
 
             -- ISA.md §4.1 and §5 step 5
             when SRC_ST =>
-               f_v := field(iw, src_idx);
+               f_v := field(xiw, src_idx);
                x_v := to_integer(f_v(3 downto 0));
                case f_v(6 downto 4) is
                   when "000" =>
@@ -455,15 +465,15 @@ begin
 
             -- ISA.md §5 steps 6 to 8
             when EXEC_ST =>
-               if iw(27) = '1' then
-                  res_v := shift(iw(24 downto 21), srcs(1), srcs(2), regs(14)(C_SR_C),
+               if xiw(27) = '1' then
+                  res_v := shift(xiw(24 downto 21), srcs(1), srcs(2), regs(14)(C_SR_C),
                                  src2_count);
                else
-                  res_v := alu(iw(24 downto 21), srcs(1), srcs(2), iw(26) and regs(14)(C_SR_C));
+                  res_v := alu(xiw(24 downto 21), srcs(1), srcs(2), xiw(26) and regs(14)(C_SR_C));
                end if;
 
                -- The destination (ISA.md §4.2)
-               f_v   := field(iw, 0);
+               f_v   := field(xiw, 0);
                x_v   := to_integer(f_v(3 downto 0));
                state <= RETIRE_ST;
                case f_v(6 downto 4) is
@@ -493,13 +503,13 @@ begin
                end if;
 
                -- The flags (ISA.md §6)
-               if iw(25) = '1' and not (x_v = 14 and f_v(6 downto 4) <= "010") then
+               if xiw(25) = '1' and not (x_v = 14 and f_v(6 downto 4) <= "010") then
                   set_reg(regs_v, 14, flags(regs_v(14), res_v));
                end if;
 
             -- The step after the result, of modes 001 and 010
             when DEST_ADJ_ST =>
-               f_v := field(iw, 0);
+               f_v := field(xiw, 0);
                x_v := to_integer(f_v(3 downto 0));
                if f_v(4) = '1' then
                   set_reg(regs_v, x_v, regs(x_v) - 1);

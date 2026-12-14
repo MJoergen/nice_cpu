@@ -25,12 +25,15 @@ include sim.mk
 in_rundir = rm -rf $(RUNDIR) && mkdir -p $(RUNDIR) && cd $(RUNDIR)
 
 # The programs that the runs assemble, from test/ or written by a script.
+# They count their words by hand, with one for each constant (--long). The
+# probe quick and the random programs run the quick instructions (ISA.md
+# §5.4), and make programs does too.
 $(BUILD)/%.bin: test/%.nasm ../assembler/niceasm.py
 	@mkdir -p $(BUILD)
-	@$(ASM) -o $@ $<
+	@$(ASM) --long -o $@ $<
 
 $(BUILD)/%.bin: $(BUILD)/%.nasm ../assembler/niceasm.py
-	@$(ASM) -o $@ $<
+	@$(ASM) --long -o $@ $<
 
 # The scripts write their programs as .nasm files, which are kept.
 .PRECIOUS: $(BUILD)/%.nasm
@@ -227,7 +230,7 @@ EXAMPLES = count replicate print wrap
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest \
   console screen iofetch reads reserved mpu mpu64 mpubits perf events input \
   r15modes r0dest r14mem skipconst carryin shiftc wrapmem smcown sd net eth bytewin \
-  fpu fpustack fpudec fpufunc short shortfar
+  fpu fpustack fpudec fpufunc short shortfar quick
 # The runs that read the cycle counter or the time: memory in both.
 NOCYCLES_fpu        = yes
 NOCYCLES_fpu_stall  = yes

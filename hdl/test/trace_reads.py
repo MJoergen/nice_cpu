@@ -52,8 +52,17 @@ def reads(iw: int, pc: int, regs: list[int], mem: dict[int, int]) -> list[int]:
     """The addresses that the sources of iw at pc read, in order, with the
     registers as they are when the instruction starts (ISA.md §5). A
     control instruction has no operand fields and reads nothing: bits
-    20..0 of a jump or a call of one word are its distance (ISA.md §5.3)."""
+    20..0 of a jump or a call of one word are its distance (ISA.md §5.3).
+    But three quick instructions read (ISA.md §5.4): MOVE Rx, @c, with or
+    without M, and MOVE Rx, @c[Ry]."""
     if (iw >> 26) & 3 == 3:
+        cmd = (iw >> 21) & 0x1F
+        if cmd in (11, 12):
+            return [(iw & 0x1FFFF ^ 0x10000) - 0x10000 & M]
+        if cmd == 19:
+            y = (iw >> 13) & 15
+            base = 0 if y == 0 else pc + 1 if y == 15 else regs[y]
+            return [base + (iw & 0x1FFF ^ 0x1000) - 0x1000 & M]
         return []
     consts = [0, 0, 0]
     p = pc + 1
@@ -105,6 +114,11 @@ def self_test() -> None:
         (0x0C802242, [], "JMP with the distance 0x2242"),
         (0x0CDFFFFF, [], "CALL with the distance -1"),
         (0x0C000000, [], "HALT"),
+        (0x0D63FF01, [0xFFFFFF01], "MOVE R1, @0xFFFFFF01, quick"),
+        (0x0D820123, [0x123], "MOVE[M] R1, @0x123, quick"),
+        (0x0E627FFF, [0x2FF], "MOVE R1, @-1[R3], quick"),
+        (0x0E63E004, [0x15], "MOVE R1, @4[R15], quick"),
+        (0x0E424004, [], "MOVE @4[R2], R1, quick"),
     ]
     for iw, want, name in cases:
         got = reads(iw, 0x10, regs, {0x11: 4})

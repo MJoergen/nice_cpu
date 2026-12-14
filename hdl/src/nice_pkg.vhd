@@ -7,6 +7,8 @@
 --   regval        §4.3, the value of a register after a write
 --   field         §2.1, an operand field
 --   const_fields  §2.3, the fields that take a constant word
+--   quick_iw      §5.4, the instruction that a quick one stands for, with
+--                 quick_field and quick_const for its constant
 --   alu           §5.1, with carry and overflow
 --   shift         §5.2, in the closed forms given there
 --
@@ -52,11 +54,29 @@ package nice_pkg is
    -- sign-extended, from the address of the next instruction.
    function short_dist(iw : std_logic_vector(31 downto 0)) return std_logic_vector;
 
+   -- Whether the instruction is a quick one (ISA.md §5.4): a control
+   -- command that stands for an ALU or SHIFT instruction with one constant,
+   -- which is in the instruction word.
+   function is_quick(iw : std_logic_vector(31 downto 0)) return boolean;
+
+   -- The word of the instruction that a quick one stands for, whose
+   -- constant the core takes from quick_const and not from a constant
+   -- word. Any other word is returned as it is.
+   function quick_iw(iw : std_logic_vector(31 downto 0)) return std_logic_vector;
+
+   -- The operand field of a quick instruction's constant, as for field.
+   function quick_field(iw : std_logic_vector(31 downto 0)) return natural;
+
+   -- The constant of a quick instruction: 17 or 13 bits, sign-extended, or
+   -- the 8 bits of a shift count.
+   function quick_const(iw : std_logic_vector(31 downto 0)) return std_logic_vector;
+
    -- Whether the instruction writes R15 when it runs, for the jump counter
    -- of DEVICES.md §3: a field of register 15 in a mode that writes the
    -- register, the destination in mode 000, 001, 010, 101, or 110, and
    -- a source in mode 001, 010, 101, or 110 (ISA.md §4), or a jump or a
-   -- call of one word.
+   -- call of one word. A quick instruction writes what the one it stands
+   -- for does.
    function writes_r15(iw : std_logic_vector(31 downto 0)) return boolean;
 
    -- The value of register x after a write of v (ISA.md §4.3).
@@ -68,7 +88,7 @@ package nice_pkg is
                   i  : natural range 0 to 2) return std_logic_vector;
 
    -- The fields that take a constant word (ISA.md §2.3). None for control
-   -- instructions.
+   -- instructions, quick ones included.
    function const_fields(iw : std_logic_vector(31 downto 0)) return std_logic_vector;
 
    -- The condition of an instruction word, tested against sr (ISA.md §3).
@@ -196,15 +216,102 @@ package body nice_pkg is
       return res_v;
    end function short_dist;
 
+   function is_quick(iw : std_logic_vector(31 downto 0)) return boolean is
+   begin
+      if iw(27 downto 26) /= "11" then
+         return false;
+      end if;
+      case iw(25 downto 21) is
+         when "01000" | "01001" | "01010" | "01011" | "01100" | "01101" |
+              "10000" | "10001" | "10010" | "10011" | "10100" =>
+            return true;
+         when others =>
+            return false;
+      end case;
+   end function is_quick;
+
+   function quick_iw(iw : std_logic_vector(31 downto 0)) return std_logic_vector is
+      variable res_v : std_logic_vector(31 downto 0);
+      variable x_v   : std_logic_vector(6 downto 0);
+      variable y_v   : std_logic_vector(6 downto 0);
+      variable my_v  : std_logic_vector(6 downto 0);
+      constant C_IMM : std_logic_vector(6 downto 0) := "0110000";
+      constant C_ABS : std_logic_vector(6 downto 0) := "1110000";
+      constant C_R0  : std_logic_vector(6 downto 0) := "0000000";
+   begin
+      res_v := iw;
+      if not is_quick(iw) then
+         return res_v;
+      end if;
+      x_v  := "000" & iw(20 downto 17);
+      y_v  := "000" & iw(16 downto 13);
+      my_v := "111" & iw(16 downto 13);
+      case iw(25 downto 21) is
+         when "01000" =>   -- MOVE Rx, c
+            res_v(27 downto 0) := "000" & "0000" & x_v & C_IMM & C_R0;
+         when "01001" =>   -- SUB[M] R0, Rx, c
+            res_v(27 downto 0) := "001" & "0001" & C_R0 & x_v & C_IMM;
+         when "01010" =>   -- MOVE @c, Rx
+            res_v(27 downto 0) := "000" & "0000" & C_ABS & x_v & C_R0;
+         when "01011" =>   -- MOVE Rx, @c
+            res_v(27 downto 0) := "000" & "0000" & x_v & C_ABS & C_R0;
+         when "01100" =>   -- MOVE[M] Rx, @c
+            res_v(27 downto 0) := "001" & "0000" & x_v & C_ABS & C_R0;
+         when "01101" =>   -- AND[M] R0, Rx, c
+            res_v(27 downto 0) := "001" & "1101" & C_R0 & x_v & C_IMM;
+         when "10000" =>   -- ADD Rx, Ry, c
+            res_v(27 downto 0) := "000" & "0011" & x_v & y_v & C_IMM;
+         when "10001" =>   -- AND Rx, Ry, c
+            res_v(27 downto 0) := "000" & "1101" & x_v & y_v & C_IMM;
+         when "10010" =>   -- MOVE @c[Ry], Rx
+            res_v(27 downto 0) := "000" & "0000" & my_v & x_v & C_R0;
+         when "10011" =>   -- MOVE Rx, @c[Ry]
+            res_v(27 downto 0) := "000" & "0000" & x_v & my_v & C_R0;
+         when others =>    -- A shift of Rx, Ry by a count
+            res_v(27 downto 0) := "10" & iw(8) & iw(12 downto 9) & x_v & y_v & C_IMM;
+      end case;
+      return res_v;
+   end function quick_iw;
+
+   function quick_field(iw : std_logic_vector(31 downto 0)) return natural is
+   begin
+      case iw(25 downto 21) is
+         when "01010" | "10010" =>
+            return 0;
+         when "01000" | "01011" | "01100" | "10011" =>
+            return 1;
+         when others =>
+            return 2;
+      end case;
+   end function quick_field;
+
+   function quick_const(iw : std_logic_vector(31 downto 0)) return std_logic_vector is
+      variable res_v : std_logic_vector(31 downto 0);
+   begin
+      if iw(25) = '0' then
+         res_v              := (others => iw(16));
+         res_v(16 downto 0) := iw(16 downto 0);
+      elsif iw(23) = '0' then
+         res_v              := (others => iw(12));
+         res_v(12 downto 0) := iw(12 downto 0);
+      else
+         res_v             := (others => '0');
+         res_v(7 downto 0) := iw(7 downto 0);
+      end if;
+      return res_v;
+   end function quick_const;
+
    function writes_r15(iw : std_logic_vector(31 downto 0)) return boolean is
+      variable iw_v  : std_logic_vector(31 downto 0);
       variable f_v   : std_logic_vector(6 downto 0);
       variable res_v : boolean := false;
    begin
+      iw_v := quick_iw(iw);
       if is_short(iw) then
          res_v := true;
-      elsif not is_ctrl(iw) then
+      elsif not is_ctrl(iw_v) then
          for i in 0 to 2 loop
-            f_v := field(iw, i);
+            f_v := field(iw_v, i);
             if f_v(3 downto 0) = "1111" then
                case f_v(6 downto 4) is
                   when "001" | "010" | "101" | "110" =>

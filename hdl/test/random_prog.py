@@ -26,6 +26,9 @@ much of the program:
   back goes to one of the BACK_SPAN instructions before it, and not to
   itself, where it would run for the rest of the steps. A CALL pushes
   through R13, which points into the data region.
+- One in QUICK of the ordinary instructions is a quick one (ISA.md §5.4),
+  with the constants above as far as they fit, and some of the forward
+  jumps are the quick MOVE R15, c and ADD R15, R15, c.
 - The other control instructions are rare: HALT and the reserved control
   words, which halt the processor. They always have a condition, so that
   they halt now and then.
@@ -55,12 +58,13 @@ import random
 import sys
 
 INSTRUCTIONS = 300
-CODE = 0x10000  # The program
+CODE = 0x8000  # The program, in reach of the quick MOVE R15, c
 DATA = 0x1000  # The data region
 M_CHANCE = 0.75  # The chance that an ALU or SHIFT instruction sets the flags (M = 1)
 LOCAL = 0.4  # The chance that a register field takes a register written just before
 NEAR = 0.9  # The chance that a forward jump skips at most JUMP_SPAN - 1 instructions
 JUMP_SPAN = 5
+QUICK = 0.2  # The share of the quick instructions among the ordinary ones
 BACK_SPAN = 12  # How far back a predicted jump goes, in instructions
 COUNTER = 0xFFFFFF01  # The read counter (DEVICES.md §1)
 
@@ -69,10 +73,16 @@ JUMP = 0x0003D800
 # The jumps and the call of one word, by their command (ISA.md §5.3): the
 # distance is in bits 20..0.
 SHORT_JMP, SHORT_JMPR, SHORT_CALL = 4, 5, 6
+# The commands of the quick instructions (ISA.md §5.4) with one register
+# and 17 bits of constant, with two and 13, and the shift: MOVE R, c is 8,
+# and ADD R, R, c is 16.
+QUICK_ONE, QUICK_TWO, QUICK_SHIFT = range(8, 14), range(16, 20), 20
 # A word 0 below this marks a jump or a call of one word whose distance
 # main() works out: SHORT_MARK - (cond << 3 | command), forward for JMP and
-# CALL, and back for JMPR.
+# CALL, and back for JMPR. Below QUICK_MARK it marks the quick MOVE R15, c
+# or ADD R15, R15, c, forward, as QUICK_MARK - (cond << 5 | command).
 SHORT_MARK = -100
+QUICK_MARK = -1000
 MOVE_C = 0x00001800  # MOVE R0, c: add the destination register << 14
 
 
@@ -138,6 +148,43 @@ def plain(rng: random.Random, cond: int, recent: list[list[int]]) -> list[int]:
     if fields[0] & 0x30 == 0x30 and rng.random() < 0.8:
         consts[0] = DATA + rng.randrange(64)
     return [iw] + consts
+
+
+def quick(rng: random.Random, cond: int, recent: list[list[int]]) -> list[int]:
+    """A quick instruction (ISA.md §5.4) that writes no R15. A store never
+    goes through R0, and the random constants of the accesses to memory are
+    not negative, so that few of them reach the I/O words."""
+    cmd = rng.choice([*QUICK_ONE, *QUICK_TWO, QUICK_SHIFT])
+    iw = cond << 28 | 0b11 << 26 | cmd << 21
+    memory = cmd in (10, 11, 12, 18, 19)
+    store = cmd in (10, 18)
+    writes = cmd in (8, 11, 12, 16, 17, 19, QUICK_SHIFT)
+    # Rx, the destination, or the source of the CMP, the TST, and a store
+    x = operand(rng, writes, recent) & 15
+    if writes and x == 14 and rng.random() < 0.7:
+        x = rng.randrange(14)
+    iw |= x << 17
+    bits = 17 if cmd in QUICK_ONE else 13
+    if cmd == QUICK_SHIFT:
+        iw |= rng.randrange(16) << 9 | (rng.random() < M_CHANCE) << 8
+        c = rng.randrange(70) if rng.random() < 0.8 else rng.randrange(256)
+        iw |= (operand(rng, False, recent) & 15) << 13 | c
+    else:
+        if cmd in QUICK_TWO:
+            y = operand(rng, False, recent) & 15
+            iw |= (rng.randrange(1, 14) if store and y in (0, 15) else y) << 13
+        kind = rng.random()
+        if kind < 0.45 and not cmd == 10:
+            c = rng.randrange(70)
+        elif kind < 0.8 or cmd == 10:
+            c = DATA + rng.randrange(64) if bits == 17 else rng.randrange(-64, 64)
+        elif kind < 0.83:
+            c = COUNTER
+        else:
+            c = rng.getrandbits(bits - 1 if memory else bits)
+        iw |= c & (1 << bits) - 1
+    remember(recent, [x] if writes and x != 0 else [])
+    return [iw]
 
 
 def r15_template(rng: random.Random, cond: int, recent: list[list[int]]) -> list[int]:
@@ -218,7 +265,9 @@ def instruction(rng: random.Random, recent: list[list[int]]) -> list[int]:
         # A reserved command, with or without other bits, or HALT with a
         # bit of 20 to 0 set (ISA.md §5.3).
         # The commands 4 to 6 are the jumps and the call of one word.
-        cmd = rng.choice([c for c in range(1, 32) if c not in (4, 5, 6)])
+        # The quick instructions are not reserved either.
+        cmd = rng.choice([c for c in range(1, 32) if c not in
+                          (SHORT_JMP, SHORT_JMPR, SHORT_CALL, *QUICK_ONE, *QUICK_TWO, QUICK_SHIFT)])
         bad = rng.choice((cmd << 21, cmd << 21 | rng.getrandbits(21), 1 << rng.randrange(21)))
         return [cond << 28 | 0b11 << 26 | bad]
     if kind < 0.05:
@@ -233,7 +282,12 @@ def instruction(rng: random.Random, recent: list[list[int]]) -> list[int]:
         # Half of them are the JMP and the CALL of one word.
         if rng.random() < 0.5:
             return [SHORT_MARK - (cond << 3 | rng.choice((SHORT_JMP, SHORT_CALL)))]
+        # A few are quick.
+        if rng.random() < 0.3:
+            return [QUICK_MARK - (cond << 5 | rng.choice((8, 16)))]
         return [cond << 28 | JUMP, -1]
+    if rng.random() < QUICK:
+        return quick(rng, cond, recent)
     return plain(rng, cond, recent)
 
 
@@ -264,7 +318,14 @@ def main() -> None:
         # r - 1 and r + 1 (ISA.md §4.2), and 2c for the shift. The
         # template's s1 is 0, or 1 for the shift.
         for j, word in enumerate(words):
-            if j == 0 and word <= SHORT_MARK:
+            if j == 0 and word <= QUICK_MARK:
+                cond, cmd = (QUICK_MARK - word) >> 5, (QUICK_MARK - word) & 31
+                near = starts[i + 1 : i + JUMP_SPAN]
+                t = rng.choice(near if near and rng.random() < NEAR else starts[i + 1:])
+                words[j] = cond << 28 | 0b11 << 26 | cmd << 21 | 15 << 17
+                # R15 reads as the address after the word.
+                words[j] |= t if cmd == 8 else 15 << 13 | t - (starts[i] + 1)
+            elif j == 0 and word <= SHORT_MARK:
                 cond, cmd = (SHORT_MARK - word) >> 3, (SHORT_MARK - word) & 7
                 if cmd == SHORT_JMPR:
                     t = rng.choice(starts[max(0, i - BACK_SPAN) : i])

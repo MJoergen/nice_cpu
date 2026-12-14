@@ -28,6 +28,11 @@
 --   4 of an instruction's address lies in its block or the next
 --   (f_near_inst). FETCH's oldest word moves by at most four words a cycle,
 --   which pipe_fetch asserts (f_blk).
+-- * A quick instruction runs as ISA.md §5.4 says: quick_iw, quick_field,
+--   and quick_const give the class, the opcode, M, C, the operand fields,
+--   and the constant of the table there, written out by command as text of
+--   the fields (f_quick), the condition is the word's own (f_quick_cond),
+--   and only the eleven commands of the table are quick (f_quick_only).
 -- The covers show that the assertions see the large counts and the ends of
 -- the ranges.
 --
@@ -57,7 +62,9 @@ entity formal_nice_pkg is
       a_i    : in  std_logic_vector(31 downto 0);
       head_i : in  std_logic_vector(31 downto 0);
       blk_i  : in  std_logic_vector(31 downto 5);
-      addr_i : in  std_logic_vector(31 downto 0)
+      addr_i : in  std_logic_vector(31 downto 0);
+      -- An instruction word
+      iw_i   : in  std_logic_vector(31 downto 0)
    );
 end entity formal_nice_pkg;
 
@@ -179,6 +186,123 @@ architecture synthesis of formal_nice_pkg is
       return res_v;
    end function alu_ref;
 
+   -- A quick instruction as ISA.md §5.4 has it: the mode of each field,
+   -- the register of each, and the rest of the word it stands for.
+   type t_long is record
+      known : boolean;                        -- The command is in the table
+      head  : std_logic_vector(6 downto 0);   -- Class and C, M, and the opcode
+      dest  : std_logic_vector(6 downto 0);
+      s0    : std_logic_vector(6 downto 0);
+      s1    : std_logic_vector(6 downto 0);
+      at    : natural range 0 to 2;           -- The field of the constant
+      c     : std_logic_vector(31 downto 0);
+   end record t_long;
+
+   function quick_ref(iw : std_logic_vector(31 downto 0)) return t_long is
+      constant C_REG  : std_logic_vector(2 downto 0) := "000";   -- R
+      constant C_SUM  : std_logic_vector(2 downto 0) := "011";   -- c[R]
+      constant C_MEM  : std_logic_vector(2 downto 0) := "111";   -- @c[R]
+      constant C_MOVE : std_logic_vector(3 downto 0) := "0000";
+      constant C_SUB  : std_logic_vector(3 downto 0) := "0001";
+      constant C_ADD  : std_logic_vector(3 downto 0) := "0011";
+      constant C_AND  : std_logic_vector(3 downto 0) := "1101";
+      variable x_v    : std_logic_vector(3 downto 0);
+      variable y_v    : std_logic_vector(3 downto 0);
+      variable c17_v  : std_logic_vector(31 downto 0);
+      variable c13_v  : std_logic_vector(31 downto 0);
+      variable res_v  : t_long;
+   begin
+      x_v   := iw(20 downto 17);
+      y_v   := iw(16 downto 13);
+      -- c in two's complement: its value, less 2**17 or 2**13 if negative
+      c17_v := "000000000000000" & iw(16 downto 0);
+      c13_v := "0000000000000000000" & iw(12 downto 0);
+      if iw(16) = '1' then
+         c17_v := c17_v - X"00020000";
+      end if;
+      if iw(12) = '1' then
+         c13_v := c13_v - X"00002000";
+      end if;
+      res_v := (
+         known => true,
+         head  => "0000000",
+         dest  => "0000000",
+         s0    => "0000000",
+         s1    => "0000000",
+         at    => 0,
+         c     => c17_v
+      );
+      if iw(25) = '1' then
+         res_v.c := c13_v;
+      end if;
+      case to_integer(iw(25 downto 21)) is
+         when 8 =>    -- MOVE Rx, c
+            res_v.head := "00" & '0' & C_MOVE;
+            res_v.dest := C_REG & x_v;
+            res_v.s0   := C_SUM & "0000";
+            res_v.at   := 1;
+         when 9 =>    -- SUB[M] R0, Rx, c
+            res_v.head := "00" & '1' & C_SUB;
+            res_v.s0   := C_REG & x_v;
+            res_v.s1   := C_SUM & "0000";
+            res_v.at   := 2;
+         when 10 =>   -- MOVE @c, Rx
+            res_v.head := "00" & '0' & C_MOVE;
+            res_v.dest := C_MEM & "0000";
+            res_v.s0   := C_REG & x_v;
+            res_v.at   := 0;
+         when 11 =>   -- MOVE Rx, @c
+            res_v.head := "00" & '0' & C_MOVE;
+            res_v.dest := C_REG & x_v;
+            res_v.s0   := C_MEM & "0000";
+            res_v.at   := 1;
+         when 12 =>   -- MOVE[M] Rx, @c
+            res_v.head := "00" & '1' & C_MOVE;
+            res_v.dest := C_REG & x_v;
+            res_v.s0   := C_MEM & "0000";
+            res_v.at   := 1;
+         when 13 =>   -- AND[M] R0, Rx, c
+            res_v.head := "00" & '1' & C_AND;
+            res_v.s0   := C_REG & x_v;
+            res_v.s1   := C_SUM & "0000";
+            res_v.at   := 2;
+         when 16 =>   -- ADD Rx, Ry, c
+            res_v.head := "00" & '0' & C_ADD;
+            res_v.dest := C_REG & x_v;
+            res_v.s0   := C_REG & y_v;
+            res_v.s1   := C_SUM & "0000";
+            res_v.at   := 2;
+         when 17 =>   -- AND Rx, Ry, c
+            res_v.head := "00" & '0' & C_AND;
+            res_v.dest := C_REG & x_v;
+            res_v.s0   := C_REG & y_v;
+            res_v.s1   := C_SUM & "0000";
+            res_v.at   := 2;
+         when 18 =>   -- MOVE @c[Ry], Rx
+            res_v.head := "00" & '0' & C_MOVE;
+            res_v.dest := C_MEM & y_v;
+            res_v.s0   := C_REG & x_v;
+            res_v.at   := 0;
+         when 19 =>   -- MOVE Rx, @c[Ry]
+            res_v.head := "00" & '0' & C_MOVE;
+            res_v.dest := C_REG & x_v;
+            res_v.s0   := C_MEM & y_v;
+            res_v.at   := 1;
+         when 20 =>   -- A shift Rx, Ry, n, its opcode and M in the word
+            res_v.head := "10" & iw(8) & iw(12 downto 9);
+            res_v.dest := C_REG & x_v;
+            res_v.s0   := C_REG & y_v;
+            res_v.s1   := C_SUM & "0000";
+            res_v.at   := 2;
+            res_v.c    := X"000000" & iw(7 downto 0);
+         when others =>
+            res_v.known := false;
+      end case;
+      return res_v;
+   end function quick_ref;
+
+   signal q_iw     : std_logic_vector(31 downto 0);
+   signal q_ref    : t_long;
    signal n_small  : natural range 0 to 127;
    signal got      : t_result;
    signal ref_loop : t_result;
@@ -199,6 +323,8 @@ begin
    ref_alu  <= alu_ref(op_i, s0_i, s1_i, cin_i);
    got_sr   <= flags(sr_i, got_alu);
    head_blk <= head_i(31 downto 5);
+   q_iw     <= quick_iw(iw_i);
+   q_ref    <= quick_ref(iw_i);
 
 
    -- The count as WRITE prepares it in a cycle of its own: without the
@@ -240,6 +366,14 @@ begin
    -- psl f_flags_rest : assert always
    --    (got_sr and not C_FLAG_MASK) = (sr_i and not C_FLAG_MASK);
 
+   -- The quick instructions against ISA.md §5.4
+   -- psl f_quick_only : assert always is_quick(iw_i) = (is_ctrl(iw_i) and q_ref.known);
+   -- psl f_quick : assert always is_quick(iw_i) ->
+   --    (q_iw(27 downto 0) = q_ref.head & q_ref.dest & q_ref.s0 & q_ref.s1 and
+   --     quick_field(iw_i) = q_ref.at and quick_const(iw_i) = q_ref.c);
+   -- psl f_quick_cond : assert always q_iw(31 downto 28) = iw_i(31 downto 28);
+   -- psl f_quick_not : assert always not is_quick(iw_i) -> q_iw = iw_i;
+
    -- The block compares of MICROARCH.md §5.5
    -- psl f_near_fetch : assert always
    --    ((head_blk = blk_i or head_blk + 1 = blk_i) and a_i - head_i < 16) ->
@@ -251,6 +385,7 @@ begin
    -- psl c_fill : cover {op_i(2 downto 0) = "000" and n_i(31) = '1'};
    -- psl c_rot32 : cover {op_i(2 downto 0) = "111" and n_i = 64};
    -- psl c_carry : cover {op_i = "0011" and got_alu.c = '1' and got_alu.v = '1'};
+   -- psl c_quick : cover {is_quick(iw_i) and quick_const(iw_i) = X"FFFFF000"};
    -- psl c_fetch : cover {a_i - head_i = 15 and head_blk = blk_i and
    --    a_i(31 downto 5) = blk_i + 1};
    -- psl c_inst : cover {a_i - addr_i = 3 and a_i(31 downto 2) /= addr_i(31 downto 2)};

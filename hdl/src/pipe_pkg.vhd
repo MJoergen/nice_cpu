@@ -322,7 +322,8 @@ package pipe_pkg is
    function inst_fields_ok(inst : t_inst) return boolean;
 
    -- The fields that DECODE fills in agree with the instruction word and
-   -- the kind, again for the checks.
+   -- the kind, again for the checks. A quick instruction is a single
+   -- micro-operation, as none has a side effect.
    function decoded_ok(u : t_uop) return boolean;
 
 end package pipe_pkg;
@@ -395,7 +396,7 @@ package body pipe_pkg is
 
    function first_kind(iw : std_logic_vector(31 downto 0)) return t_kind is
    begin
-      if is_short(iw) then
+      if is_short(iw) or is_quick(iw) then
          return UOP_OP;
       elsif is_ctrl(iw) then
          return UOP_CTRL;
@@ -433,8 +434,8 @@ package body pipe_pkg is
       variable mem1_v : std_logic;
       variable res_v  : std_logic_vector(1 to 2) := "00";
    begin
-      mem0_v := mode(iw, 1)(2);
-      mem1_v := mode(iw, 2)(2);
+      mem0_v := mode(quick_iw(iw), 1)(2);
+      mem1_v := mode(quick_iw(iw), 2)(2);
       -- A jump or a call of one word reads nothing.
       if is_short(iw) then
          return res_v;
@@ -483,7 +484,7 @@ package body pipe_pkg is
          when UOP_S1 =>
             return reg(iw, 2);
          when UOP_OP =>
-            m_v := mode(iw, 0);
+            m_v := mode(quick_iw(iw), 0);
             if is_short(iw) then
                -- A call writes R13, by its push, and a jump R15.
                if iw(22) = '1' then
@@ -494,7 +495,7 @@ package body pipe_pkg is
             elsif m_v = "011" or m_v = "100" or m_v = "111" then
                return 0;
             else
-               return reg(iw, 0);
+               return reg(quick_iw(iw), 0);
             end if;
          when UOP_CTRL =>
             return 0;
@@ -505,7 +506,7 @@ package body pipe_pkg is
                       k  : t_kind) return boolean is
       variable m_v : std_logic_vector(2 downto 0);
    begin
-      m_v := mode(iw, 0);
+      m_v := mode(quick_iw(iw), 0);
       if is_short(iw) then
          return k = UOP_OP and iw(22) = '1';
       end if;
@@ -515,7 +516,7 @@ package body pipe_pkg is
    function uop_may_sr(iw : std_logic_vector(31 downto 0);
                        k  : t_kind) return boolean is
    begin
-      return uop_wreg(iw, k) = 14 or (k = UOP_OP and iw(25) = '1');
+      return uop_wreg(iw, k) = 14 or (k = UOP_OP and quick_iw(iw)(25) = '1');
    end function uop_may_sr;
 
    function uop_may_jump(iw : std_logic_vector(31 downto 0);
@@ -577,6 +578,12 @@ package body pipe_pkg is
          return ok_v and inst.m(0) = "000" and inst.x(0) = 15 and inst.m(1) = "011" and
                 inst.x(1) = 15 and inst.m(2) = "000" and inst.x(2) = 0;
       end if;
+      -- A quick instruction is the one it stands for, with the constant of
+      -- its word.
+      if is_quick(iw_v) and inst.consts(quick_field(iw_v)) /= quick_const(iw_v) then
+         return false;
+      end if;
+      iw_v := quick_iw(iw_v);
       ok_v := inst.call = '0' and inst.side = to_sl(side(iw_v, 1)) & to_sl(side(iw_v, 2)) and
               inst.shift = (iw_v(27) and not to_sl(is_ctrl(iw_v))) and
               inst.op = iw_v(24 downto 21) and
@@ -599,6 +606,7 @@ package body pipe_pkg is
              u.store = to_sl(uop_store(iw_v, u.kind)) and
              u.may_sr = to_sl(uop_may_sr(iw_v, u.kind)) and
              u.may_jump = to_sl(uop_may_jump(iw_v, u.kind)) and
+             (u.kind = UOP_OP or not is_quick(iw_v)) and
              inst_fields_ok(u.inst);
    end function decoded_ok;
 

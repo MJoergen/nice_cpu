@@ -83,8 +83,8 @@ BUDGET: dict[tuple[str, str], tuple[float, float, float, float]] = {
 # hdl/README.md shows the runs in two tables, and the self-test checks
 # that these are their ranges.
 SPREAD: dict[tuple[str, str, str], tuple[float, float, float]] = {
-    ("pipeline", "mega65", "default"): (0.66, 0.93, 1.44),
-    ("pipeline", "mega65", "timing"): (0.18, 0.79, 0.87),
+    ("pipeline", "mega65", "default"): (0.45, 1.07, 1.32),
+    ("pipeline", "mega65", "timing"): (0.28, 1.19, 0.98),
     ("fpu", "mega65", "default"): (0.90, 0.37, 0.0),
     ("fpu", "mega65", "timing"): (0.41, 2.34, 0.0),
 }

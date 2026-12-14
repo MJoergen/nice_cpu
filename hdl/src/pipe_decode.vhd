@@ -159,10 +159,12 @@ begin
       variable k_v     : natural range 1 to 4;
       variable len_v   : natural range 1 to 4;
       variable iw_v    : std_logic_vector(31 downto 0);
+      variable xiw_v   : std_logic_vector(31 downto 0);
       variable early_v : std_logic;
       variable dest_v  : std_logic_vector(31 downto 0);
    begin
       iw_v           := f_words_i(0);
+      xiw_v          := quick_iw(iw_v);
       cf_v           := const_fields(iw_v);
       len_v          := inst_len(iw_v);
       inst_v         := C_INST_NONE;
@@ -178,14 +180,21 @@ begin
             inst_v.consts(i) := f_words_i(k_v);
             k_v              := minimum(k_v + 1, 3);
          end if;
-         inst_v.m(i) := mode(iw_v, i);
-         inst_v.x(i) := reg(iw_v, i);
+         inst_v.m(i) := mode(xiw_v, i);
+         inst_v.x(i) := reg(xiw_v, i);
       end loop;
-      inst_v.side  := to_sl(side(iw_v, 1)) & to_sl(side(iw_v, 2));
-      inst_v.shift := iw_v(27) and not to_sl(is_ctrl(iw_v));
-      inst_v.op    := iw_v(24 downto 21);
-      inst_v.mbit  := iw_v(25);
-      inst_v.cbit  := iw_v(26);
+      inst_v.side  := to_sl(side(xiw_v, 1)) & to_sl(side(xiw_v, 2));
+      inst_v.shift := xiw_v(27) and not to_sl(is_ctrl(xiw_v));
+      inst_v.op    := xiw_v(24 downto 21);
+      inst_v.mbit  := xiw_v(25);
+      inst_v.cbit  := xiw_v(26);
+
+      -- A quick instruction is the one it stands for, with the constant of
+      -- its word (ISA.md §5.4). early_form below sees the word itself, so
+      -- WRITE resolves a quick "MOVE R15, c".
+      if is_quick(iw_v) then
+         inst_v.consts(quick_field(iw_v)) := quick_const(iw_v);
+      end if;
 
       -- A jump of one word is "MOVE R15, d[R15]", and a call of one word
       -- "MOVE @--R13, R15" whose s1, d[R15], WRITE also writes to R15

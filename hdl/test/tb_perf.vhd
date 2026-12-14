@@ -52,13 +52,16 @@ architecture simulation of tb_perf is
    -- Instruction words: MOVE R15, R2, a jump; MOVE R1, R2, none; control
    -- command 2, reserved, which writes no register; and the JMP, the
    -- JMPR, and the CALL of one word (ISA.md §5.3), each to the next
-   -- instruction
+   -- instruction; and the quick MOVE R15, 5 (ISA.md §5.4), a jump, and
+   -- the quick MOVE @5, R15, none
    constant C_JUMP_IW : std_logic_vector(31 downto 0) := X"0003C100";
    constant C_MOVE_IW : std_logic_vector(31 downto 0) := X"00004100";
    constant C_CTRL_IW : std_logic_vector(31 downto 0) := X"0C400040";
    constant C_JMP_IW  : std_logic_vector(31 downto 0) := X"0C800000";
    constant C_JMPR_IW : std_logic_vector(31 downto 0) := X"0CA00000";
    constant C_CALL_IW : std_logic_vector(31 downto 0) := X"0CC00000";
+   constant C_QJMP_IW : std_logic_vector(31 downto 0) := X"0D1E0005";
+   constant C_QSTO_IW : std_logic_vector(31 downto 0) := X"0D5E0005";
 
    signal clk : std_logic;
    signal rst : std_logic := '1';
@@ -270,8 +273,8 @@ begin
       -- The event counters: three reads and two stores accepted, one read
       -- stalled; a skipped instruction, a skipped JMP of one word, a jump,
       -- an instruction that does not jump, a reserved control command,
-      -- which halts and is no jump, and the JMP, the JMPR, and the CALL of
-      -- one word. The low words wrap from 0xFFFFFFFF.
+      -- which halts and is no jump, the JMP, the JMPR, and the CALL of one
+      -- word, and two quick instructions, of which one jumps. The low words wrap from 0xFFFFFFFF.
       check(C_READ_LO, X"FFFFFFF0", "no data read yet");
       for i in 1 to 3 loop
          bus_cycle('0', '0');
@@ -287,10 +290,12 @@ begin
       step(C_JMP_IW);
       step(C_JMPR_IW);
       step(C_CALL_IW);
+      step(C_QJMP_IW);
+      step(C_QSTO_IW);
       check(C_READ_LO, X"FFFFFFF3", "3 data reads");
       check(C_STORE_LO, X"FFFFFFF2", "2 stores");
       check(C_SKIP_LO, X"FFFFFFF2", "2 skips");
-      check(C_JUMP_LO, X"FFFFFFF4", "4 jumps");
+      check(C_JUMP_LO, X"FFFFFFF5", "5 jumps");
       for i in 1 to 16 loop
          bus_cycle('0', '0');
       end loop;

@@ -126,7 +126,7 @@ def main() -> None:
             subprocess.run([sys.executable, args.generator, str(seed), binfile], check=True)
             with open(binfile) as f:
                 image = dict((int(a, 16), int(w, 16)) for a, w in (line.split() for line in f))
-            end = max(a for a in image if code <= a < code + 0x10000)
+            end = max(a for a in image if code <= a < code + 0x8000)
             # The program's instructions, decoded in order from CODE.
             starts = set()
             a = code

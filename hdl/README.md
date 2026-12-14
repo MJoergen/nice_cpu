@@ -330,20 +330,22 @@ most of each slack, and how many runs met the budget. With `UNIT=fpu` the
 seven variants are the FPU with its functions rotated by 0, 2, 4, 6, 8,
 10, and 12 in its ROM (`ROTATE`). The core is built with the map
 register of NiceMonMEGA65 in `G_MAP_BASE` and `G_MAP_MASK`, as the
-board builds it. On the MEGA65 on 2026-12-02:
+board builds it. On the MEGA65 on 2026-12-14:
 
 | MEGA65, 10 ns | core | inputs | outputs | budget met |
 |---|---|---|---|---|
-| `default` flow | 0.045, 0.210, 0.701 ns | 1.840, 2.434, 2.766 ns | 2.155, 3.054, 3.592 ns | 6 of 7 |
-| `timing` flow | 0.086, 0.151, 0.269 ns | 1.693, 2.083, 2.487 ns | 2.321, 2.601, 3.195 ns | 7 of 7 |
+| `default` flow | −0.041, 0.108, 0.409 ns | 1.705, 2.425, 2.775 ns | 2.145, 2.876, 3.463 ns | 5 of 7 |
+| `timing` flow | 0.065, 0.213, 0.341 ns | 1.328, 2.184, 2.513 ns | 2.196, 2.960, 3.180 ns | 5 of 7 |
 
-So the budget of the outputs lies inside the range of the `default`
-flow: the variant with 2 breakpoints and no watchpoints leaves 2.155 ns
-there, at `instret_o`, where the budget is 2.2 ns. Every variant meets
-the budget in the `timing` flow. The
+So the budget lies inside the ranges. In the `default` flow, the
+variants `2-4` and `4-0` miss 10 ns on the core's own paths, by 0.041
+and 0.038 ns, and `4-0` leaves 2.145 ns at the outputs, where the budget
+is 2.2 ns. In the `timing` flow every variant meets 10 ns, `2-0` leaves
+2.196 ns at the outputs, and `2-4` 1.328 ns at the inputs, where the
+budget is 1.5 ns. The
 variant of the boards, 4 of each, which `make timing` runs, leaves the
-core 0.294 ns in the `default` flow and 0.145 ns in the `timing` flow.
-The core takes 7178 LUTs and 3212 registers at the median of the
+core 0.354 ns in the `default` flow and 0.290 ns in the `timing` flow.
+The core takes 7255 LUTs and 3225 registers at the median of the
 `default` flow.
 A change that moves a median by less than the range is noise. `SPREAD`
 in `timing_budget.py` holds the ranges of this table and of the FPU's
@@ -421,7 +423,7 @@ right, not fast: an instruction takes about ten cycles.
 | State | What it does |
 |---|---|
 | `BOUNDARY` | Pauses while `pause_i` is 1, stops at a breakpoint, or starts an instruction. |
-| `FETCH` | Reads the instruction word, then each constant word, and increments R15 after each. |
+| `FETCH` | Reads the instruction word, then each constant word, and increments R15 after each. A quick instruction (ISA.md §5.4) has its constant in its word, and runs from here on as the instruction it stands for. |
 | `COND` | Tests the condition, and runs a control instruction: a jump or a call of one word, or a halt. A call's push waits in `DEST_WAIT`. |
 | `SRC` | Evaluates s0, then s1, with their side effects. |
 | `MOD33` | For `C<C` and `C>C` only, reduces the count mod 33. |
@@ -459,7 +461,7 @@ data bus port, each an entity of its own:
 | Stage | Where | What it does |
 |---|---|---|
 | FETCH | `pipe_fetch` | Reads pairs of words ahead on the instruction bus, several requests in flight, into a ring of 16 words. Presents the next four to DECODE. |
-| DECODE | `pipe_decode` | Takes one whole instruction, with one more behind it, decodes its fields, and splits it into micro-operations, one per cycle (MICROARCH.md §4), with a skid register for one that PREPARE does not take. Redirects FETCH at once for the jump and the call of one word, `MOVE R15, c`, and `ADD R15, R15, c`, with condition "always", and for a conditional `JMPR` of one word or `ADD R15, R15, c` that goes back (MICROARCH.md §5.4). |
+| DECODE | `pipe_decode` | Takes one whole instruction, with one more behind it, decodes its fields, and splits it into micro-operations, one per cycle (MICROARCH.md §4), with a skid register for one that PREPARE does not take. Turns a quick instruction into the one it stands for. Redirects FETCH at once for the jump and the call of one word, `MOVE R15, c`, and `ADD R15, R15, c`, with condition "always", and for a conditional `JMPR` of one word or `ADD R15, R15, c` that goes back (MICROARCH.md §5.4). |
 | PREPARE | `pipe_prepare` | Reads the registers and forms every operand value and address, reduces the shift count, tests the condition when it can, and issues the data reads. |
 | WRITE | `pipe_write` | Computes, writes the registers and SR, issues the store, and runs the control instructions. Its one bypass is the value it wrote last. |
 | DBUS | `pipe_dbus` | The data bus port, with the tags and the read data of the requests in flight, and the register from which a store goes onto the bus. |
@@ -1661,12 +1663,13 @@ program.
   on a memory that stalls in 30% of the cycles. Besides random ALU and
   shift instructions, they use R15 with every side effect, the one-word
   `JMP`, `JMPR`, and `CALL`, `HALT`, the reserved control words, and the
-  read counter. Most jumps skip only a
+  read counter. A fifth of the ordinary instructions are quick ones
+  (ISA.md §5.4), and so are some of the jumps. Most jumps skip only a
   few instructions, and sources often read a register that one of the
   last three instructions wrote. A program mostly ends in a loop that a
   jump back closes, after a third of its instructions on average,
   and more steps add little: so the runs are many and short, and the 100
-  run 11169 different instructions in 29687 steps. A random program may read any address, and now and then one reaches the cycle counter at
+  run 11495 different instructions in 29768 steps. A random program may read any address, and now and then one reaches the cycle counter at
   `0xFFFFFF40`, where the core counts cycles and the emulator counts steps
   (DEVICES.md §3). The microsecond counter at `0xFFFFFF44`, the clock of
   the time of day at `0xFFFFFF46`–`0xFFFFFF49`, and the random numbers at
@@ -1997,7 +2000,9 @@ core's shifter, gives what `shift` gives, also when WRITE prepares the
 count in two steps, as it does for a count it must reduce itself. The ALU
 with its one adder gives what the operations of ISA.md §5.1 give, written
 out one by one with the carry and overflow rules of that section, and
-`flags` sets the five flags of §6 and nothing else. The block compares of
+`flags` sets the five flags of §6 and nothing else. The quick
+instructions become those of the table of §5.4, written out by command,
+and no other word is quick. The block compares of
 MICROARCH.md §5.5 cover their ranges: a word within 16 of FETCH's oldest
 word lies in one of the three blocks that WRITE tests, given that the
 oldest word moves by at most four words a cycle, which `formal_pipe_fetch`

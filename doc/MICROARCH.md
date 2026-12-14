@@ -120,10 +120,10 @@ The parts do this:
   port is 64 bits wide and reads an aligned pair of words. Its address a names words 2a and
   2a + 1, and it returns word 2a in bits 31..0 and word 2a + 1 in bits
   63..32, low word first as in ABI.md. The multi-cycle core has the same
-  port. An instruction is about 1.67 words on average
-  in translated code and 1.50 in hand-written code (§5.6), so a port that
+  port. An instruction is about 1.27 words on average
+  in translated code and 1.35 in hand-written code (§5.6), so a port that
   delivers one word per cycle would hold the core to one instruction in
-  1.5 to 1.7 cycles, whatever the rest of the pipeline did. FETCH keeps the
+  1.3 to 1.4 cycles, whatever the rest of the pipeline did. FETCH keeps the
   words in a buffer, and presents up to four of them to DECODE: the
   instruction word and up to three constant words. After a redirect to
   an odd address, the first pair gives one word. With W(i) the words of
@@ -193,7 +193,7 @@ one write port. DECODE emits:
 |---|---|---|
 | `S0` | s0 has a side effect on a register other than R0 (modes 001, 010, 101, and 110) | Reads s0 if it is in memory. Writes Rx ± 1. |
 | `S1` | the same for s1 | Reads s0 first, if it is a memory operand not yet read. Then reads s1 if it is in memory, and writes Ry ± 1. |
-| `OP` | always, for ALU and SHIFT instructions, and for the jump and the call of one word | Reads the memory sources not yet read. Computes r. Writes the destination and applies its side effect. Updates the flags. |
+| `OP` | always, for ALU and SHIFT instructions, for the quick instructions, and for the jump and the call of one word | Reads the memory sources not yet read. Computes r. Writes the destination and applies its side effect. Updates the flags. |
 | `CTRL` | the other control instructions | `HALT`, or a reserved control word, which halts too (ISA §5.3). |
 
 Reads happen in field order, s0 then s1, as ISA §8.2 requires. That is why `S1`
@@ -208,11 +208,19 @@ ignores and WRITE also writes to R15 when the call retires. So both run
 on the paths that the other instructions use: PREPARE forms R15 + d as
 for any constant operand, and the call's push is an ordinary store.
 
+**The quick instructions** (ISA §5.4) are `OP`s too. DECODE fills in the
+fields of the instruction that the word stands for (`quick_iw` of
+`hdl/src/nice_pkg.vhd`), and takes the constant from the word
+(`quick_const`), where it takes another from a constant word. Nothing
+after DECODE tells the two forms apart, so a quick instruction takes the
+cycles of its long form, and one word less of FETCH's. The multi-cycle
+core does the same as it reads the word.
+
 The common instructions need one micro-op: `ADD R1, R2, R3`, `MOVE R1, 5`,
-the push `MOVE @--SP, x`, and the jump and the call of one word. A pop
+quick or not, the push `MOVE @--SP, x`, and the jump and the call of one word. A pop
 `MOVE x, @SP++` and a return `MOVE PC, @SP++` need two. The most any
 instruction needs is three. In the benchmark programs an instruction has
-1.00 micro-ops on average when translated and 1.15 when written by hand
+1.00 micro-ops on average when translated and 1.14 when written by hand
 (§5.6), so splitting them seldom adds a cycle.
 
 **One write per micro-op is enough** because the two writes of a register
@@ -403,8 +411,9 @@ the target is the instruction's address plus 1 plus the distance. The
 other two are two words, so the target is the constant word, or the
 instruction's address plus 2 plus that word. DECODE forms the
 instruction's address plus 1 to 4 beside the read of its words, so that
-one adder follows them. Every other jump, `MOVE PC, R3` included, is resolved in WRITE,
-but for the ones that DECODE predicts.
+one adder follows them. Every other jump, `MOVE PC, R3` and a quick
+`MOVE PC, c` (ISA §5.4) included, is resolved in WRITE, but for the ones
+that DECODE predicts. The assembler writes no quick jump (ISA §10.1).
 
 DECODE also predicts two kinds of conditional jump, with any other
 condition: `JMPR` of one word, and `ADD PC, PC, offset` with the C bit
@@ -523,23 +532,23 @@ the condition is known. These are the shares of all instructions:
 
 | | `bench.c` through nicewasm | `hand.nasm` |
 |---|---|---|
-| Instructions | 1697231 | 492454 |
+| Instructions | 1695764 | 493468 |
 | Skipped | 19.1% | 18.4% |
-| Words per instruction, mean | 1.67 | 1.50 |
-| Micro-ops per instruction, mean | 1.00 | 1.15 |
+| Words per instruction, mean | 1.27 | 1.35 |
+| Micro-ops per instruction, mean | 1.00 | 1.14 |
 | Conditional | 22.7% | 27.6% |
-| Data read | 12.1% | 38.4% |
+| Data read | 12.2% | 38.3% |
 | Store | 5.9% | 15.5% |
-| Jump: writes R15, or a control instruction | 18.8% | 21.1% |
-| Reads a register the previous instruction writes | 30.4% | 30.5% |
+| Jump: writes R15, or a control instruction | 18.8% | 21.0% |
+| Reads a register the previous instruction writes | 30.4% | 30.2% |
 | Reads a register written two back, not one | 8.2% | 13.9% |
-| Conditional, SR written by the previous instruction | 20.4% | 20.3% |
+| Conditional, SR written by the previous instruction | 20.5% | 20.3% |
 | Conditional with a data read, SR written by the previous | 0.0% | 0.0% |
 | Data read after a store | 0.8% | 8.5% |
 | Data read after a conditional jump | 5.8% | 7.7% |
 | R14 read as an operand | 3.0% | 6.6% |
 | R15 as a pointer, or with a side effect | 0% | 0% |
-| Shift, count a constant | 16.9% | 4.8% |
+| Shift, count a constant | 17.0% | 4.8% |
 | Shift, count a register | 3.5% | 0% |
 | Source in mode 001 or 011, register from the previous | 0% | 0% |
 | Store in mode 011, 101, or 111, register from the previous | 0.1% | 1.1% |
@@ -1084,6 +1093,9 @@ from outside the program, so the diff is exact on both cores.
    `JMPR`, and `CALL` (`short`, `shortfar`, and `cputest`), and the
    reserved control words, which halt with reason 2 (`reserved`,
    `tb_trace`, and `tb_link`), and do nothing when skipped (`cputest`).
+   The quick instructions: each command, its constants at both ends,
+   R0, R14, and R15 in both registers, and every shift (`quick`), and
+   the random programs below.
 6. Pauses (§6.1): probes and random programs with random pauses, short and
    held, and one step at a time, which must not change the trace, and a
    word of code written while the core is paused (hdl/README.md). The

@@ -447,7 +447,7 @@ that one instruction, and the coloring runs again. Values in frame
 words that are never live at the same time share a word.
 
 Then each source operand 0 becomes R0, which reads 0 too (ISA.md §4.3)
-and takes no constant word. So `MOVE x, 0` becomes `MOVE x, R0`, the
+and takes no constant. So `MOVE x, 0` becomes `MOVE x, R0`, the
 `CLR x` of ISA.md §10.1, in one word, and the compare `SUB[M] R0, 0,
 y` becomes `SUB[M] R0, R0, y`. The passes before this one see the
 constant. The helpers and the start code write R0 the same way.
@@ -638,6 +638,12 @@ does not define, a runtime routine or an import, stays in the long form,
 which reaches any address (`FAR_MEMORY`). The other half of the reach is
 for the code on both sides of the memory. A target in the output is
 always one word, so a module with more code than that does not assemble.
+
+nicewasm writes nothing for the quick instructions (ISA.md §5.4).
+niceasm makes an instruction with a small constant one word by itself,
+which saves some 19% of a program's words. The estimates of nicewasm's
+passes count each constant as a word, as in the long form. An address in
+memory is a label, so the instruction that names it stays long.
 
 Then the labels of short loops become the anonymous labels of ISA.md
 §10.1, as hand-written code has them. A short loop is a jump back to a

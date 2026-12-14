@@ -157,7 +157,7 @@ the module `nice`. Zig and Rust take one source file, the root of the
 program, and a Rust program that wants `nice.rs` mounts it itself (runtime
 README). The float library, `runtime/float_fpu.nasm`, which uses the FPU
 of DEVICES.md §11, is joined if the program calls it, for a float
-operation or a function of `math.h`: all of it, 487 words. A function of
+operation or a function of `math.h`: all of it, 298 words. A function of
 the program's own with the name of one of the library's, such as an
 exported `log`, is no call of it. A wasm trap writes a line with its code
 and address to the console before the processor halts, as `trapmsg.nasm`
@@ -180,13 +180,13 @@ directory", when it is written.
 
 A program that runs on a system with the byte windows, such as the
 emulator, is smaller and faster with `--trust-alignment --byte-windows`.
-On `bench/bench.c` the translated code then takes 21% fewer words, and
+On `bench/bench.c` the translated code then takes 18% fewer words, and
 the phases 13% fewer cycles on the pipelined core, by `pipecycles.py`.
 With `--no-bounds-checks` as well, which gives up the traps of an access
-out of bounds, it takes 43% fewer words and 22% fewer cycles
+out of bounds, it takes 42% fewer words and 22% fewer cycles
 ([bench/README.md](../bench/README.md#the-cycle-estimate) has the
 commands).
-A C program that prints no floats saves another 2592 words with
+A C program that prints no floats saves another 2108 words with
 `iprintf` in place of `printf` (runtime README). Code where every word
 or cycle counts is best written in assembly by hand: `bench/hand.nasm`
 takes 46% fewer cycles than the default.
@@ -305,7 +305,7 @@ ReleaseSafe and Debug work too. They need `--stack 16384`, or at least
 more than 4096, if the program can panic: Zig's panic handler puts a
 4 KB buffer on the stack, and with too small a stack it traps with code
 2, out of bounds, before it reaches its own trap. `test/safe.zig` is
-about 4900 words built with ReleaseSafe, and about 9000 built with
+about 4200 words built with ReleaseSafe, and about 7500 built with
 Debug.
 
 `-fstrip` drops the DWARF sections, which make up almost all of a
@@ -367,10 +367,10 @@ pointers. nicewasm supports all of them. A Rust program uses a table and
 `call_indirect` for `dyn` trait calls.
 
 The optimizations change nothing in WASM.md. The size of translated code
-is measured in words (`make words` in `bench/`): `test/safe.zig` is 4920
+is measured in words (`make words` in `bench/`): `test/safe.zig` is 4237
 words. The benchmark of [bench/](../bench/)
-runs 1653826 instructions in its phases, from a module of 9690 words,
-2592 of them the float conversions of the C library's `printf`.
+runs 1652370 instructions in its phases, from a module of 7881 words,
+2108 of them the float conversions of the C library's `printf`.
 [doc/review/code-size-plan.md](../doc/review/code-size-plan.md) has the
 measurements of the plan, and [doc/HISTORY.md](../doc/HISTORY.md) lists
 the steps that got the code here.

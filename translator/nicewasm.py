@@ -2470,7 +2470,8 @@ SHARE_COST = 20
 
 def item_words(it: Item) -> int:
     """The words of an instruction or a line of .DAT, for estimates of the
-    code size."""
+    code size. Each constant counts as a word, though niceasm makes many
+    an instruction with a small one a quick one, of one word (ISA.md §5.4)."""
     if isinstance(it, Ins):
         return 1 + sum(has_word(o) for o in it.ops)
     if isinstance(it, str) and it.split()[:1] == [".DAT"]:

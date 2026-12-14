@@ -3888,15 +3888,15 @@ def run(cmd: List[str]) -> str:
     return p.stdout + f"exit {p.returncode}\n"
 
 
-def assemble(line: str, tmp: str, labels: Dict[str, int]) -> List[int]:
-    """The words of one instruction. A label of the program that it names
-    has its value in the program, from labels."""
+def assemble(line: str, tmp: str, labels: Dict[str, int], options: List[str]) -> List[int]:
+    """The words of one instruction, with the options of niceasm. A label of
+    the program that it names has its value in the program, from labels."""
     src = os.path.join(tmp, "line.nasm")
     with open(src, "w") as f:
         for name in sorted(set(re.findall(r"[A-Za-z_][\w.]*", line)) & labels.keys()):
             f.write(f"{name} .EQU {labels[name]}\n")
         f.write(f" {line}\n")
-    run([sys.executable, NICEASM, "-o", src + ".bin", src])
+    run([sys.executable, NICEASM, *options, "-o", src + ".bin", src])
     with open(src + ".bin") as f:
         return [int(line.split()[1], 16) for line in f]
 
@@ -4068,8 +4068,10 @@ def check(name: str, wasm_file: str, extra: str, expected: int, tmp: str,
                 or not output.endswith("exit 2\n")):
             problems.append("did not halt at ___wasm_trap")
         r2 = regs.get("R2", 0)
-        first = assemble(TRAPS[name].format(R2=r2), tmp, assembler.labels)
-        if not first or [image.get(r2 + i) for i in range(len(first))] != first:
+        # In the program, a constant with a label is in the long form, and
+        # here it is a number, so both forms will do (ISA.md §10.1).
+        forms = [assemble(TRAPS[name].format(R2=r2), tmp, assembler.labels, o) for o in ([], ["--long"])]
+        if not any([image.get(r2 + i) for i in range(len(f))] == f for f in forms if f):
             problems.append(f"R2 does not point at {TRAPS[name].format(R2=hex(r2))}")
     elif not output.startswith("Halted (HALT)") or not output.endswith("exit 0\n"):
         problems.append("did not halt with HALT")

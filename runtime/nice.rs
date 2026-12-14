@@ -215,7 +215,7 @@ pub const FRAMES: u32 = 0xFFFF_FF10;
 /// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
 /// each mode. Sprite n's position is at SPRITES + 2n, x in bits 15..0 and
 /// y in bits 31..16, and its control word after it: SPRITE_SHOW, the bits
-/// of §13.1 from SPRITE_MIRROR_X to SPRITE_BEHIND, and the number of its
+/// of §13.1 from SPRITE_MIRROR_X to SPRITE_8BIT, and the number of its
 /// bitmap. Color i of its palette is at
 /// SPRITE_PALETTES + 16n + i, and row r of bitmap b at
 /// SPRITE_BITMAPS + 128b + 4r.
@@ -233,6 +233,7 @@ pub const SPRITE_MIRROR_Y: u32 = 0x200;
 pub const SPRITE_MAGNIFY_X: u32 = 0x400;
 pub const SPRITE_MAGNIFY_Y: u32 = 0x800;
 pub const SPRITE_BEHIND: u32 = 0x1000;
+pub const SPRITE_8BIT: u32 = 0x2000;
 pub const SPRITE_COUNT: u32 = 128;
 pub const SPRITE_SIZE: u32 = 32;
 pub const SPRITE_BITMAP_WORDS: u32 = 128;
@@ -350,7 +351,7 @@ pub fn sprite_move(n: u32, x: i32, y: i32) {
 }
 
 /// Shows sprite n with bitmap b, 0 to 127, ORed with the bits from
-/// SPRITE_MIRROR_X to SPRITE_BEHIND, which the system keeps if it has
+/// SPRITE_MIRROR_X to SPRITE_8BIT, which the system keeps if it has
 /// them.
 pub fn sprite_show(n: u32, b: u32) {
     unsafe { nice_sprite_show(n as i32, b as i32) }
@@ -362,13 +363,16 @@ pub fn sprite_hide(n: u32) {
 }
 
 /// Copies the 32 rows of 4 words of `bitmap` to bitmap b, 8 pixels of 4
-/// bits a word, the leftmost in bits 31..28.
+/// bits a word, the leftmost in bits 31..28. The image of a sprite with
+/// SPRITE_8BIT is two bitmaps, b even and b + 1, 8 words a row, 4 pixels
+/// of 8 bits a word, the leftmost in bits 7..0, so two calls copy it.
 pub fn sprite_bitmap(b: u32, bitmap: &[u32; SPRITE_BITMAP_WORDS as usize]) {
     unsafe { nice_sprite_bitmap(b as i32, nice_base() + bitmap.as_ptr() as u32 / 4) }
 }
 
 /// Copies 16 colors, 0x00RRGGBB, to the palette of sprite n. Color 0 is
-/// transparent.
+/// transparent. A sprite with SPRITE_8BIT has the colors at PALETTE
+/// instead.
 pub fn sprite_palette(n: u32, colors: &[u32; 16]) {
     unsafe { nice_sprite_palette(n as i32, nice_base() + colors.as_ptr() as u32 / 4) }
 }

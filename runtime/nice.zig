@@ -152,7 +152,7 @@ pub const frames: u32 = 0xFFFFFF10;
 /// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
 /// each mode. Sprite n's position is at `sprites` + 2n, x in bits 15..0
 /// and y in bits 31..16, and its control word after it: `sprite_show`, the
-/// bits of §13.1 from `sprite_mirror_x` to `sprite_behind`, and the number
+/// bits of §13.1 from `sprite_mirror_x` to `sprite_8bit`, and the number
 /// of its bitmap. Color i of its palette is at
 /// `sprite_palettes` + 16n + i, and row r of bitmap b at
 /// `sprite_bitmaps` + 128b + 4r.
@@ -170,6 +170,7 @@ pub const sprite_mirror_y: u32 = 0x200;
 pub const sprite_magnify_x: u32 = 0x400;
 pub const sprite_magnify_y: u32 = 0x800;
 pub const sprite_behind: u32 = 0x1000;
+pub const sprite_8bit: u32 = 0x2000;
 pub const sprite_count = 128;
 pub const sprite_size = 32;
 pub const sprite_bitmap_words = 128;
@@ -287,7 +288,7 @@ pub fn spriteMove(n: u32, x: i32, y: i32) void {
 }
 
 /// Shows sprite n with bitmap b, 0 to 127, ORed with the bits from
-/// `sprite_mirror_x` to `sprite_behind`, which the system keeps if it has
+/// `sprite_mirror_x` to `sprite_8bit`, which the system keeps if it has
 /// them.
 pub fn spriteShow(n: u32, b: u32) void {
     nice_sprite_show(@intCast(n), @intCast(b));
@@ -299,13 +300,16 @@ pub fn spriteHide(n: u32) void {
 }
 
 /// Copies the 32 rows of 4 words of `bitmap` to bitmap b, 8 pixels of 4
-/// bits a word, the leftmost in bits 31..28.
+/// bits a word, the leftmost in bits 31..28. The image of a sprite with
+/// `sprite_8bit` is two bitmaps, b even and b + 1, 8 words a row, 4 pixels
+/// of 8 bits a word, the leftmost in bits 7..0, so two calls copy it.
 pub fn spriteBitmap(b: u32, bitmap: *const [sprite_bitmap_words]u32) void {
     nice_sprite_bitmap(@intCast(b), base() + @intFromPtr(bitmap) / 4);
 }
 
 /// Copies 16 colors, 0x00RRGGBB, to the palette of sprite n. Color 0 is
-/// transparent.
+/// transparent. A sprite with `sprite_8bit` has the colors at `palette`
+/// instead.
 pub fn spritePalette(n: u32, colors: *const [16]u32) void {
     nice_sprite_palette(@intCast(n), base() + @intFromPtr(colors) / 4);
 }

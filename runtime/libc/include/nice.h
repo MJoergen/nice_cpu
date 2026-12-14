@@ -83,12 +83,16 @@ void nice_palette_default(void);
 // them; or else in mode alone, and returns 0. nice_sprite_move puts sprite n, 0 to 127, at
 // x and y on the grid of 640x512, with one store; a position may be
 // negative. nice_sprite_show shows it with bitmap b, 0 to 127, ORed with
-// the bits NICE_SPRITE_MIRROR_X to NICE_SPRITE_BEHIND, which the system
+// the bits NICE_SPRITE_MIRROR_X to NICE_SPRITE_8BIT, which the system
 // keeps if it has them, and nice_sprite_hide hides it. nice_sprite_bitmap copies the
 // NICE_SPRITE_BITMAP_WORDS words of bitmap to bitmap b, 4 words a row,
-// 8 pixels of 4 bits a word, the leftmost in bits 31..28.
+// 8 pixels of 4 bits a word, the leftmost in bits 31..28. The image of a
+// sprite with NICE_SPRITE_8BIT is two bitmaps, b even and b + 1, 8 words
+// a row, 4 pixels of 8 bits a word, the leftmost in bits 7..0, so two
+// calls copy it, the second with bitmap + NICE_SPRITE_BITMAP_WORDS.
 // nice_sprite_palette copies the 16 colors of colors, 0x00RRGGBB, to the
-// palette of sprite n; color 0 is transparent.
+// palette of sprite n; color 0 is transparent. A sprite with
+// NICE_SPRITE_8BIT has the colors at NICE_PALETTE instead.
 int nice_sprites_on(unsigned mode);
 void nice_sprite_move(int n, int x, int y);
 void nice_sprite_show(int n, int b);
@@ -197,7 +201,7 @@ int nice_key_down(int id);
 // Bit 8 of the mode word shows the sprites of DEVICES.md §13, in each
 // mode. Sprite n's position is at NICE_SPRITES + 2n, x in bits 15..0 and
 // y in bits 31..16, and its control word after it: NICE_SPRITE_SHOW, the
-// bits of §13.1 from NICE_SPRITE_MIRROR_X to NICE_SPRITE_BEHIND, and the
+// bits of §13.1 from NICE_SPRITE_MIRROR_X to NICE_SPRITE_8BIT, and the
 // number of its bitmap. Color i of its palette is at
 // NICE_SPRITE_PALETTES + 16n + i, and row r of bitmap b at
 // NICE_SPRITE_BITMAPS + 128b + 4r.
@@ -215,6 +219,7 @@ int nice_key_down(int id);
 #define NICE_SPRITE_MAGNIFY_X 0x400u
 #define NICE_SPRITE_MAGNIFY_Y 0x800u
 #define NICE_SPRITE_BEHIND 0x1000u
+#define NICE_SPRITE_8BIT 0x2000u
 #define NICE_SPRITE_COUNT 128
 #define NICE_SPRITE_SIZE 32
 #define NICE_SPRITE_BITMAP_WORDS 128

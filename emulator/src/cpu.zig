@@ -479,8 +479,10 @@ pub const Perf = struct {
 /// counter): a field of register 15 whose mode writes the register, the
 /// destination in mode 000, 001, 010, 101, or 110, a source in mode 001,
 /// 010, 101, or 110 (ISA §4), or the one-word JMP, JMPR, or CALL (ISA
-/// §5.3), commands 4 to 6. No other control instruction writes it.
+/// §5.3), commands 4 to 6. No other control instruction writes it. A quick
+/// instruction (ISA §5.4) writes it as the one it stands for.
 pub fn writesR15(iw: u32) bool {
+    if (quick(iw)) |q| return writesR15(q.iw);
     if ((iw >> 26) & 0b11 == 0b11) return isShort(iw);
     for ([3]u5{ 14, 7, 0 }, 0..) |shift_by, i| {
         const f = (iw >> shift_by) & 0x7F;
@@ -506,6 +508,48 @@ pub fn isShort(iw: u32) bool {
 pub fn shortDistance(iw: u32) u32 {
     const d: u21 = @truncate(iw);
     return @bitCast(@as(i32, @as(i21, @bitCast(d))));
+}
+
+/// What a quick instruction stands for (ISA §5.4): the word of the ALU or
+/// SHIFT instruction, with the condition, and the constant of its field
+/// `field`, 0 for dest, 1 for s0, and 2 for s1.
+pub const Quick = struct { iw: u32, field: u2, c: u32 };
+
+/// The quick instruction in the word `iw`, or null if it is none: a control
+/// word with the command 8 to 13 or 16 to 20.
+pub fn quick(iw: u32) ?Quick {
+    if ((iw >> 26) & 0b11 != 0b11) return null;
+    const cmd: u5 = @truncate(iw >> 21);
+    const x = (iw >> 17) & 0xF;
+    const y = (iw >> 13) & 0xF;
+    const c17: u32 = @bitCast(@as(i32, @as(i17, @bitCast(@as(u17, @truncate(iw))))));
+    const c13: u32 = @bitCast(@as(i32, @as(i13, @bitCast(@as(u13, @truncate(iw))))));
+    const cond = iw & 0xF000_0000;
+    const m: u32 = 1 << 25;
+    const sub_op: u32 = 0b0001 << 21;
+    const add_op: u32 = 0b0011 << 21;
+    const and_op: u32 = 0b1101 << 21;
+    const imm_mode: u32 = 0x30; // c[R0]
+    const mem_mode: u32 = 0x70; // @c[R0]
+    return switch (cmd) {
+        8 => .{ .iw = cond | x << 14 | imm_mode << 7, .field = 1, .c = c17 }, // MOVE Rx, c
+        9 => .{ .iw = cond | m | sub_op | x << 7 | imm_mode, .field = 2, .c = c17 }, // SUB[M] R0, Rx, c
+        10 => .{ .iw = cond | mem_mode << 14 | x << 7, .field = 0, .c = c17 }, // MOVE @c, Rx
+        11 => .{ .iw = cond | x << 14 | mem_mode << 7, .field = 1, .c = c17 }, // MOVE Rx, @c
+        12 => .{ .iw = cond | m | x << 14 | mem_mode << 7, .field = 1, .c = c17 }, // MOVE[M] Rx, @c
+        13 => .{ .iw = cond | m | and_op | x << 7 | imm_mode, .field = 2, .c = c17 }, // AND[M] R0, Rx, c
+        16 => .{ .iw = cond | add_op | x << 14 | y << 7 | imm_mode, .field = 2, .c = c13 }, // ADD Rx, Ry, c
+        17 => .{ .iw = cond | and_op | x << 14 | y << 7 | imm_mode, .field = 2, .c = c13 }, // AND Rx, Ry, c
+        18 => .{ .iw = cond | (mem_mode | y) << 14 | x << 7, .field = 0, .c = c13 }, // MOVE @c[Ry], Rx
+        19 => .{ .iw = cond | x << 14 | (mem_mode | y) << 7, .field = 1, .c = c13 }, // MOVE Rx, @c[Ry]
+        20 => .{ // a shift of Rx, Ry by the count in bits 7..0
+            .iw = cond | 0b10 << 26 | ((iw >> 8) & 1) << 25 | ((iw >> 9) & 0xF) << 21 |
+                x << 14 | y << 7 | imm_mode,
+            .field = 2,
+            .c = iw & 0xFF,
+        },
+        else => null,
+    };
 }
 
 /// The host's clock for the microsecond counter (DEVICES §3): the host's
@@ -1625,8 +1669,11 @@ pub const Cpu = struct {
     /// that the trace need not read it a second time, and whether the
     /// condition was true.
     fn execute(self: *Cpu) Error!struct { iw: u32, executed: bool } {
-        // 1. Fetch.
-        const iw = self.fetch();
+        // 1. Fetch. A quick instruction (§5.4) runs as the one it stands
+        // for, `iw`, with its constant.
+        const word = self.fetch();
+        const short = quick(word);
+        const iw = if (short) |q| q.iw else word;
 
         const neg: u1 = @truncate(iw >> 31);
         const sel: u3 = @truncate(iw >> 28);
@@ -1637,19 +1684,21 @@ pub const Cpu = struct {
 
         // 2. Constants, in the order dest, s0, s1.
         var consts: [3]u32 = @splat(0);
-        if (class != 0b11) {
+        if (short) |q| {
+            consts[q.field] = q.c;
+        } else if (class != 0b11) {
             for (fields, &consts) |f, *c| {
                 if (f & 0x30 == 0x30) c.* = self.fetch();
             }
         }
 
         // 3. Condition, tested against SR as it was before the instruction.
-        if (self.flag(@as(u5, sr_one) + sel) ^ neg == 0) return .{ .iw = iw, .executed = false };
+        if (self.flag(@as(u5, sr_one) + sel) ^ neg == 0) return .{ .iw = word, .executed = false };
 
         // 4. Control.
         if (class == 0b11) {
             try self.control(iw);
-            return .{ .iw = iw, .executed = true };
+            return .{ .iw = word, .executed = true };
         }
 
         // 5. Sources.
@@ -1677,7 +1726,7 @@ pub const Cpu = struct {
             sr |= @as(u32, res.v) << sr_v;
             self.setReg(14, sr);
         }
-        return .{ .iw = iw, .executed = true };
+        return .{ .iw = word, .executed = true };
     }
 
     /// An instruction fetch (§8.2). It never reaches the I/O range, where
@@ -2001,6 +2050,56 @@ test "writesR15: the modes that write R15, and no control word (DEVICES §3)" {
     try testing.expect(writesR15(0x3CBF_FFFF)); // ?Z JMPR, command 5
     try testing.expect(writesR15(0x0CC0_0001)); // CALL, command 6
     try testing.expect(!writesR15(0x0CE0_0000)); // reserved, command 7
+}
+
+/// A quick instruction word (§5.4): the condition, the command, and bits
+/// 20..0.
+fn quick_iw(cond: Cond, cmd: u5, low: u21) u32 {
+    return @as(u32, @backingInt(cond)) << 28 | 0x0C00_0000 | @as(u32, cmd) << 21 | low;
+}
+
+test "quick: what each command stands for (§5.4)" {
+    // Rx = R9, Ry = R6, and bits 20..13 of both are 9 << 17 | 6 << 13. The
+    // constant with one register is c17 = -2, and with two c13 = -3.
+    const one: u21 = 9 << 17 | 0x1FFFE;
+    const two: u21 = 9 << 17 | 6 << 13 | 0x1FFD;
+    const c17: u32 = 0xFFFF_FFFE;
+    const c13: u32 = 0xFFFF_FFFD;
+    const cases = [_]struct { word: u32, want: Quick }{
+        .{ .word = quick_iw(.always, 8, one), .want = .{ .iw = alu_iw(.always, MOVE, .none, reg(9), imm(0), reg(0)), .field = 1, .c = c17 } },
+        .{ .word = quick_iw(.z, 9, one), .want = .{ .iw = alu_iw(.z, SUB, .m, reg(0), reg(9), imm(0)), .field = 2, .c = c17 } },
+        .{ .word = quick_iw(.nz, 10, one), .want = .{ .iw = alu_iw(.nz, MOVE, .none, ind_imm(0), reg(9), reg(0)), .field = 0, .c = c17 } },
+        .{ .word = quick_iw(.ni, 11, one), .want = .{ .iw = alu_iw(.ni, MOVE, .none, reg(9), ind_imm(0), reg(0)), .field = 1, .c = c17 } },
+        .{ .word = quick_iw(.never, 12, one), .want = .{ .iw = alu_iw(.never, MOVE, .m, reg(9), ind_imm(0), reg(0)), .field = 1, .c = c17 } },
+        .{ .word = quick_iw(.c, 13, one), .want = .{ .iw = alu_iw(.c, AND, .m, reg(0), reg(9), imm(0)), .field = 2, .c = c17 } },
+        .{ .word = quick_iw(.always, 16, two), .want = .{ .iw = alu_iw(.always, ADD, .none, reg(9), reg(6), imm(0)), .field = 2, .c = c13 } },
+        .{ .word = quick_iw(.v, 17, two), .want = .{ .iw = alu_iw(.v, AND, .none, reg(9), reg(6), imm(0)), .field = 2, .c = c13 } },
+        .{ .word = quick_iw(.always, 18, two), .want = .{ .iw = alu_iw(.always, MOVE, .none, ind_imm(6), reg(9), reg(0)), .field = 0, .c = c13 } },
+        .{ .word = quick_iw(.n, 19, two), .want = .{ .iw = alu_iw(.n, MOVE, .none, reg(9), ind_imm(6), reg(0)), .field = 1, .c = c13 } },
+        // >>C[M] (1111) by 200, and 0<1 (0001) by 3
+        .{ .word = quick_iw(.always, 20, 9 << 17 | 6 << 13 | 0xF << 9 | 1 << 8 | 200), .want = .{ .iw = shift_iw(0xF, true, reg(9), reg(6), imm(0)), .field = 2, .c = 200 } },
+        .{ .word = quick_iw(.always, 20, 9 << 17 | 6 << 13 | 0x1 << 9 | 3), .want = .{ .iw = shift_iw(0x1, false, reg(9), reg(6), imm(0)), .field = 2, .c = 3 } },
+    };
+    for (cases) |c| try testing.expectEqual(c.want, quick(c.word).?);
+    // The other 21 commands are none, nor is a word of another class.
+    var n: usize = 0;
+    for (0..32) |cmd| {
+        if (quick(quick_iw(.always, @intCast(cmd), one)) == null) n += 1;
+    }
+    try testing.expectEqual(21, n);
+    try testing.expectEqual(null, quick(0x0900_0000));
+    // Those that jump: MOVE R15, c and ADD R15, R6, c, not MOVE @c, R15
+    try testing.expect(writesR15(quick_iw(.always, 8, 15 << 17 | 5)));
+    try testing.expect(writesR15(quick_iw(.always, 16, 15 << 17 | 6 << 13 | 5)));
+    try testing.expect(!writesR15(quick_iw(.always, 10, 15 << 17 | 5)));
+    try testing.expect(!writesR15(quick_iw(.always, 9, 15 << 17 | 5)));
+}
+
+test "a quick instruction reads R15 as the word after it (§5.4)" {
+    // 0: ADD R1, R15, 7, so R1 = 8;  1: HALT
+    var cpu = try run(&.{ quick_iw(.always, 16, 1 << 17 | 15 << 13 | 7), HALT });
+    defer cpu.deinit();
+    try testing.expectEqual(8, cpu.getReg(1));
 }
 
 test "source order of §5: MOVE @R1, R1++" {

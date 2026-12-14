@@ -258,11 +258,13 @@ RANDOM = 0xFFFFFF52
 
 
 def assemble(tmp: str, name: str, text: str) -> List[int]:
-    """The words of a program from address 0, from niceasm."""
+    """The words of a program from address 0, from niceasm. The tests count
+    the words by hand, with one for each constant, so the program is in the
+    long forms."""
     src = os.path.join(tmp, name + ".nasm")
     with open(src, "w") as f:
         f.write(text)
-    subprocess.run([sys.executable, NICEASM, src], check=True)
+    subprocess.run([sys.executable, NICEASM, "--long", src], check=True)
     words: dict[int, int] = {}
     with open(os.path.join(tmp, name + ".bin")) as f:
         for line in f:

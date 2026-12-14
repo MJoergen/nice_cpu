@@ -24,7 +24,11 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap attrs sprites short shortfar sound pcm frames keys keyhold steprate random
+  fpu fpustack fpudec fpufunc chunky bitmap attrs sprites short shortfar sound pcm frames keys keyhold steprate random \
+  quick
+# The probes are in the long forms, with a constant word for each constant
+# (niceasm --long), but quick, which tests the quick instructions.
+probe_asm = $(PYTHON) ../assembler/niceasm.py $(if $(filter quick,$(1)),,--long)
 OPTS_dest    = -d 0x200:1 -d 0x211:1 -d 0x221:1
 OPTS_selfmod = -d 4:1
 OPTS_addr    = -d 0:1 -d 0x1fffff:1
@@ -289,15 +293,15 @@ dist: bincheck
 
 # Reassemble the probes with niceasm.
 bins:
-	@for t in $(PROBES); do $(PYTHON) ../assembler/niceasm.py test/$$t.nasm || exit 1; done
+	@$(foreach t,$(PROBES),$(call probe_asm,$(t)) test/$(t).nasm || exit 1;)
 
 # Fail if a probe's .bin differs from what niceasm makes of its .nasm.
 bincheck:
 	@d=$$(mktemp -d); trap 'rm -rf $$d' EXIT; \
-	for t in $(PROBES); do \
-	  $(PYTHON) ../assembler/niceasm.py -o $$d/$$t.bin test/$$t.nasm || exit 1; \
-	  cmp -s $$d/$$t.bin test/$$t.bin || { echo "STALE test/$$t.bin: run make bins"; exit 1; }; \
-	done; echo "PASS bincheck"
+	$(foreach t,$(PROBES),\
+	  $(call probe_asm,$(t)) -o $$d/$(t).bin test/$(t).nasm || exit 1; \
+	  cmp -s $$d/$(t).bin test/$(t).bin || { echo "STALE test/$(t).bin: run make bins"; exit 1; };) \
+	echo "PASS bincheck"
 
 # Fail if src/fpu_seq.zig is not what test/fpu_seq.py writes from the
 # sequences of the FPU's functions.

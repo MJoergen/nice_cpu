@@ -1295,6 +1295,12 @@ at their edges, `wrapmem` the wrap of addresses at `0xFFFFFFFF`, and
 `smcown` an instruction that overwrites its own constant word. `short`
 runs the one-word `JMP`, `JMPR`, and `CALL` of ISA.md §5.3, skipped and
 taken, forward and back, and `shortfar` the two ends of their reach.
+`quick` runs every quick instruction (ISA.md §5.4), with its constants
+at both ends, R0, R14, and R15 as its registers, and every shift, and
+checks itself as `cputest` does. It is the one probe that `make bins`
+assembles with the quick instructions: the others are assembled with
+`--long`, as their comments and expected values count every constant
+word.
 `bytewin` reads and writes through the byte windows of DEVICES.md §9.
 `scrbound` runs twice, with `-s` and with `-2004 -s`, to check the bounds
 of the screen.

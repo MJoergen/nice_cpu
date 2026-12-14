@@ -304,7 +304,7 @@ A routine pushes the operands, writes a command, reads the result, and
 pops it, so it leaves the FPU's stack as it found it. A routine of the
 table below uses at most two of its values (DEVICES.md §11.5). An entry
 sets the command in R5 and jumps to a part that the entries share, so
-the library is 487 words, as `make words` in `bench/` prints, 286 of
+the library is 298 words, as `make words` in `bench/` prints, 176 of
 them for the float operations and the
 rest for the functions of `math.h` (Math functions, below). A program
 that calls any routine of it is joined with all of it. An
@@ -430,14 +430,14 @@ The library is small on purpose:
   a missing `ERANGE`. `fuzz_strtod.py` (below) checks the result against
   exact arithmetic. The float arithmetic is the float library's, so a
   program that calls `scanf`, even only for integers, is joined with
-  the float library. `sscanf` with `%d` alone is 7033 words, and the float
-  library comes with it, 487 words more. This size, and those of
+  the float library. `sscanf` with `%d` alone is 5740 words, and the float
+  library comes with it, 298 words more. This size, and those of
   `siscanf`, `printf`, and `iprintf` below, are those of the programs of
   `bench/libc/`, built with `nicebuild.py` and counted by `words.py`
   with no runtime, as `make words` in `bench/` prints them.
 - The i family, `iscanf` and its relatives, with newlib's names, is
   `scanf` without the float conversions: `siscanf` with `%d` alone is
-  3531 words, and is joined without the float library. A float
+  2842 words, and is joined without the float library. A float
   conversion, `%*f` too, is a matching failure, as a conversion that
   `scanf` does not know is: it reads no input, ends the scan, and the
   call returns the number of values stored so far. The two families share
@@ -458,11 +458,11 @@ The library is small on purpose:
   nearest, ties to even, as glibc does. `%a` prints a 1 before the point,
   also for a subnormal, as musl does, or a 2 when the rounding carries
   into it, such as `0x2p+0` for `%.0a` of 1.5. They cost every program
-  that calls `printf` 2592 words: `printf` with `%d` alone is 6100 words.
+  that calls `printf` 2108 words: `printf` with `%d` alone is 4989 words.
   `%f` of 1e300 takes about 48000 steps.
 - The i family, `iprintf` and its relatives, with newlib's names, is
   `printf` without the float conversions, for a program that must be
-  small: `iprintf` with `%d` alone is 3508 words. It prints `e E f F g G
+  small: `iprintf` with `%d` alone is 2881 words. It prints `e E f F g G
   a A` as they stand, as `printf` prints a conversion that it does not
   know, and takes their `double` from the arguments, so that those after
   them stay in place. The two families share one formatter, which calls
@@ -599,9 +599,9 @@ routines it calls, the float library not counted, which has the others.
 `make words` in `bench/` prints them: the words of a module of
 `bench/libc/mathbase.c`, a function that uses the float library, with
 the function exported too, less those of that module alone. A program
-that uses all of them gets 903 words, as `make words` prints too.
-`frexp` and `modf` are 178 and 222 words, and their float versions 168
-and 154. The words of a function include the padding before its entry
+that uses all of them gets 800 words, as `make words` prints too.
+`frexp` and `modf` are 156 and 194 words, and their float versions 146
+and 132. The words of a function include the padding before its entry
 (ABI.md), 1 word or none.
 
 | Function | Steps, double | Steps, float | Words, double | Words, float |
@@ -613,7 +613,7 @@ and 154. The words of a function include the padding before its entry
 | `hypot` | 40 | 31 | 0 | 0 |
 | `sqrt`, `floor` | 19 | 16 | 2 | 2 |
 | `round` | 19 | 17 | 0 | 0 |
-| `fmin`, `fmax` | 66, 65 | 44, 43 | 66, 64 | 40, 38 |
+| `fmin`, `fmax` | 66, 65 | 44, 43 | 62, 60 | 38, 38 |
 | `fabs` | 10 | 8 | 4 | 4 |
 
 `libc/test/math.c` checks each function and macro on the cases whose
@@ -767,10 +767,15 @@ and `test/exit_mon.nasm` call `exit` from inside a nested call.
 stand-in with R1 = 0, so its output stays on the console.
 `test/bitmap.nasm` runs with `--step-time`, so that its wait for the
 frame counter takes the same steps each time. The expected
-values were checked by hand. The comments in each test show how.
+values were checked by hand. The comments in each test show how. They
+count a word for each constant, so the tests are assembled with niceasm's
+`--long`. Then `test/quickrun.py` runs each program once more with the
+quick instructions (ISA.md §5.4), as a program of yours has them, and
+compares with the same file, in which only the addresses and the steps
+may differ.
 
 With `make test KEEP=DIR`, where DIR is an absolute path, each test also
-leaves its program in `DIR/X.bin`, and its console input, if any, in
+leaves its program, the one with the quick instructions, in `DIR/X.bin`, and its console input, if any, in
 `DIR/X.input`. The C library's tests leave `DIR/libc_X.bin`. `make
 programs` in `hdl/` uses them to run the same programs on the FPGA core.
 That compares the core with the emulator only, so a kept program that

@@ -74,16 +74,22 @@ define keep
 	$(if $(KEEP),$(if $(2),@cp $(2) $(KEEP)/$(3).input))
 endef
 
+# The comments of a test count its words by hand, with one for each constant,
+# so it runs as niceasm --long writes it. Then test/quickrun.py runs it with
+# the quick instructions (ISA.md section 5.4), as a program has them, against
+# the same .expected file but for the addresses. That form is kept.
 # $(1) is the name of the run, $(2) the test, and $(3) the muldiv file.
 # The run's options are OPTS_$(1), if there are any, or else the test's.
 define check
 	@cat $(PRE_$(2)) $(or $(START_$(2)),start.nasm) test/$(2).nasm lib.nasm $(3) $(AFTER_$(2)) > test/$(1).out.nasm
-	@$(ASM) -o test/$(1).out.bin test/$(1).out.nasm
+	@$(ASM) --long -o test/$(1).out.bin test/$(1).out.nasm
 	@$(EMU) $(or $(OPTS_$(1)),$(OPTS_$(2))) $(if $(INPUT_$(2)),--input $(INPUT_$(2))) test/$(1).out.bin > test/$(1).out; \
 	  echo "exit $$?" >> test/$(1).out
-	$(if $(filter $(2),$(NOKEEP)),,$(call keep,test/$(1).out.bin,$(INPUT_$(2)),$(1)))
 	@if cmp -s test/$(1).out test/$(1).expected; then echo "PASS $(1)"; \
 	else echo "FAIL $(1)"; diff test/$(1).expected test/$(1).out; exit 1; fi
+	@$(PYTHON) test/quickrun.py $(EMU) test/$(1).out.nasm test/$(1).expected \
+	  $(or $(OPTS_$(1)),$(OPTS_$(2))) $(if $(INPUT_$(2)),--input $(INPUT_$(2)))
+	$(if $(filter $(2),$(NOKEEP)),,$(call keep,test/$(1).out.bin,$(INPUT_$(2)),$(1)))
 
 endef
 
@@ -182,7 +188,7 @@ emulator:
 # Needs mypy (pip install mypy).
 typecheck:
 	cd libc/test && $(PYTHON) -m mypy --strict fuzz_printf.py fuzz_strtod.py fuzz_math.py
-	cd test && MYPYPATH=../../translator:../../translator/test:../../assembler:../../emulator/test $(PYTHON) -m mypy --strict float_fpu.py colors.py alignrule.py
+	cd test && MYPYPATH=../../translator:../../translator/test:../../assembler:../../emulator/test $(PYTHON) -m mypy --strict float_fpu.py colors.py alignrule.py quickrun.py
 
 clean:
 	rm -f test/*.out test/*.out.nasm test/*.out.bin test/*.full.nasm test/*.raw test/*.status

@@ -90,7 +90,7 @@ CASES: List[Tuple[str, str]] = [
     ("?1 .DAT 1", "1: error: a directive cannot have a condition"),
     ("?1 .ORG 5", "1: error: a directive cannot have a condition"),
     (" MOVE [M] R1, R2", "1: error: 'MOVE [M]': write the modifier without a space, as MOVE[M]"),
-    (" MOVE[M R1, R2", "1: error: 'MOVE[M': bad modifier, expected [M], [C], or [CM]"),
+    (" MOVE[M R1, R2", "1: error: 'MOVE[M': bad modifier, expected [M], [C], [L], or a mix such as [CM]"),
     # Mnemonics and directives
     (" MOV R1, R2", "1: error: unknown mnemonic 'MOV'"),
     ("LOOP MOV R1, R2", "1: error: unknown mnemonic 'MOV' ('LOOP' is read as a label)"),
@@ -230,6 +230,12 @@ CASES: List[Tuple[str, str]] = [
     (" SHL[CM] R1, R2, R3", "1: error: [C] is only allowed on ALU instructions"),
     (" MOVE[] R1, R2", "1: error: 'MOVE[]': bad modifier"),
     (" MOVE[CMC] R1, R2", "1: error: 'MOVE[CMC]': bad modifier"),
+    # [L], the long form (ISA.md section 10.1)
+    (" MOVE[LL] R1, 5", "1: error: 'MOVE[LL]': bad modifier"),
+    (" SHL[CL] R1, R2, 5", "1: error: [C] is only allowed on ALU instructions"),
+    (" CMP[L] R1, 5", "1: error: CMP takes no modifiers"),
+    (" HALT[L]", "1: error: HALT takes no modifiers"),
+    (" MOVE[M] [L] R1, 5", "1: error: 'MOVE[M] [L]': write all modifiers in one bracket, as MOVE[ML]"),
     ("? HALT", "1: error: bad condition '?'"),
     ("?!! HALT", "1: error: bad condition '?!!'"),
     ("?ZZ HALT", "1: error: bad condition '?ZZ'"),
@@ -253,7 +259,7 @@ CASES: List[Tuple[str, str]] = [
     (" .ASCII_B", "1: error: .ASCII_B takes one quoted string"),
     (" .ASCII_L x'ab'", "1: error: .ASCII_L takes one quoted string"),
     (' .ASCII_L "ab"x', "1: error: text after the string \"ab\": to put \" in a string, quote the string with '"),
-    (" .ORG 0xFFFFFFFF\n MOVE R1, 5\n .ORG 0\n HALT", "4: error: address 0x00000000 is already used by line 2"),
+    (" .ORG 0xFFFFFFFF\n MOVE[L] R1, 5\n .ORG 0\n HALT", "4: error: address 0x00000000 is already used by line 2"),
     # CALL and RET (ISA.md section 10.1)
     (" CALL", "1: error: CALL takes 1 operand, got 0"),
     (" CALL a, b", "1: error: CALL takes 1 operand, got 2"),
@@ -327,8 +333,8 @@ GOOD: List[Tuple[str, str]] = [
     (" .ORG 0x10 + 2\n HALT", "00000012 0c000000\n"),
     (" .RES 1 + 1\n HALT", "00000002 0c000000\n"),
     # A '*' at the end of a word joins it to the next, as a '+' does: 4*3.
-    # MOVE is 0, R1 1<<14, and a constant source 0x30<<7: 00005800.
-    ("x .EQU 3\n MOVE R1, 4* x", "00000000 00005800\n00000001 0000000c\n"),
+    # MOVE is the quick command 8, 0d000000, and R1 1<<17: 0d020000.
+    ("x .EQU 3\n MOVE R1, 4* x", "00000000 0d02000c\n"),
     # JMP 12 at 0 is one word, command 4 with the distance 12-1 = b.
     ("x .EQU 3\n JMP 4* x", "00000000 0c80000b\n"),
     (" .DAT 1 +5", "00000000 00000001\n00000001 00000005\n"),
@@ -414,7 +420,7 @@ WARN: List[Tuple[str, str, str]] = [
      "{src}:1: warning: '*' after '4' starts a comment; a product has no spaces, "
      "as in '4*x'\n"),
     (" MOVE R1, 4 * x",
-     "00000000 00005800\n00000001 00000004\n",
+     "00000000 0d020004\n",
      "{src}:1: warning: '*' after '4' starts a comment; a product has no spaces, "
      "as in '4*x'\n"),
     ("N .EQU 2\n .DAT N * 3",
@@ -597,7 +603,7 @@ def main() -> None:
         # --symbols writes the labels, sorted by address and then by name,
         # but not the anonymous label at 3.
         with open(os.path.join(cli, "sym.nasm"), "w") as f:
-            f.write("a MOVE R1, 1\nb\nc HALT\n: HALT\n.ORG 0x10\nd HALT\n")
+            f.write("a MOVE R1, b\nb\nc HALT\n: HALT\n.ORG 0x10\nd HALT\n")
         p = subprocess.run([sys.executable, NICEASM, "--symbols", "sym.txt", "sym.nasm"], cwd=cli,
                            capture_output=True, text=True)
         with open(os.path.join(cli, "sym.txt")) as f:
@@ -605,7 +611,18 @@ def main() -> None:
         if p.returncode != 0 or got != "00000000 a\n00000002 b\n00000002 c\n00000010 d\n":
             failed += 1
             print("FAIL --symbols sym.txt")
-    total = len(CASES) + len(GOOD) + len(RAW) + len(STDERR) + len(WARN) + len(CLI) + 4
+        # --long writes no quick instruction: MOVE R1, 1 is two words.
+        with open(os.path.join(cli, "long.nasm"), "w") as f:
+            f.write(" MOVE R1, 1\n")
+        for opts, want in ([], "00000000 0d020001\n"), (["--long"], "00000000 00005800\n00000001 00000001\n"):
+            p = subprocess.run([sys.executable, NICEASM] + opts + ["long.nasm"], cwd=cli,
+                               capture_output=True, text=True)
+            with open(os.path.join(cli, "long.bin")) as f:
+                got = f.read()
+            if p.returncode != 0 or got != want:
+                failed += 1
+                print(f"FAIL {' '.join(opts)} long.nasm")
+    total = len(CASES) + len(GOOD) + len(RAW) + len(STDERR) + len(WARN) + len(CLI) + 6
     print(f"PASS errors ({total} cases)" if not failed else f"FAIL errors ({failed} of {total})")
     sys.exit(1 if failed else 0)
 

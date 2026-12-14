@@ -1,15 +1,23 @@
 PYTHON ?= python3
 
-TESTS = count replicate print encoding wrap crlf
+TESTS = count replicate print encoding wrap crlf quick
+
+# The options of a test. The 2004 programs have no quick instructions (ISA.md
+# section 5.4), encoding.nasm has the long form of every operand, and
+# wrap.nasm has an instruction whose constant word wraps to address 0.
+OPTS_count     = --long
+OPTS_replicate = --long
+OPTS_print     = --long
+OPTS_encoding  = --long
+OPTS_wrap      = --long
 
 # Assemble each test/X.nasm and compare with the expected test/X.bin, then run
 # the error tests in test/errors.py and the disassembler tests in test/dis.py.
 test:
-	@for t in $(TESTS); do \
-	  $(PYTHON) niceasm.py -o test/$$t.out test/$$t.nasm || exit 1; \
-	  if cmp -s test/$$t.out test/$$t.bin; then echo "PASS $$t"; \
-	  else echo "FAIL $$t"; diff test/$$t.bin test/$$t.out; exit 1; fi; \
-	done
+	@$(foreach t,$(TESTS),\
+	  $(PYTHON) niceasm.py $(OPTS_$(t)) -o test/$(t).out test/$(t).nasm || exit 1; \
+	  if cmp -s test/$(t).out test/$(t).bin; then echo "PASS $(t)"; \
+	  else echo "FAIL $(t)"; diff test/$(t).bin test/$(t).out; exit 1; fi;)
 	@rm -f test/*.out
 	@$(PYTHON) test/errors.py
 	@$(PYTHON) test/fmt.py

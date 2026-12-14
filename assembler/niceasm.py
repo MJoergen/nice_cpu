@@ -4,12 +4,13 @@
 Implements the assembler syntax in doc/ISA.md section 10 and writes the .bin
 object format of section 10.4: one line per word, "AAAAAAAA WWWWWWWW".
 
-Usage: niceasm.py [-o output.bin] input.nasm
+Usage: niceasm.py [--long] [-o output.bin] input.nasm
 
 Pass 0 collects and checks the .EQU definitions, pass 1 assigns addresses to
 labels, pass 2 emits the words. The size of every statement depends only on
-its operand modes, which depend only on .EQU definitions, so passes 1 and 2
-agree on sizes.
+its operand modes and on its constants without a label, which depend only on
+.EQU definitions, so passes 1 and 2 agree on sizes. An instruction that has a
+quick form, ISA.md section 5.4, is written in it, but with --long or [L].
 """
 
 from __future__ import annotations
@@ -95,8 +96,106 @@ class AsmError(Exception):
     pass
 
 
+# The quick instructions (ISA.md section 5.4): the command, and the word of
+# the instruction that it stands for, with R0 in the place of each register.
+# The register fields are the shifts of Rx and Ry in that word, None where
+# it has no Ry. The shift has its opcode and M bit in the quick word.
+Q_MOVE, Q_CMP, Q_STORE, Q_LOAD, Q_LOADM, Q_TEST = range(8, 14)
+Q_ADD, Q_AND, Q_STOREX, Q_LOADX, Q_SHIFT = range(16, 21)
+QUICK: Dict[int, Tuple[int, int, Optional[int]]] = {
+    Q_MOVE: (0x30 << 7, 14, None),                     # MOVE Rx, c
+    Q_CMP: (1 << 25 | 0x1 << 21 | 0x30, 7, None),      # SUB[M] R0, Rx, c
+    Q_STORE: (0x70 << 14, 7, None),                    # MOVE @c, Rx
+    Q_LOAD: (0x70 << 7, 14, None),                     # MOVE Rx, @c
+    Q_LOADM: (1 << 25 | 0x70 << 7, 14, None),          # MOVE[M] Rx, @c
+    Q_TEST: (1 << 25 | 0xD << 21 | 0x30, 7, None),     # AND[M] R0, Rx, c
+    Q_ADD: (0x3 << 21 | 0x30, 14, 7),                  # ADD Rx, Ry, c
+    Q_AND: (0xD << 21 | 0x30, 14, 7),                  # AND Rx, Ry, c
+    Q_STOREX: (0x70 << 14, 7, 14),                     # MOVE @c[Ry], Rx
+    Q_LOADX: (0x70 << 7, 14, 7),                       # MOVE Rx, @c[Ry]
+    Q_SHIFT: (0x08000000 | 0x30, 14, 7),               # SHL Rx, Ry, n
+}
+
+
+def signed(v: int) -> int:
+    """The 32-bit word v as a signed number."""
+    return v - (MASK + 1) if v >> 31 else v
+
+
+def long_form(word: int) -> Optional[Tuple[int, int]]:
+    """The instruction word and the constant of the instruction that the
+    quick instruction word stands for, or None if it is not a quick one."""
+    if word >> 26 & 3 != 3:
+        return None
+    cmd = word >> 21 & 0x1F
+    if cmd not in QUICK:
+        return None
+    iw, rx, ry = QUICK[cmd]
+    iw |= word & 0xF0000000 | (word >> 17 & 0xF) << rx
+    if ry is None:
+        return iw, ((word & 0x1FFFF ^ 0x10000) - 0x10000) & MASK
+    iw |= (word >> 13 & 0xF) << ry
+    if cmd == Q_SHIFT:
+        return iw | (word >> 8 & 1) << 25 | (word >> 9 & 0xF) << 21, word & 0xFF
+    return iw, ((word & 0x1FFF ^ 0x1000) - 0x1000) & MASK
+
+
+def quick_form(iw: int, c: int) -> Optional[int]:
+    """The quick instruction word that the assembler writes for the
+    instruction word iw with the one constant c, or None if it has none
+    (ISA.md section 10.1). Of two with the same effect it is the one with
+    one register."""
+    dest, s0, s1 = iw >> 14 & 0x7F, iw >> 7 & 0x7F, iw & 0x7F
+    if dest == 0x0F:  # a jump, which a long call counts as two words
+        return None
+    cond = iw & 0xF0000000
+    kind = iw & 0x0FE00000  # the class, C, M, and the opcode
+    v = signed(c)
+
+    def one(cmd: int, rx: int) -> Optional[int]:
+        if not -0x10000 <= v < 0x10000:
+            return None
+        return cond | 0x0C000000 | cmd << 21 | (rx & 0xF) << 17 | v & 0x1FFFF
+
+    def two(cmd: int, rx: int, ry: int, v: int) -> Optional[int]:
+        if not -0x1000 <= v < 0x1000:
+            return None
+        return cond | 0x0C000000 | cmd << 21 | (rx & 0xF) << 17 | (ry & 0xF) << 13 | v & 0x1FFF
+
+    if iw >> 26 & 3 == 2:
+        if dest < 0x10 and s0 < 0x10 and s1 == 0x30 and c < 0x100:
+            return (cond | 0x0C000000 | Q_SHIFT << 21 | dest << 17 | s0 << 13
+                    | (iw >> 21 & 0xF) << 9 | (iw >> 25 & 1) << 8 | c)
+    elif kind in (0, 1 << 25) and s1 == 0:  # MOVE
+        load = kind == 0 and s0 >> 4 == 7
+        if dest < 0x10 and s0 == 0x30 and kind == 0:
+            return one(Q_MOVE, dest)
+        if dest < 0x10 and s0 == 0x70:
+            return one(Q_LOADM if kind else Q_LOAD, dest)
+        if dest < 0x10 and load:
+            return two(Q_LOADX, dest, s0, v)
+        if dest == 0x70 and s0 < 0x10 and kind == 0:
+            return one(Q_STORE, s0)
+        if dest >> 4 == 7 and s0 < 0x10 and kind == 0:
+            return two(Q_STOREX, s0, dest, v)
+    elif s0 < 0x10 and s1 == 0x30:
+        if kind == 1 << 25 | 0x1 << 21 and dest == 0:
+            return one(Q_CMP, s0)
+        if kind == 1 << 25 | 0xD << 21 and dest == 0:
+            return one(Q_TEST, s0)
+        if kind == 0x3 << 21 and dest < 0x10:
+            return two(Q_ADD, dest, s0, v)
+        if kind == 0x1 << 21 and dest < 0x10:  # SUB, as an ADD of -c
+            return two(Q_ADD, dest, s0, -v)
+        if kind == 0xD << 21 and dest < 0x10:
+            return two(Q_AND, dest, s0, v)
+    return None
+
+
 class Assembler:
-    def __init__(self) -> None:
+    def __init__(self, long: bool = False) -> None:
+        self.long = long                               # write no quick instruction
+        self.saw_label = False                         # term() has read a label
         self.equs: Dict[str, str] = {}                 # name -> replacement text
         self.bad_equs: Set[str] = set()                # .EQU names with a reported error
         self.labels: Dict[str, int] = {}               # name -> address
@@ -182,6 +281,7 @@ class Assembler:
 
     def term(self, t: str, done: Dict[str, int]) -> int:
         if t[:1] == ":":
+            self.saw_label = True
             return self.anon(t)
         if t[:1] in QUOTES:
             raise AsmError(f"a string ({t}) is only allowed after .ASCII_L and .ASCII_B")
@@ -207,6 +307,7 @@ class Assembler:
             return 0  # its definition has already been reported
         if t in self.equs:
             return done[t] if t in done else self.equ_value(t)
+        self.saw_label = True
         if t in self.labels:
             return self.labels[t]
         if self.must_know:
@@ -534,7 +635,7 @@ class Assembler:
         m = re.match(r"([^\[]+)(?:\[(.*)\])?$", mtok)
         if not m or m.group(1).upper() not in MNEMONICS:
             if mtok.split("[")[0].upper() in MNEMONICS:
-                raise AsmError(f"'{mtok}': bad modifier, expected [M], [C], or [CM]")
+                raise AsmError(f"'{mtok}': bad modifier, expected [M], [C], [L], or a mix such as [CM]")
             raise AsmError(f"unknown mnemonic '{mtok}'")
         name = m.group(1).upper()
         cls, opcode, nops = MNEMONICS[name]
@@ -546,14 +647,14 @@ class Assembler:
                 raise AsmError(f"'{mtok} {args[0]}': write the modifier without a space, "
                                f"as {mtok}{args[0]}")
             both = m.group(2) + args[0].strip("[]")
-            if both and len(set(both.upper())) == len(both) and set(both.upper()) <= set("MC"):
+            if both and len(set(both.upper())) == len(both) and set(both.upper()) <= set("MCL"):
                 raise AsmError(f"'{mtok} {args[0]}': write all modifiers in one bracket, "
                                f"as {m.group(1)}[{both}]")
             raise AsmError(f"'{mtok} {args[0]}': write each modifier once, in one bracket "
                            f"after the mnemonic")
         mods = (m.group(2) or "").upper()
         if m.group(2) is not None and (not mods or len(set(mods)) != len(mods)
-                                       or set(mods) - set("MC")):
+                                       or set(mods) - set("MCL")):
             raise AsmError(f"'{mtok}': bad modifier")
         if mods and cls in (CTRL, PSEUDO):
             raise AsmError(f"{name} takes no modifiers")
@@ -596,16 +697,24 @@ class Assembler:
             self.emit(iw, line_no)
             return
 
+        self.saw_label = False
         ops = [self.operand(a, i == 0) for i, a in enumerate(args)]
         ops += [(0, None)] * (3 - len(ops))  # unused fields are R0
         if cls == SHIFT:
             iw |= 0x08000000
         iw |= ("C" in mods) << 26 | ("M" in mods) << 25 | opcode << 21
         iw |= ops[0][0] << 14 | ops[1][0] << 7 | ops[2][0]
+        consts = [c for _, c in ops if c is not None]  # in field order dest, s0, s1
+        # The quick form, where no label is in the constant, so that the size
+        # is the same in each pass (ISA.md section 10.1)
+        if len(consts) == 1 and not (self.long or self.saw_label or "L" in mods):
+            quick = quick_form(iw, consts[0])
+            if quick is not None:
+                self.emit(quick, line_no)
+                return
         self.emit(iw, line_no)
-        for _, c in ops:  # constant words in field order dest, s0, s1
-            if c is not None:
-                self.emit(c, line_no)
+        for c in consts:
+            self.emit(c, line_no)
 
     @staticmethod
     def tokenize(text: str) -> Tuple[List[str], List[bool], bool]:
@@ -840,6 +949,8 @@ def main() -> None:
                     help="output file (default: input with .bin extension)")
     ap.add_argument("--symbols", metavar="FILE",
                     help="also write the labels to FILE, one 'address name' line each")
+    ap.add_argument("--long", action="store_true",
+                    help="write no quick instruction: each constant is a word of its own")
     args = ap.parse_args()
 
     out = args.output or os.path.splitext(args.input)[0] + ".bin"
@@ -859,7 +970,7 @@ def main() -> None:
     if lines and lines[0].startswith("\xef\xbb\xbf"):  # UTF-8 byte order mark
         lines[0] = lines[0][3:]
 
-    asm = Assembler()
+    asm = Assembler(args.long)
     errors = asm.run(lines, args.input)
     for n, msg in asm.warnings:
         print(f"{args.input}:{n}: warning: {msg}", file=sys.stderr)

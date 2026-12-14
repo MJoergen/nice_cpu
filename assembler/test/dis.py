@@ -73,6 +73,27 @@ API: List[Tuple[List[Optional[int]], Dict[int, str], Tuple[str, int]]] = [
     ([0x0263C7B0, 0x01], {}, ("ADD[M] R15, R15, 0x1", 2)),
     ([0x0063D80F, 0x01], {}, ("ADD R15, 0x1, R15", 2)),
     ([0x0063C781], {}, ("ADD R15, R15, R1", 1)),
+    # The quick instructions (#252), each as the long one, in one word. The
+    # words are those of quick.nasm.
+    ([0x0D020005], {}, ("MOVE R1, 0x5", 1)),
+    ([0x0D0200FF], {0xFF: "x"}, ("MOVE R1, x", 1)),
+    ([0x0D220005], {}, ("SUB[M] R0, R1, 0x5", 1)),
+    ([0x3D420005], {}, ("?Z MOVE @0x5, R1", 1)),
+    ([0x0D63FF02], {}, ("MOVE R1, @0xffffff02", 1)),
+    ([0x0D820005], {}, ("MOVE[M] R1, @0x5", 1)),
+    ([0x0DA20005], {}, ("AND[M] R0, R1, 0x5", 1)),
+    ([0x0E025FFB], {}, ("ADD R1, R2, 0xfffffffb", 1)),
+    ([0x0E224005], {}, ("AND R1, R2, 0x5", 1)),
+    ([0x0E5DE005], {}, ("MOVE @0x5[R15], R14", 1)),
+    ([0x0E624005], {}, ("MOVE R1, @0x5[R2]", 1)),
+    ([0x0E825FFF], {0xFF: "x"}, ("BPR[M] R1, R2, 0xff", 1)),
+    # Those that niceasm writes as another word: Rx = R15, and Ry = R0
+    ([0x0D1E0005], {}, (".DAT 0x0d1e0005 ; MOVE R15, 0x5 (quick)", 1)),
+    ([0x0E620005], {}, (".DAT 0x0e620005 ; MOVE R1, @0x5 (quick)", 1)),
+    # The commands around them are reserved
+    ([0x0DC00000], {}, (".DAT 0x0dc00000 ; reserved control word", 1)),
+    ([0x0DE00000], {}, (".DAT 0x0de00000 ; reserved control word", 1)),
+    ([0x0EA00000], {}, (".DAT 0x0ea00000 ; reserved control word", 1)),
 ]
 
 # (.bin text, .sym text or None, options, expected stderr, exit status)
@@ -119,17 +140,18 @@ def round_trip(path: str, sym: Optional[str], d: str) -> Optional[str]:
 
 def symbols_of(path: str, d: str) -> Optional[str]:
     """The symbols file of path: its .sym, or one from its .nasm if that
-    assembles to the same words."""
+    assembles to the same words, with --long or without."""
     base = os.path.splitext(path)[0]
     if os.path.exists(base + ".sym"):
         return base + ".sym"
     if not os.path.exists(base + ".nasm"):
         return None
     sym, out = os.path.join(d, "s.sym"), os.path.join(d, "s.bin")
-    r = run([NICEASM, "-o", out, "--symbols", sym, base + ".nasm"])
-    if r.returncode or nicedis.read_bin(out) != nicedis.read_bin(path):
-        return None
-    return sym
+    for opts in [], ["--long"]:
+        r = run([NICEASM, "-o", out, "--symbols", sym, base + ".nasm"] + opts)
+        if not r.returncode and nicedis.read_bin(out) == nicedis.read_bin(path):
+            return sym
+    return None
 
 
 def bin_files() -> List[str]:
@@ -167,7 +189,7 @@ def main() -> None:
             sym = None
             if s is not None and s.endswith(".nasm"):
                 sym = os.path.join(d, "l.sym")
-                run([NICEASM, "-o", os.path.join(d, "l.bin"), "--symbols", sym,
+                run([NICEASM, "--long", "-o", os.path.join(d, "l.bin"), "--symbols", sym,
                      os.path.join(HERE, s)])
             elif s is not None:
                 sym = os.path.join(HERE, s)
@@ -185,7 +207,7 @@ def main() -> None:
                  os.path.join(HERE, "disedge.sym"), "--start", "0x15", "--end", "0x17"])
         want = ("far             .EQU    0x00000040\n"
                 "                .ORG    0x00000015\n"
-                "                MOVE    R1, far         ; far = 0x00000040\n")
+                "                MOVE[L] R1, far         ; far = 0x00000040\n")
         if r.stdout != want:
             print(f"FAIL --start and --end:\n{r.stdout}")
             failed += 1
@@ -222,12 +244,39 @@ def main() -> None:
                 "fn              MOVE    R15, @R13++\n"
                 "far             JMP     fn              ; fn = 0x00000003\n"
                 "                JMP     far             ; far = 0x00000004\n"
-                "                MOVE    R1, 0x3\n")
+                "                MOVE[L] R1, 0x3\n")
         if r.stdout != want:
             print(f"FAIL a target below 16:\n{r.stdout}")
             failed += 1
         else:
             print("PASS a target below 16 has its label")
+
+        # Quick and long instructions with a label (#252). At 0, MOVE R1,
+        # 0x20 is quick, so it keeps its number, with the label in the
+        # comment. At 1 it is long and lab is defined below, so it needs no
+        # [L]. At 3 it has no label, and at 7 one that only an .EQU defines,
+        # so it needs one too, where the MOVE[M] at 5 has no quick form.
+        path, sym = os.path.join(d, "ql.bin"), os.path.join(d, "ql.sym")
+        with open(path, "w") as f:
+            f.write("0 0d020020\n1 00005800\n2 20\n3 00005800\n4 21\n5 02005800\n6 22\n"
+                    "7 00005800\n8 30\n20 0c000000\n")
+        with open(sym, "w") as f:
+            f.write("00000020 lab\n00000030 out\n")
+        r = run([NICEDIS, path, "--symbols", sym])
+        want = ("out             .EQU    0x00000030\n"
+                "                MOVE    R1, 0x20        ; lab = 0x00000020\n"
+                "                MOVE    R1, lab         ; lab = 0x00000020\n"
+                "                MOVE[L] R1, 0x21\n"
+                "                MOVE[M] R1, 0x22\n"
+                "                MOVE[L] R1, out         ; out = 0x00000030\n"
+                "                .ORG    0x00000020\n"
+                "lab             HALT\n")
+        err = round_trip(path, sym, d) or round_trip(path, None, d)
+        if r.stdout != want or err:
+            print(f"FAIL quick and long instructions with a label: {err}\n{r.stdout}")
+            failed += 1
+        else:
+            print("PASS quick and long instructions with a label")
 
         # A file padded by .ALIGN (#234) comes back the same: its word of 0
         # is MOVE R0, R0, and the label after it keeps its address.

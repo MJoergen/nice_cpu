@@ -1,7 +1,7 @@
 far             .EQU    0x00000040
 second          .EQU    0x00000050
                 MOVE    R1, entry_point  ; entry_point = 0x00000010
-low             MOVE    R1, 0x2
+low             MOVE[L] R1, 0x2
                 SHL     R1, entry_point, 0x10  ; entry_point = 0x00000010
                 SHL     R1, entry_point, @entry_point  ; entry_point = 0x00000010
                 .DAT    0x00004124      ; MOVE R1, R2 (s1: R4++)
@@ -14,8 +14,8 @@ start           .DAT    0x0c400021      ; reserved control word
                 .DAT    0x00005800      ; MOVE R1, ? (cut off)
 ; add
                 HALT
-                MOVE    @0x30, R1       ; foo::bar = 0x00000030
-                MOVE    R1, far         ; far = 0x00000040
+                MOVE[L] @0x30, R1       ; foo::bar = 0x00000030
+                MOVE[L] R1, far         ; far = 0x00000040
                 MOVE    R15, second     ; second = 0x00000050
                 .DAT    0x00005800      ; MOVE R1, ? (cut off)
                 .ORG    0x0000001b

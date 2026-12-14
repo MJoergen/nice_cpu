@@ -8,7 +8,7 @@ dependencies beyond the standard library. It implements the assembler syntax in
 
 ## Usage
 
-    ./niceasm.py [-o output.bin] [--symbols output.sym] input.nasm
+    ./niceasm.py [--long] [-o output.bin] [--symbols output.sym] input.nasm
 
 Without `-o`, the output goes to `input.bin`. If that is the input file
 itself, the assembler refuses with a message, as it does if `--symbols`
@@ -20,6 +20,12 @@ warnings as `file:line: warning: message`. No output is written if there
 is an error; a warning does not stop the output. The exit status is 0 on success, 1
 after any error, and 2 for a bad command line, which also prints the usage.
 `-h` prints the usage.
+
+An instruction with a small constant is written as the quick instruction
+of one word, where there is one ([ISA.md §5.4](../doc/ISA.md#54-quick-instructions),
+§10.1). `--long` writes none, so that every constant is a word of its own,
+as if each instruction had an `[L]`. The 2004 examples need it for their
+original words.
 
 ## Output format
 
@@ -67,6 +73,11 @@ The rules of the output:
   "Always" is no condition, and "never" is `?!1`. The conditions of SR
   bits 30 and 31 are `?F0` and `?F1`. Registers are `R0` to
   `R15`, never `SP` or `PC`, which are names that programs define.
+- A quick instruction (ISA.md §5.4) is written as the instruction that it
+  stands for, since `niceasm` makes it a quick one again: `CMP R1, 5` as
+  `SUB[M] R0, R1, 0x5`. An instruction of two words that has a quick form
+  gets an `[L]`, unless its constant is shown as a label of the output,
+  which keeps it long too: `MOVE[L] R1, 0x5`.
 - The one-word `JMP`, `JMPR`, and `CALL` (ISA.md §5.3) are written with
   their target, the address after them plus the distance, so that the
   target can be a label. The other pseudo-instructions are not written,
@@ -74,7 +85,8 @@ The rules of the output:
   (ISA.md §10.1): a jump of two words is `MOVE R15, label`, and
   `ADD R15, R15, c` stays an `ADD`.
 - Words that no instruction of the syntax gives are `.DAT`, with what they
-  would do as a comment. These are the reserved control words (ISA.md
+  would do as a comment. These are the quick instructions that `niceasm`
+  writes as another word, with the destination R15 or with Ry = R0, the reserved control words (ISA.md
   §5.3), and `MOVE`, `DBL`, `DEC`, `NOT`, and `ONE` with an unused field
   that is not R0 (§4.4), constant words included:
   `.DAT 0x00004130, 0x00000005 ; MOVE R1, R2 (s1: 0x5)`.
@@ -101,7 +113,8 @@ skipped:
   label, with the value in the comment: `MOVE R15, loop ; loop =
   0x00000123`. Smaller constants, such as
   the 2 of a call, stay numbers, and so does the count of a SHIFT
-  instruction. The target of a one-word jump or call is always an
+  instruction. In a quick instruction the constant stays a number, with
+  the label in the comment, as a label would make it a long one. The target of a one-word jump or call is always an
   address, so it is shown as its label wherever it lies, also below 16. Of several labels at one
   address, the first one in the file that `niceasm` accepts is shown.
 - A name that `niceasm` does not accept as a label, such as the `::` or `$`
@@ -119,6 +132,8 @@ disassembles the instruction at `addr`, where `read(a)` returns the word
 at `a` or `None`, and returns the text and the number of words it used.
 `symbols` maps addresses to names, which are shown as above but without
 the comment, and may be any names, since nothing reassembles the text.
+There a quick instruction looks like the long one, without an `[L]` on
+either: the number of words tells them apart.
 
 ## Editor support
 
@@ -177,10 +192,17 @@ This section lists what the assembler does beyond it.
 - `JMP`, `JMPR`, and `CALL` with an address are always one word, with the
   distance from the next instruction in bits 20..0 (ISA.md §5.3). A
   target more than 1048576 words back, or more than 1048575 forward, is an
-  error. The size of a statement depends only on its operand modes, so
+  error. The size of a statement depends on no label's value, so
   the assembler never falls back to a longer form: a far target is
   written `MOVE R15, label`, or for a call `ADD @--R13, 2, R15` and
   `MOVE R15, label`.
+- The quick form is chosen by the value of the constant, which is known
+  before any label, also where an `.EQU` name is defined further down. A
+  constant with a label in it, also by an `.EQU` name, as in `end-data`,
+  takes the long form, whatever its value is.
+- `[L]` is accepted on any ALU or SHIFT instruction, with `[M]` and `[C]`
+  in the same bracket, such as `SUB[ML]`. A pseudo-instruction takes no
+  modifier, so the long form of `CMP R1, 5` is `SUB[ML] R0, R1, 5`.
 - An `.EQU` value is a number, an expression, a register, or a complete
   operand such as `@R2`, `R3++`, or `5[R4]`. The name is replaced by its value
   when it is a whole operand, the part after `@`, the register in `--Rx`,
@@ -235,8 +257,9 @@ runs the tests of `nicefmt` and `nicedis`, and checks the layout of every
 | File | What it checks |
 |---|---|
 | `count`, `replicate`, `print` | The 2004 example programs by B. Ulmann ([examples.zip](http://www.vaxman.de/projects/nice/examples.zip)). The `.bin` files are the original `NICE.pm` output and match byte for byte. |
-| `encoding` | Every addressing mode in every field, opcode, alias, condition, control instruction, pseudo-instruction, and directive; three constant words; number spellings and expressions; anonymous labels; register spellings; and `.EQU` chains and operands. The expected output was checked by hand against ISA.md, including the worked example in §11. The comments of the later lines give the derivation. |
-| `wrap` | Address wrap from `0xFFFFFFFF` to 0. |
+| `encoding` | Every addressing mode in every field, opcode, alias, condition, control instruction, pseudo-instruction, and directive; three constant words; number spellings and expressions; anonymous labels; register spellings; and `.EQU` chains and operands. The expected output was checked by hand against ISA.md, including the worked example in §11. The comments of the later lines give the derivation. It is assembled with `--long`. |
+| `quick` | The quick instructions: each command, the ends of each constant, the registers, the conditions, every reason to stay long, and `[L]`. The comments give the words, derived by hand. |
+| `wrap` | Address wrap from `0xFFFFFFFF` to 0, also inside an instruction, with `--long`. |
 | `crlf` | CRLF line endings and a program with no `.ORG`. |
 | `dis.py` | `nicedis`: every `.bin` file of the repository disassembled and reassembled to the same words, without symbols and with them where its `.nasm` file or `.sym` file gives them, and each listing in the layout; the hand-checked listings `count.lst` and `disedge.lst`; `disassemble()`; `--start` and `--end`; and the errors. `disedge.bin` and `disedge.sym` hold the cases no assembled program has: the `.DAT` words, cut-off instructions, a gap, a label inside an instruction, and the names that are not labels. |
 | `errors.py` | One case per error message, including every bug fixed after [the review](../doc/review/assembler-review.md); generated programs such as `.EQU` chains of 1200 names; an empty file and one with no final newline; the exact output for two errors, and for warnings; and the command line: `-o`, a missing file, a directory in place of a file, and bad arguments. |

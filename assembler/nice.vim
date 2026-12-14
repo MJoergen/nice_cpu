@@ -23,8 +23,8 @@ syn keyword niceShift   SHL SHR ROL ROR BPL BPR
 syn keyword niceControl HALT
 syn keyword nicePseudo  CALL RET JMP JMPR CMP TST PUSH POP CLR NOP
 
-" Modifiers: [M], [C], [CM], [MC]
-syn match niceModifier  "\[[CM]\+\]"
+" Modifiers: [M], [C], [L], and several in one, such as [CM]
+syn match niceModifier  "\[[CML]\+\]"
 
 " Conditions: ?Z, ?!C, ?1, and so on
 syn match niceCond      "?!\=\([1XCZNVEIM]\|F[01]\)\>"

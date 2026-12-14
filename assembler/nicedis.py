@@ -68,9 +68,12 @@ class Insn(NamedTuple):
     reserved: bool          # a reserved control word
     cut: bool               # constant words are missing
     target: Optional[int] = None  # the target of a one-word JMP, JMPR, or CALL
+    quick: bool = False     # a quick instruction (ISA.md 5.4)
+    other: bool = False     # a quick one that niceasm writes as another word
+    long: bool = False      # niceasm writes it as a quick one, but for an [L]
 
     def dat(self) -> bool:
-        return self.reserved or self.cut or bool(self.unused)
+        return self.reserved or self.cut or self.other or bool(self.unused)
 
 
 def takes_const(field: int) -> bool:
@@ -97,10 +100,22 @@ def decode(addr: int, read: Reader) -> Insn:
             dist = word & 0x1FFFFF
             target = (addr + 1 + dist - (0x200000 if dist & 0x100000 else 0)) & MASK
             return Insn([word], cond, SHORT_NAMES[cmd], [], [], False, False, target)
+        long = niceasm.long_form(word)
+        if long is not None:  # a quick one: as the instruction it stands for
+            iw, c = long
+            insn = split(iw, lambda n: c)
+            return insn._replace(words=[word], quick=True, long=False,
+                                 other=niceasm.quick_form(iw, c) != word)
         if word & 0x03FFFFFF:  # every other command but HALT is reserved
             return Insn([word], cond, "", [], [], True, False)
         return Insn([word], cond, "HALT", [], [], False, False)
+    return split(word, lambda n: read(addr + n) if addr + n <= MASK else None)
 
+
+def split(word: int, const: Callable[[int], Optional[int]]) -> Insn:
+    """The ALU or SHIFT instruction of an instruction word. const(n) is the
+    constant word n words after it, or None if it is missing."""
+    cond = condition(word)
     shift = word >> 27 & 1
     opcode = word >> 21 & 0xF
     fields = [word >> 14 & 0x7F, word >> 7 & 0x7F, word & 0x7F]
@@ -110,8 +125,7 @@ def decode(addr: int, read: Reader) -> Insn:
     for f in fields:  # constant words in field order dest, s0, s1
         c = None
         if takes_const(f) and not cut:
-            a = addr + len(words)
-            c = read(a) if a <= MASK else None
+            c = const(len(words))
             if c is None:
                 cut = True
             else:
@@ -129,7 +143,14 @@ def decode(addr: int, read: Reader) -> Insn:
     ops = [Operand(f, c, i == 0, bool(shift) and i == 2 and f >> 4 == 3)
            for i, (f, c) in enumerate(zip(fields, consts))]
     unused = [(FIELD_NAMES[i], ops[i]) for i in range(nops, 3) if fields[i]]
-    return Insn(words, cond, name, ops[:nops], unused, False, cut)
+    long = len(words) == 2 and niceasm.quick_form(word, words[1]) is not None
+    return Insn(words, cond, name, ops[:nops], unused, False, cut, long=long)
+
+
+def with_long(insn: Insn) -> Insn:
+    """The instruction with the modifier [L], which keeps its constant word."""
+    name, _, mods = insn.mnemonic.partition("[")
+    return insn._replace(mnemonic=f"{name}[{mods.rstrip(']')}L]")
 
 
 def operand_text(op: Operand, name: Namer) -> str:
@@ -165,6 +186,8 @@ def meaning(insn: Insn) -> str:
     if insn.reserved:
         return "reserved control word"
     text = statement(insn, lambda v: None)
+    if insn.other:
+        text += " (quick)"
     if insn.unused:
         text += " (" + ", ".join(f"{n}: {operand_text(op, lambda v: None)}"
                                  for n, op in insn.unused) + ")"
@@ -181,7 +204,8 @@ def disassemble(addr: int, read: Reader,
     or None if there is none. symbols maps an address to a name, which is
     shown in place of a constant of 16 or more at that address, and of the
     target of a one-word jump or call there; any name will do, since
-    nothing reassembles the text. Returns the text and the number of words
+    nothing reassembles the text. So a quick instruction (ISA.md 5.4) looks
+    like the long one, and only the number of words tells them apart. Returns the text and the number of words
     it used. A .DAT has its meaning as a comment."""
     syms = symbols or {}
     insn = decode(addr, read)
@@ -205,7 +229,20 @@ def valid_names(symbols: List[Tuple[int, str]]) -> Set[str]:
 def listing(words: Mapping[int, int], symbols: List[Tuple[int, str]],
             start: int = 0, end: int = MASK + 1) -> List[str]:
     """The lines of the listing of the words from start to end (exclusive).
-    symbols are (address, name) in the order of the symbols file."""
+    symbols are (address, name) in the order of the symbols file.
+
+    A long instruction that niceasm would write as a quick one gets an [L],
+    but for one whose constant is a label of the listing: niceasm leaves
+    that long. So the labels must be known first, and the listing is made
+    twice."""
+    labels = listing_of(words, symbols, start, end, set())[1]
+    return listing_of(words, symbols, start, end, labels)[0]
+
+
+def listing_of(words: Mapping[int, int], symbols: List[Tuple[int, str]],
+               start: int, end: int, kept: Set[str]) -> Tuple[List[str], Set[str]]:
+    """The lines of listing(), where kept are the labels that it defines,
+    and those that it did define."""
     good = valid_names(symbols)
     at: Dict[int, List[str]] = {}
     where: Dict[str, int] = {}  # the address of each good name
@@ -222,18 +259,22 @@ def listing(words: Mapping[int, int], symbols: List[Tuple[int, str]],
 
     used: Set[str] = set()
     defined: Set[str] = set()
+    named: Set[str] = set()  # the labels in the operands of this instruction
     notes: List[str] = []
 
-    def name(v: int) -> Optional[str]:
-        """The label for the constant or the target v, noting it for the
-        comment."""
+    def note(v: int) -> None:
+        """Notes the label for the constant or the target v for the comment."""
         n = shown(v)
-        if n is None:
+        if n is not None:
+            notes.append(f"{n} = 0x{v:08x}")
+
+    def name(v: int) -> Optional[str]:
+        """The label for v in an operand, noting it for the comment."""
+        note(v)
+        n = shown(v)
+        if n is None or n not in good:
             return None
-        notes.append(f"{n} = 0x{v:08x}")
-        if n not in good:
-            return None
-        used.add(n)
+        named.add(n)
         return n
 
     body: List[str] = []
@@ -258,10 +299,16 @@ def listing(words: Mapping[int, int], symbols: List[Tuple[int, str]],
         limit = min(starts[k], end) if k < len(starts) else end
         insn = decode(addr, lambda a: words.get(a) if a < limit else None)
         notes.clear()
+        named.clear()
         if insn.dat():
             text = f"{dat(insn.words)} ; {meaning(insn)}"
         else:
-            text = statement(insn, name)
+            # A label in the constant of a quick instruction would make it a
+            # long one, so the label is in the comment only.
+            text = statement(insn, note if insn.quick else name)
+            if insn.long and not named & kept:
+                text = statement(with_long(insn), name)
+            used |= named
             if notes:
                 text += " ; " + ", ".join(dict.fromkeys(notes))  # each once, in order
         body += nicefmt.format_line(f"{label} {text}" if label else f" {text}")
@@ -271,7 +318,7 @@ def listing(words: Mapping[int, int], symbols: List[Tuple[int, str]],
     # The labels used but not defined: outside the range, or where no word is.
     head = [line for n in sorted(used - defined, key=lambda n: (where[n], n))
             for line in nicefmt.format_line(f"{n} .EQU 0x{where[n]:08x}")]
-    return head + body
+    return head + body, defined
 
 
 # -- Files -------------------------------------------------------------------

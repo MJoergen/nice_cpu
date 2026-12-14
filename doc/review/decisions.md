@@ -793,3 +793,10 @@ proposed again. The open items are the
     to look at the sprites' memory at each frame.
   - A board's line buffers hold only the sprite in front, so it would
     miss a sprite behind another that touches the foreground.
+- **`make test` in a tree without git** (#253), such as the source archive
+  of a release. All but four of its checks pass there: the layout of the
+  `.nasm` files, the round trips of `nicedis`, the references of the
+  documents, and the mode of the `.wasm` files. Those guard the
+  repository for who changes it, who has a checkout. They would need a
+  list of the files with no git, and a run of the whole suite in an
+  unpacked archive to keep it right.

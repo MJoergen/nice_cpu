@@ -112,10 +112,12 @@ NOTE = "OPM_WRITE       .EQU    0xFFFFFF08\n" + "".join(
 
 
 def assemble(tmp: str, name: str, text: str) -> str:
+    """NAME.bin of text, in the long forms (--long), as the checks count its
+    words by hand."""
     src = os.path.join(tmp, name + ".nasm")
     with open(src, "w") as f:
         f.write(text)
-    subprocess.run([sys.executable, NICEASM, src], check=True)
+    subprocess.run([sys.executable, NICEASM, "--long", src], check=True)
     return os.path.join(tmp, name + ".bin")
 
 

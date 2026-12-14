@@ -31,6 +31,7 @@ The sources are listed in [REFERENCES.md](REFERENCES.md). Where they disagree, t
   - [5.1 ALU instructions (bit 27 = 0)](#51-alu-instructions-bit-27--0)
   - [5.2 SHIFT instructions (bits 27..26 = 10)](#52-shift-instructions-bits-2726--10)
   - [5.3 Control instructions (bits 27..26 = 11)](#53-control-instructions-bits-2726--11)
+  - [5.4 Quick instructions](#54-quick-instructions)
 - [6. Flags](#6-flags)
 - [7. No interrupts](#7-no-interrupts)
 - [8. Reset, memory, and I/O](#8-reset-memory-and-io)
@@ -109,18 +110,22 @@ Every instruction is one **instruction word**, followed by zero to three **const
 | ALU | NEG | SEL | 0 | C | M | opcode | dest | s0 | s1 |
 | SHIFT | NEG | SEL | 1 | 0 | M | opcode | dest | s0 | s1 |
 
-Control instructions divide the bits below the class differently:
+Control and quick instructions divide the bits below the class differently:
 
 | Bits | 31 | 30..28 | 27 | 26 | 25..21 | 20..0 |
 |---|---|---|---|---|---|---|
 | Control | NEG | SEL | 1 | 1 | command | d, or 0 |
+| Quick, one register | NEG | SEL | 1 | 1 | command | Rx in 20..17, c in 16..0 |
+| Quick, two registers | NEG | SEL | 1 | 1 | command | Rx in 20..17, Ry in 16..13, c in 12..0 |
+| Quick shift | NEG | SEL | 1 | 1 | command | Rx in 20..17, Ry in 16..13, opcode in 12..9, M in 8, n in 7..0 |
 
 - **NEG, SEL**: the condition (§3).
-- **Bits 27..26** select the class: `0x` ALU, `10` SHIFT, `11` control.
+- **Bits 27..26** select the class: `0x` ALU, `10` SHIFT, `11` control. The commands 8 to 13 and 16 to 20 of the control class are the quick instructions (§5.4). In this document, "control instruction" means one with another command.
 - **C** (ALU only): use the C flag as carry or borrow input (§5.1).
 - **M**: update the flags from the result (§6).
 - **dest, s0, s1**: the three operand fields (§4).
 - **command, d**: the control instruction, and for a jump or a call its distance d, a signed 21-bit number (§5.3).
+- **Rx, Ry, c, n**: the registers and the constant of a quick instruction (§5.4).
 
 The all-zero word is `MOVE R0, R0` with condition "always", so it does nothing. It is the canonical NOP, and the assembler writes it for `NOP` (§10.1).
 
@@ -134,7 +139,7 @@ For source operands, bit 6 of the field (mode bit 2) means "the operand is in me
 
 ### 2.3 Constant words
 
-A field whose mode ends in `11` (modes 011 and 111) takes one constant word. Constant words follow the instruction word in **field order: dest, s0, s1**. Only the fields that use a constant take a word. Control instructions (§5) take none.
+A field whose mode ends in `11` (modes 011 and 111) takes one constant word. Constant words follow the instruction word in **field order: dest, s0, s1**. Only the fields that use a constant take a word. Control instructions (§5.3) and quick instructions (§5.4) take none.
 
 Example: `ADD @0x40, R1, 7` is three words: the instruction word, `0x00000040` (dest) and `0x00000007` (s1).
 
@@ -159,7 +164,7 @@ The condition is tested against SR as it was before the instruction started.
 
 In this document, "the M bit" always means instruction bit 25 (modify flags). The assembler also accepts the older names of SR bits 30 and 31 (Appendix B), with their `!` forms: `?E` and `?M` for `?F0`, and `?I` for `?F1`.
 
-A skipped instruction still consumes its constant words (a control instruction has none), so PC moves past the whole instruction. A skipped instruction has no other effect: it reads no operand from memory, writes nothing, applies no increments or decrements, and changes no flags.
+A skipped instruction still consumes its constant words (a control or a quick instruction has none), so PC moves past the whole instruction. A skipped instruction has no other effect: it reads no operand from memory, writes nothing, applies no increments or decrements, and changes no flags.
 
 ## 4. Addressing modes
 
@@ -178,7 +183,7 @@ A skipped instruction still consumes its constant words (a control instruction h
 | 110 | `@Rx++` | mem[Rx] | Rx ← Rx + 1 afterwards |
 | 111 | `@c[Rx]`, or `@c` for `@c[R0]` | mem[Rx + c] | |
 
-Mode 011 with R0 is how an immediate constant is written: `MOVE R1, 5`.
+Mode 011 with R0 is how an immediate constant is written: `ADD @R1, @R1, 5`. The most common instructions with one small constant also have a form of one word, with the constant in the instruction word (§5.4).
 
 ### 4.2 Destination operand (dest)
 
@@ -202,7 +207,7 @@ In modes 001 and 010 the write of r and the decrement or increment are two write
 ### 4.3 Special registers in operands
 
 - **R0** reads as 0 in every mode, at every point within an instruction. Writes to R0 and side effects on R0 are discarded. So `--R0` and `R0++` read 0; `@R0`, `@--R0`, and `@R0++` all address word 0, as source or destination; and `c[R0]` is c.
-- **R15** read as an operand gives the address of the **next instruction**, after all of this instruction's constant words. The exception is when an earlier operand of the same instruction has already changed R15 with a side effect.
+- **R15** read as an operand gives the address of the **next instruction**, after all of this instruction's constant words, so after the one word of a quick instruction. The exception is when an earlier operand of the same instruction has already changed R15 with a side effect.
 - **R15** is an ordinary register in every mode. Any write to it is a jump, including a side effect such as `R15++`. If one instruction writes R15 more than once, the last write in the order of §5 wins.
 - **R14 bit 24** reads as 1 at every point within an instruction. Every write to R14, a side effect included, sets bit 24 to 1. So after reset (R14 = `0x01000000`), `MOVE R1, --R14` sets R14 and R1 to `0x01FFFFFF`, and `@--R14` addresses word `0x01FFFFFF`.
 - **R14** written as a register-direct destination (modes 000, 001, and 010) takes the written value, except that bit 24 stays 1. The flag update is skipped in that case (§6).
@@ -216,9 +221,9 @@ Some operations ignore an operand: `MOVE`, `DBL`, `DEC`, and `NOT` ignore s1, an
 An instruction runs in this order:
 
 1. **Fetch.** IW ← mem[PC], then PC ← PC + 1.
-2. **Constants.** For ALU and SHIFT instructions, take one constant word for each field whose mode ends in `11`, in the order dest, s0, s1. For each: c ← mem[PC], then PC ← PC + 1. Control instructions take no constant words, so for them PC is now the address of the next instruction.
+2. **Constants.** For ALU and SHIFT instructions, take one constant word for each field whose mode ends in `11`, in the order dest, s0, s1. For each: c ← mem[PC], then PC ← PC + 1. Control and quick instructions take no constant words, so for them PC is now the address of the next instruction.
 3. **Condition.** If the condition (§3) is false, the instruction ends here.
-4. **Control.** If the instruction is in the control class, run the command (§5.3) and end.
+4. **Control.** If it is a control instruction, run the command (§5.3) and end. A quick instruction runs the steps below as the instruction that it stands for (§5.4).
 5. **Sources.** Evaluate s0, then s1 (§4.1), including their side effects. Each step sees the registers as earlier steps left them.
 6. **Operation.** Compute the result r, plus carry and overflow (§5.1–§5.3).
 7. **Destination.** Write r and apply the destination's side effect exactly as §4.2 specifies for its mode, starting from the registers as step 5 left them.
@@ -327,7 +332,8 @@ Arithmetic shift right is two instructions: `C<0[M] R0, Rx, 1` copies the sign b
 | 00100 | `JMP` | `0x0C800000` + d | PC ← PC + d. |
 | 00101 | `JMPR` | `0x0CA00000` + d | PC ← PC + d, as `JMP`. |
 | 00110 | `CALL` | `0x0CC00000` + d | R13 ← R13 − 1, then mem[R13] ← PC, then PC ← PC + d. |
-| 00001–00011, 00111–11111 | | | Reserved. Executing one halts the processor. |
+| 01000–01101, 10000–10100 | | | The quick instructions (§5.4). |
+| 00001–00011, 00111, 01110, 01111, 10101–11111 | | | Reserved. Executing one halts the processor. |
 
 For `JMP`, `JMPR`, and `CALL`, bits 20..0 hold d, a signed distance of 21 bits in two's complement, sign-extended to 32 bits. So the "+ d" of the table puts the low 21 bits of d into the word: `JMP` with d = −1 is `0x0C9FFFFF`. PC is the address of the next instruction, the word after this one (step 2 of §5), so d = 0 goes on to the next instruction, and d = −1 jumps to the instruction itself. The sum wraps modulo 2³². So a jump or a call reaches 2²⁰ words back and 2²⁰ − 1 words forward from the next instruction. A farther target, and a target in a register or in memory, take the long forms of §9.
 
@@ -339,6 +345,38 @@ For `HALT`, bits 20..0 must be 0. An instruction that breaks this is reserved an
 The condition field applies, so `?Z HALT` halts only when Z = 1. This includes reserved words: a reserved control word whose condition is false is skipped like any other instruction and does not halt the processor.
 
 Control instructions have no M bit and never change SR. `JMP` and `JMPR` change only R15, and `CALL` only R13, R15, and one word of memory.
+
+### 5.4 Quick instructions
+
+A quick instruction is the short form of an ALU or SHIFT instruction with one constant: one word, with the constant in the instruction word. It has a command of the control class.
+
+| Command (bits 25..21) | Encoding (with condition "always") | Stands for |
+|---|---|---|
+| 01000 | `0x0D000000` + Rx, c | `MOVE Rx, c` |
+| 01001 | `0x0D200000` + Rx, c | `SUB[M] R0, Rx, c`, which is `CMP Rx, c` (§10.1) |
+| 01010 | `0x0D400000` + Rx, c | `MOVE @c, Rx` |
+| 01011 | `0x0D600000` + Rx, c | `MOVE Rx, @c` |
+| 01100 | `0x0D800000` + Rx, c | `MOVE[M] Rx, @c` |
+| 01101 | `0x0DA00000` + Rx, c | `AND[M] R0, Rx, c` |
+| 10000 | `0x0E000000` + Rx, Ry, c | `ADD Rx, Ry, c` |
+| 10001 | `0x0E200000` + Rx, Ry, c | `AND Rx, Ry, c` |
+| 10010 | `0x0E400000` + Rx, Ry, c | `MOVE @c[Ry], Rx` |
+| 10011 | `0x0E600000` + Rx, Ry, c | `MOVE Rx, @c[Ry]` |
+| 10100 | `0x0E800000` + Rx, Ry, opcode, M, n | The shift of §5.2 with that opcode and that M bit: dest is `Rx`, s0 is `Ry`, and s1 is the constant n |
+
+The fields are those of §2.1:
+
+- Rx is in bits 20..17, and Ry, where the instruction has one, in bits 16..13.
+- With one register, c is bits 16..0, a signed number of 17 bits, −65536 to 65535. As an address it reaches the first and the last 2¹⁶ words of the memory, and so the I/O range.
+- With two registers, c is bits 12..0, a signed number of 13 bits, −4096 to 4095.
+- c is in two's complement and is sign-extended to 32 bits.
+- A shift has its opcode in bits 12..9, M in bit 8, and its count n in bits 7..0, an unsigned number, 0 to 255.
+
+For example, `MOVE R1, 5` is `0x0D020005`, `ADD R2, R3, -1` is `0x0E047FFF`, and `SHL R1, R2, 4` is `0x0E824004`.
+
+**A quick instruction runs as the instruction that it stands for**, with the extended constant in place of the constant word. So §4, §5.1, §5.2, §6, and §8.2 say what it does: the special registers, the flags, and the data accesses are the same. Only its length differs, so R15 reads as the address of the word after it. Every register may be Rx or Ry: with Rx = R15, `MOVE Rx, c` is a jump.
+
+The long form with a constant word stays an instruction of its own, for every constant. Two quick instructions with the same effect, such as `MOVE Rx, @c` and `MOVE Rx, @c[Ry]` with Ry = R0, are both defined.
 
 ## 6. Flags
 
@@ -354,7 +392,7 @@ If M = 1, and the destination is not R14 in a register-direct mode (000, 001, or
 
 The flags are computed from the result r of the operation, not from the value stored by a `Rx++` or `Rx--` destination.
 
-If M = 0, the flags do not change. This holds for every instruction, shifts included. Control instructions (§5.3) have no M bit and never change the flags.
+If M = 0, the flags do not change. This holds for every instruction, shifts included. Control instructions (§5.3) have no M bit and never change the flags. A quick instruction (§5.4) has the M bit of the instruction that it stands for.
 
 ## 7. No interrupts
 
@@ -400,7 +438,7 @@ Memory accesses are of two kinds. **Instruction fetches** read the instruction w
 2. Read s0 if its mode is 100–111, then s1 if its mode is 100–111. This applies even when the operation ignores the operand (§4.4). So `ADD R1, @R2, @R2` reads mem[R2] twice, and a `MOVE` whose unused s1 field holds `@R3` also reads mem[R3].
 3. Write the destination if its mode is 011–111. The destination is never read.
 
-`CALL` makes one data access: the write of the return address to mem[R13], after the decrement (§5.3). The other control instructions make none.
+`CALL` makes one data access: the write of the return address to mem[R13], after the decrement (§5.3). The other control instructions make none. A quick instruction makes those of the instruction that it stands for (§5.4).
 
 **Instruction fetches are not ordered.** The processor may fetch instruction words and constant words early, more than once, or for instructions that never run. It may do so in any order relative to data accesses. Only the result is defined: each instruction runs with the words that memory held when the instructions before it had completed. This lets a pipelined processor fetch ahead, and lets instruction fetches and data accesses use separate buses.
 
@@ -430,7 +468,7 @@ R13 is the stack pointer, SP. The stack grows down, and SP points at the last it
 
 The one-word `CALL` reaches 2²⁰ words either way, and the long form any address. The long form works because PC reads as the address after `ADD`'s constant word, which is the start of the 2-word `MOVE PC, routine`. Adding 2 gives the address after the `MOVE`. Both push the address of the word after the call, so `RET` returns from either.
 
-The constant is the size of the `MOVE` in words. A call through a register, `MOVE PC, Rx`, is one word, so it pushes with `ADD @--SP, 1, PC`. The assembler writes `CALL target` and `RET` for these (§10.1), and the push and pop for `PUSH x` and `POP x`.
+The constant is the size of the `MOVE` in words. The assembler writes an instruction with the destination R15 in its long form (§10.1), so a number as the target counts 2 as well. A call through a register, `MOVE PC, Rx`, is one word, so it pushes with `ADD @--SP, 1, PC`. The assembler writes `CALL target` and `RET` for these (§10.1), and the push and pop for `PUSH x` and `POP x`.
 
 ### 9.2 Jumps and comparisons
 
@@ -475,15 +513,21 @@ This follows the 2004 assembler in `NICE.pm`, with a few changes listed in Appen
       :               SUB[M]  R1, R1, 1
               ?!Z     JMP     :-              ; back to the SUB
 - **Conditions.** `?cond` is one of the condition codes in §3, such as `?Z` or `?!C`. Without one, the instruction is unconditional. `?E` and `?M` are accepted as aliases for `?F0`, and `?I` for `?F1`, each with its `!` form.
-- **Modifiers.** `[M]` sets the M bit and `[C]` sets the C bit. `[CM]` and `[MC]` set both. `[C]` is accepted only on ALU instructions.
+- **Modifiers.** `[M]` sets the M bit and `[C]` sets the C bit. `[L]` keeps the long form of an instruction, with its constant word, where it has a quick form (below), and changes nothing elsewhere. One bracket holds them all, in any order, such as `[CM]` or `[ML]`. `[C]` is accepted only on ALU instructions, and `[L]` on ALU and SHIFT instructions.
 - **Operand counts.** The assembler expects exactly the operands the instruction uses:
   - `ONE` takes dest only.
   - `MOVE`, `DBL`, `DEC`, and `NOT` take dest and s0.
   - The other ALU and SHIFT instructions take dest, s0, and s1.
   - `HALT` takes none.
   - `JMP`, `JMPR`, and `CALL` take one, the target.
+- **Quick instructions.** The assembler writes the quick form (§5.4) of an instruction by itself, wherever there is one. `MOVE R1, 5` is one word, and `MOVE R1, 0x12345678` two. It does so if all of this holds:
+  - The instruction is, with its modifiers, one of the table of §5.4, or `SUB Rx, Ry, c`, which it writes as `ADD Rx, Ry, -c`, the same without `[M]` and `[C]`. The pseudo-instructions below count as what they assemble to.
+  - The constant fits, as a 32-bit word that is read as a signed number, or as an unsigned one for a shift.
+  - No label, named or anonymous, is in the constant, nor in an `.EQU` name that it uses. The size of a statement would depend on the label's value, and so on the sizes of the statements before it.
+  - The destination is not the register R15. A jump keeps its length, as a long call counts the words of its `MOVE` (§9.1), and a pipelined processor may resolve it earlier.
+  - The instruction has no `[L]`, and niceasm no option `--long`.
 - **No interrupt instructions.** `RTI`, `INT`, and `WAIT` are not mnemonics, as NICE has no interrupts (§7). The assembler rejects each of them with an error where a mnemonic stands, and none can be a label or an `.EQU` name, so an old source that uses them does not assemble by accident.
-- **Jumps and calls to an address.** `JMP target`, `JMPR target`, and `CALL target`, where target is an address expression (§10.2), such as a label, a number, or `:-`, assemble as the one-word instruction of §5.3, with d = target − next, where next is the address of the word after it. They are always one word: the size of a statement depends only on its operand modes, never on the value of a label. `.ALIGN` (§10.3) is the one exception, whose size depends on its own address, and so on the statements before it, but on no label. A target out of reach, with d outside −2²⁰ to 2²⁰ − 1, is an error, and the source then writes the long form: `MOVE R15, target`, or `ADD @--R13, 2, R15` and `MOVE R15, target` for a call. A condition applies as usual, and none takes a modifier.
+- **Jumps and calls to an address.** `JMP target`, `JMPR target`, and `CALL target`, where target is an address expression (§10.2), such as a label, a number, or `:-`, assemble as the one-word instruction of §5.3, with d = target − next, where next is the address of the word after it. They are always one word: the size of a statement depends only on its operand modes and on constants without a label, never on the value of a label. `.ALIGN` (§10.3) is the one exception, whose size depends on its own address, and so on the statements before it, but on no label. A target out of reach, with d outside −2²⁰ to 2²⁰ − 1, is an error, and the source then writes the long form: `MOVE R15, target`, or `ADD @--R13, 2, R15` and `MOVE R15, target` for a call. A condition applies as usual, and none takes a modifier.
 - **Pseudo-instructions.** `CALL target` with a register or memory operand assembles as `ADD @--R13, n, R15` followed by `MOVE R15, target`, where n is the size of the `MOVE` in words: 2 when target has a constant word, else 1. `RET` assembles as `MOVE R15, @R13++`. These are the call and return of §9.1, so R13 is the stack pointer. A condition applies to every instruction of the expansion: `?Z CALL @vector` calls only when Z is set, since `ADD` without `[M]` leaves the flags for the `MOVE`. Neither takes a modifier. `CALL`, `JMP`, `JMPR`, and `RET` are mnemonics, so none can be a label or an `.EQU` name.
 - **One-instruction pseudo-instructions.** These are the other idioms of §9 and two common moves, each one instruction:
 
@@ -497,7 +541,7 @@ This follows the 2004 assembler in `NICE.pm`, with a few changes listed in Appen
   | `CLR x` | `MOVE x, R0` |
   | `NOP` | `MOVE R0, R0` |
 
-  `CLR x` is one word, where `MOVE x, 0` takes a constant word for the 0. The operands are checked as those of the instruction, so `JMP R2--` is an error. A condition applies as usual. None takes a modifier: `CMP` and `TST` set the flags because `[M]` is part of what they mean. All are mnemonics, so none can be a label or an `.EQU` name.
+  `CLR x` needs no constant, so it is one word where `MOVE x, 0` takes a constant word for the 0, as in `MOVE @R1, 0`. The operands are checked as those of the instruction, so `JMP R2--` is an error. A condition applies as usual. None takes a modifier: `CMP` and `TST` set the flags because `[M]` is part of what they mean. All are mnemonics, so none can be a label or an `.EQU` name.
 - **`JMP` or `JMPR`.** They assemble to the same jump but for the command, and run the same. A pipelined core may predict a backward `JMPR` with a condition taken, and predicts no `JMP` (§5.3). So `JMPR` suits the back edge of a loop that is mostly taken, and `JMP` the rest. The target of `JMPR` is always an address expression: a register or memory operand, such as `JMPR R3` or `JMPR @x`, is an error.
 
       :               SUB[M]  R1, R1, 1
@@ -576,7 +620,7 @@ It executes as follows:
 |---|---|---|---|
 | 0, C | M | 0000–1111 | `MOVE SUB MDBL ADD DBL DEC NOT NOR IAND NAND XOR IOR XNOR AND ONE OR` |
 | 10 | M | 0000–1111 | `0<0 0<1 0<C C<0 C<1 C<C <<< C<< 0>0 1>0 C>0 0>C 1>C C>C >>> >>C` |
-| 11 | command, bits 25..21 | | `HALT` (0), `JMP` (4), `JMPR` (5), `CALL` (6), reserved (1–3, 7–31) |
+| 11 | command, bits 25..21 | | `HALT` (0), `JMP` (4), `JMPR` (5), `CALL` (6), the quick instructions (8–13, 16–20, §5.4), reserved (1–3, 7, 14, 15, 21–31) |
 
 ## Appendix B: Departures from the sources
 
@@ -588,8 +632,9 @@ It executes as follows:
 | Order of constant words | dest, s0, s1 (emulator and its binaries) | 1997 article: s1, s2, dest |
 | R15 as an operand | Address of the next instruction (1999 article, emulator, QNICE) | 1997 article: the current instruction |
 | Interrupts | None: no interrupt request, `INT`, `RTI`, or `WAIT` (§7) | Articles and web page: a maskable interrupt and an NMI, with R13 receiving the return address. QNICE has interrupts, `INT`, and `RTI`. |
-| HALT encoding space | Control group with `HALT`, `JMP`, `JMPR`, and `CALL`; the other commands are reserved and halt (§5.3) | Web page: spare bits "have no meaning and should be zero" |
+| HALT encoding space | Control group with `HALT`, `JMP`, `JMPR`, `CALL`, and the quick instructions; the other commands are reserved and halt (§5.3) | Web page: spare bits "have no meaning and should be zero" |
 | Jumps and calls in one word | `JMP`, `JMPR`, and `CALL` in the control class, with a signed distance of 21 bits in the instruction word (§5.3) | Not in the sources, where a jump is a `MOVE` or an `ADD` to PC with a constant word, and a call is two instructions |
+| A constant in the instruction word | The quick instructions, eleven commands of the control class that stand for an ALU or SHIFT instruction with a constant of 17, 13, or 8 bits (§5.4) | Not in the sources, where every constant is a word of its own |
 | R13 | The stack pointer of the one-word `CALL` (§1.2, §5.3) | The sources give R13 no meaning in hardware. QNICE's `ASUB` and `RSUB` push through its R13 the same way. |
 | Carry input to `SUB` | Subtracts C (borrow) | 1997 article: every arithmetic op adds C. The emulator subtracts it, as here. |
 | `MOVE`, `DEC` with the C bit | C bit ignored (emulator) | 1997 article: adds C |

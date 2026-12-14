@@ -290,7 +290,7 @@ proposed again. The open items are the
   `float_fpu.nasm` (487, only if the program calls it), so a split
   would save a few hundred words at most, about 1% of the board's
   monitor. The full split needed #66. A program that prints no floats
-  saves 2592 words with `iprintf` in place of `printf` (runtime/README.md).
+  saves 2108 words with `iprintf` in place of `printf` (runtime/README.md).
 - **A step counter on the debug link** (#147), so that a host can tell
   that a step ran when both its `k` and its `p` were lost. The cycle
   counter already tells it: it counts every step, and stops at the pause
@@ -378,6 +378,25 @@ proposed again. The open items are the
 - **No early redirect for the long forms** (#192), `MOVE PC, label` and
   `ADD PC, PC, offset`, now that the one-word forms have it. It saved
   81 LUTs of the pipelined core, and gained no slack.
+- **Four constants in the source encodings that repeat R0** (idea 2 of
+  #252): `--R0`, `R0++`, `@--R0`, and `@R0++` as 1, 2, 4, and 8. After
+  the quick instructions (ISA.md §5.4) they would save 81 words of
+  BASIC's image in NiceMonMEGA65 and 95 of the monitor's, where the
+  quick ones save 2464 and 1419. They would end the rule that R0 reads
+  as 0 in every mode, and change what encodings do that are defined
+  today, where the quick instructions use reserved commands.
+- **A short constant in destination mode 011** (#252), which is an alias
+  of mode 111: the destination a register, and the field of s1 a signed
+  constant of 7 bits, for any operation. It saves about half of what the
+  quick instructions save, with 21 LUTs in place of 114, and it has no
+  absolute address. It is the fallback that needs no command.
+- **Five more quick instructions** (#252): `ADD`, `AND`, `OR`, and `XOR
+  Rx, Rx, c` with 17 bits, and `OR Rx, Ry, c`. After the eleven, they
+  save 42 words of BASIC's image and 30 of the monitor's.
+- **The quick form by the value of a label** (#252). The size of a
+  statement would depend on the sizes of the statements before it, so a
+  constant with a label keeps its word, 174 words of BASIC's image and
+  78 of the monitor's (ISA.md §10.1).
 - **The interrupt sweeps in shares, and CI's `hdl` job as a matrix over
   the cores** (#196), to shorten `make -C hdl test`, which the sweeps of
   `hazard.bin` bounded. The sweeps went with the interrupts, and the

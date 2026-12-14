@@ -72,9 +72,10 @@ def check(name: str, ok: bool, detail: str = "") -> bool:
 
 
 def assemble(name: str, out_dir: str) -> tuple[str, dict[str, int]]:
-    """test/NAME.nasm assembled into out_dir, and its labels."""
+    """test/NAME.nasm assembled into out_dir, and its labels. The checks
+    count its words by hand, with one for each constant (--long)."""
     base = os.path.join(out_dir, name)
-    subprocess.run([sys.executable, NICEASM, "-o", base + ".bin",
+    subprocess.run([sys.executable, NICEASM, "--long", "-o", base + ".bin",
                     "--symbols", base + ".sym",
                     os.path.join(HERE, name + ".nasm")], check=True)
     with open(base + ".sym") as f:

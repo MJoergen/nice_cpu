@@ -1624,3 +1624,48 @@ left the `.bin` file to the assembler, so a file that could not be
 written was the assembler's error. #246 gave it `--entries`,
 `--export`, and `--limit`, which write that start-up code, and made it
 write the `.bin` file itself.
+
+## Quick instructions
+
+Until V3.5, a constant that an instruction used was a word of its own
+behind the instruction word, whatever its value, so `MOVE R1, 5` and
+`SHL R1, R1, 2` were two words. Only a jump or a call to an address had
+its distance in the instruction word. Two ideas to shorten the rest came
+up in #252: a set of short forms in the reserved commands of the control
+class, and a short constant in an operand field. The first became the
+quick instructions of ISA.md §5.4, eleven commands, and
+[review/decisions.md](review/decisions.md) says why not the second, nor
+more of the first. A binary from before runs unchanged, as the commands
+were reserved, and a binary of V3.5 halts at its first quick instruction
+on an emulator or a core from before.
+
+The assembler writes the short form by itself where it fits, but not for
+a constant with a label in it, since the size of a statement never
+depends on the value of a label. Tests whose addresses, traces, or cycles
+were worked out by hand with two words for each constant are assembled
+with `--long`, which keeps the long forms. The random programs of `hdl/`
+moved from `0x10000` to `0x8000`, so that a quick instruction with a
+constant of 17 bits can load an address in them.
+
+The module of `bench.c` took 9690 words before and 7881 after, 19%
+fewer, that of CoreMark 24702 and 20353, 18% fewer, and
+`translator/test/safe.zig` 4920 and 4237, 14% fewer. The float library
+went from 487 words to 298. The words per instruction that ran fell from
+1.67 to 1.27 in `bench.c`, and from 1.50 to 1.35 in `hand.nasm`.
+
+On the pipelined core, which fetches two words in a cycle, the cycles
+hardly moved: `bench.c` took 2315385 cycles before and 2310356 after,
+0.2% fewer, and `hand.nasm` 1239255 and 1240241, 0.1% more. Dhrystone
+took 2249 cycles a run before and 2243 after, and CoreMark 1053968
+cycles an iteration before and 1047822 after. The multi-cycle core, which
+reads a constant word in a fetch of its own, gained: `bench.c` took
+17770110 cycles before and 15732252 after, 11% fewer, `hand.nasm`
+5323932 and 5106972, Dhrystone 16276 and 14605 a run, and CoreMark
+7414177 and 6562033 an iteration.
+
+The medians of `make timing-spread` in the `default` flow were 0.210 ns
+on the core's own paths, 2.434 ns at the inputs, and 3.054 ns at the
+outputs before, with 7178 LUTs and 3212 registers, and 0.108, 2.425, and
+2.876 ns after, with 7255 LUTs and 3225 registers. In the `timing` flow
+they were 0.151, 2.083, and 2.601 ns before, and 0.213, 2.184, and 2.960 ns
+after. Each move is less than the range of the seven runs.

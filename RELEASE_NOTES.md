@@ -14,6 +14,7 @@ pin each are:
 
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
+| `V3.5` | none yet |
 | `V3.4` | none yet |
 | `V3.3` | `V3.3` |
 | `V3.2` | `V3.2` |
@@ -45,6 +46,110 @@ pin each are:
 
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
+
+## V3.5 (not released yet)
+
+An instruction with a small constant takes one word (#252): `MOVE R1, 5`,
+`ADD R2, R3, -1`, `CMP R1, 10`, `SHL R1, R2, 4`, and accesses such as
+`MOVE R1, @3[R13]` are quick instructions, eleven commands of the control
+class with the constant in the instruction word. The assembler writes
+them by itself, so a translated program has 14% to 19% fewer words from
+the same source. The speed of the pipelined core stays as it was, and the
+multi-cycle core runs translated code in 10% to 12% fewer cycles.
+
+**Upgrade notes.**
+
+- **The assembler writes a quick instruction wherever one fits** (#252),
+  so most labels move down, and a program that counts on the size of an
+  instruction with a constant must change: a table of `MOVE` and `JMP`
+  pairs, code that skips a number of words, or code that reads or
+  patches a constant word. `[L]` on the instruction, as in
+  `MOVE[L] R1, 5`, keeps its two words, and `niceasm --long` those of
+  the whole file. An instruction whose constant has a label in it, or an
+  `.EQU` name made from a label, and one with the destination R15 stay
+  as they were, so `ADD @--SP, 2, PC` before `MOVE PC, x` still pushes
+  the right address.
+- **Old and new binaries.** A `.bin` file of `V3.0` to `V3.4` runs
+  unchanged, unless it runs one of the control commands 8 to 13 and 16
+  to 20, which were reserved and halted the processor. A `.bin` file of
+  `V3.5` halts on an emulator or a core of `V3.4` at the first quick
+  instruction that it runs, with "reserved control instruction". So a
+  board needs the core of `V3.5` for it, and for one without it,
+  `niceasm --long` writes a `.bin` file that runs on both.
+- **nicedis** prints a quick instruction as the instruction it stands
+  for, and a long one that has a quick form with `[L]`, so that its
+  output assembles to the same words. The output for an older `.bin`
+  file therefore has many `[L]`.
+- **The ports of the cores are unchanged**, and so are the FPU, the
+  sound, the devices, and the debug link, which stays version `0x10`.
+  The estimate of the benchmark's cycles on the pipelined core is
+  2310030, where it was 2315058.
+- **Timing**, out of context on the MEGA65 on 2026-12-14, over the seven
+  counts of breakpoints and watchpoints of `make timing-spread`. The
+  pipelined core's medians in the default flow are 0.108 ns for the
+  clock, 2.425 ns for the inputs, and 2.876 ns for the outputs, and in
+  the timing flow 0.213, 2.184, and 2.960 ns, which differ from those of
+  `V3.4` by less than one run varies. The budget is met in five of the
+  seven, in either flow. Two variants miss the clock of 10 ns in the
+  default flow, by 0.041 and 0.038 ns, and every variant meets it in the
+  timing flow. The variant of the boards, 4 of each, meets the budget in
+  both, with 0.354 and 0.290 ns on the clock.
+- Zig stays 0.17.0.
+
+**Specification and documents**
+
+- ISA.md §5.4 is new: the quick instructions, with their commands, their
+  fields, and the rule that each runs as the instruction it stands for.
+  §2.1, §3, §4, §5.3, §6, and §8 name them, §10.1 has the rule by which
+  the assembler writes one, and `[L]`, and Appendix B the departure from
+  the sources.
+- MICROARCH.md §4 says how DECODE turns a quick instruction into the
+  micro-operations of its long form, and §5.6 has the new shares of the
+  benchmark.
+- doc/review/decisions.md has what #252 decided against: a short constant
+  in an operand field, more quick instructions, and one chosen by the
+  value of a label.
+- HISTORY.md has the sizes and the cycles before and after.
+- The slides have "Quick instructions", and their listings and outputs
+  are those of the tools now, and so is README.md's worked example.
+
+**Assembler (`niceasm`, `nicedis`)**
+
+- It writes the quick instructions, with the modifier `[L]` and the
+  option `--long` to keep the long form (#252). `SUB Rx, Ry, c` without a
+  modifier becomes the quick `ADD` of −c.
+- nicedis decodes them.
+
+**Emulator (`niceemu`)**
+
+- It runs the quick instructions, with the probe `quick` (#252).
+
+**Debugger (`nicedbg`)**
+
+- `d` and the line after a step show the quick instructions.
+
+**Runtime (`runtime/`)**
+
+- The float library is 298 words, where it was 487, and `printf` with
+  `%d` alone 4989, where it was 6100. The sources are unchanged. `make
+  test` runs the programs of the runtime in their long and their quick
+  form.
+
+**Translator (`nicewasm`, `nicebuild.py`)**
+
+- The output is unchanged, and the assembler makes it smaller: the module
+  of `bench.c` is 7881 words, where it was 9690.
+
+**Benchmarks (`bench/`)**
+
+- `hazards.py`, `pipecycles.py`, `cycprof.py`, and `words.py` know the
+  quick instructions, and bench/README.md has every figure anew.
+
+**FPGA cores (`hdl/`)**
+
+- Both cores run the quick instructions (#252): `nice_pkg.vhd` has their
+  long form as functions, which the formal checks compare with ISA.md
+  §5.4 written out again. The random programs have them too.
 
 ## V3.4 (2026-12-13)
 

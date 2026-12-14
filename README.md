@@ -137,11 +137,11 @@ the emulator:
     $ assembler/niceasm.py -o hello.bin doc/intro/examples/hello.nasm
     $ emulator/zig-out/bin/niceemu hello.bin
     Hello, NICE!
-    Halted (HALT) after 55 steps, PC=00000009
-    R0  00000000 R1  0000001b R2  00000000 R3  00000000
+    Halted (HALT) after 55 steps, PC=00000008
+    R0  00000000 R1  00000019 R2  00000000 R3  00000000
     R4  00000000 R5  00000000 R6  00000000 R7  00000000
     R8  00000000 R9  00000000 R10 00000000 R11 00000000
-    R12 00000000 R13 00001000 R14 09000000 R15 00000009
+    R12 00000000 R13 00001000 R14 09000000 R15 00000008
 
 The first line is the program's output on the console. Then the
 emulator says why the program stopped, after how many steps, and shows
@@ -152,25 +152,25 @@ after a number of steps. These are the first four, up to the first
 character that `PUTS` reads:
 
     $ emulator/zig-out/bin/niceemu --trace -n 4 hello.bin
-    00000000 00035800 R13=00001000
-    00000002 00005800 R1=0000000e
-    00000004 0cc00004 R13=00000fff R15=00000009 [00000fff]=00000005
-    00000009 0200b080 R1=0000000f R2=00000048
-    Stopped at the step limit after 4 steps, PC=0000000a
+    00000000 0d1a1000 R13=00001000
+    00000001 00005800 R1=0000000c
+    00000003 0cc00004 R13=00000fff R15=00000008 [00000fff]=00000004
+    00000008 0200b080 R1=0000000d R2=00000048
+    Stopped at the step limit after 4 steps, PC=00000009
     ...
 
 Each line has the address and the word of an instruction, and then what
 it changed: registers, and memory in brackets. The third line is the
-call: it pushes the return address, 5, onto the stack, and jumps to
-`PUTS` at 9. The exit status is 3 at the step limit.
+call: it pushes the return address, 4, onto the stack, and jumps to
+`PUTS` at 8. The exit status is 3 at the step limit.
 
 `--dump` shows memory after the halt, here the string at `TEXT`, one
 character in each word and a 0 word at the end:
 
-    $ emulator/zig-out/bin/niceemu --dump 0xe:16 hello.bin
+    $ emulator/zig-out/bin/niceemu --dump 0xc:16 hello.bin
     ...
-    0000000e: 00000048 00000065 0000006c 0000006c 0000006f 0000002c 00000020 0000004e
-    00000016: 00000049 00000043 00000045 00000021 00000000 00000000 00000000 00000000
+    0000000c: 00000048 00000065 0000006c 0000006c 0000006f 0000002c 00000020 0000004e
+    00000014: 00000049 00000043 00000045 00000021 00000000 00000000 00000000 00000000
 
 `niceemu --help` lists the other options, and
 [emulator/README.md](emulator/README.md) describes them.

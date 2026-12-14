@@ -50,7 +50,8 @@
      \item Memory is \textbf{word addressed}: every address holds one
       32 bit word. There are no bytes.
      \item 16 registers of 32 bit, \code{R0}\dots\code{R15}
-     \item One instruction word, followed by zero to three constant words
+     \item One instruction word, followed by zero to three constant words.
+      A small constant often fits in the instruction word itself
      \item Three operand instructions: \code{ADD R1, R2, R3} means
       $\code{R1} := \code{R2} + \code{R3}$
      \item Every operand can use every one of 8 addressing modes, so
@@ -353,7 +354,7 @@
 %
    \begin{frame}
     \frametitle{Control instructions}
-    The control class has four commands, chosen by bits 25..21:
+    The control class has four control commands, chosen by bits 25..21:
     {\footnotesize
     \begin{center}
      \begin{tabular}{|l|l|l|l|}
@@ -372,7 +373,8 @@
     \begin{itemize}
      \item \code{d}, in bits 20..0, is a signed distance from the next
       instruction, up to a million words either way.
-     \item All other commands are reserved. They halt the processor.
+     \item Eleven commands are quick instructions (a later slide). All
+      others are reserved. They halt the processor.
      \item Control instructions are conditional too:
       \code{?Z HALT} halts only if \code{Z} is set.
      \item They never change the flags.
@@ -500,8 +502,8 @@
 %
    \begin{frame}
     \frametitle{Using constant operands}
-    A constant is a word that follows the instruction. The assembler
-    writes it for you:
+    A constant is a word that follows the instruction, unless it fits in
+    the instruction word (the next slide). The assembler writes it for you:
     \begin{itemize}
      \item \code{c[R0]} is just \code{c}, because \code{R0} is always 0.
       So this is how you write an \textbf{immediate} value:
@@ -521,6 +523,37 @@
      \item One instruction can have up to three constants. They follow the
       instruction word in the order \code{dest}, \code{s0}, \code{s1}.
       \code{ADD @0x40, R1, 7} is three words long.
+    \end{itemize}
+   \end{frame}
+%
+   \begin{frame}
+    \frametitle{Quick instructions}
+    A common instruction with one small constant fits in one word. It is
+    a command of the control class, with the constant \code{c} in its low
+    bits:
+    {\footnotesize
+    \begin{center}
+     \begin{tabular}{|l|l|}
+      \hline
+       Instruction&Constant\\
+      \hline
+       \code{MOVE Rx, c} \quad \code{CMP Rx, c} \quad \code{AND[M] R0, Rx, c}&17 bits, signed\\
+       \code{MOVE @c, Rx} \quad \code{MOVE Rx, @c} \quad \code{MOVE[M] Rx, @c}&17 bits, signed\\
+       \code{ADD Rx, Ry, c} \quad \code{AND Rx, Ry, c}&13 bits, signed\\
+       \code{MOVE @c[Ry], Rx} \quad \code{MOVE Rx, @c[Ry]}&13 bits, signed\\
+       A shift \code{Rx, Ry, c}, with or without \code{[M]}&8 bits, 0 to 255\\
+      \hline
+     \end{tabular}
+    \end{center}
+    }
+    \begin{itemize}
+     \item It does exactly what the long form does, in one word less.
+     \item The assembler picks it for you when the constant fits. A
+      constant with a label in it stays in the long form.
+     \item \code{SUB Rx, Ry, 5} becomes \code{ADD Rx, Ry, -5}, as
+      neither changes the flags.
+     \item \code{[L]} asks for the long form: \code{MOVE[L] R1, 5} is two
+      words.
     \end{itemize}
    \end{frame}
 %
@@ -626,7 +659,7 @@
        \code{1}&\code{011}&\code{00}&\code{0}&\code{0000}&\code{0001111}&\code{0110000}&\code{0000000}&\code{0xB003D800}\\
        \multicolumn{8}{|r||}{constant word for \code{s0}}&\code{0x00000004}\\
       \hline
-       \multicolumn{9}{|l|}{\code{SHR R1, R1, 4}}\\
+       \multicolumn{9}{|l|}{\code{SHR[L] R1, R1, 4}}\\
        \code{0}&\code{000}&\code{10}&\code{0}&\code{1000}&\code{0000001}&\code{0000001}&\code{0110000}&\code{0x090040B0}\\
        \multicolumn{8}{|r||}{constant word for \code{s1}}&\code{0x00000004}\\
       \hline
@@ -667,20 +700,21 @@
    {\scriptsize
    \begin{verbatim}
                                             .ORG    0
-00000000 00005800 00000000                  MOVE    R1, 0
-00000002 00009800 00001000                  MOVE    R2, 0x1000
-00000004 00604082           LOOP            ADD     R1, R1, R2
-00000005 02a08100                           DEC[M]  R2, R2
-00000006 bc9ffffd                   ?!Z     JMP     LOOP
-00000007 0c000000                           HALT
+00000000 0d020000                           MOVE    R1, 0
+00000001 0d041000                           MOVE    R2, 0x1000
+00000002 00604082           LOOP            ADD     R1, R1, R2
+00000003 02a08100                           DEC[M]  R2, R2
+00000004 bc9ffffd                   ?!Z     JMP     LOOP
+00000005 0c000000                           HALT
    \end{verbatim}
    }
    \begin{itemize}
     \item \code{R1} collects the sum, and \code{R2} counts down from
-     \code{0x1000}.
+     \code{0x1000}. Both \code{MOVE}s are quick: \code{0x0D041000} holds
+     the constant \code{0x1000} in its low 17 bits.
     \item \code{DEC[M]} sets \code{Z} when \code{R2} reaches 0. Until
      then, \code{?!Z JMP LOOP} jumps back. Its word holds the distance,
-     \code{0x1FFFFD}, that is $-3$: from 7, the next address, to 4.
+     \code{0x1FFFFD}, that is $-3$: from 5, the next address, to 2.
     \item At the end, \code{R1} = \code{0x800800} = 4096 $\cdot$ 4097 / 2.
    \end{itemize}
   \end{frame}
@@ -813,10 +847,10 @@ LOOP            ADD     R3, R3, 1       ; the work of the main loop
    \begin{verbatim}
 $ assembler/niceasm.py -o sum.bin doc/intro/examples/sum.nasm
 $ cat sum.bin
-00000000 00005800
-00000001 00000000
-00000002 00009800
-00000003 00001000
+00000000 0d020000
+00000001 0d041000
+00000002 00604082
+00000003 02a08100
 ...
    \end{verbatim}
    }
@@ -824,11 +858,11 @@ $ cat sum.bin
    {\footnotesize
    \begin{verbatim}
 $ emulator/zig-out/bin/niceemu sum.bin
-Halted (HALT) after 12291 steps, PC=00000008
+Halted (HALT) after 12291 steps, PC=00000006
 R0  00000000 R1  00800800 R2  00000000 R3  00000000
 R4  00000000 R5  00000000 R6  00000000 R7  00000000
 R8  00000000 R9  00000000 R10 00000000 R11 00000000
-R12 00000000 R13 00000000 R14 09000000 R15 00000008
+R12 00000000 R13 00000000 R14 09000000 R15 00000006
    \end{verbatim}
    }
    \code{R14} = \code{0x09000000}: bit 24 is always set, and bit 27 is
@@ -842,15 +876,15 @@ R12 00000000 R13 00000000 R14 09000000 R15 00000008
    {\footnotesize
    \begin{verbatim}
 $ emulator/zig-out/bin/niceemu --trace -n 8 sum.bin
-00000000 00005800
-00000002 00009800 R2=00001000
-00000004 00604082 R1=00001000
-00000005 02a08100 R2=00000fff
-00000006 bc9ffffd R15=00000004
-00000004 00604082 R1=00001fff
-00000005 02a08100 R2=00000ffe
-00000006 bc9ffffd R15=00000004
-Stopped at the step limit after 8 steps, PC=00000004
+00000000 0d020000
+00000001 0d041000 R2=00001000
+00000002 00604082 R1=00001000
+00000003 02a08100 R2=00000fff
+00000004 bc9ffffd R15=00000002
+00000002 00604082 R1=00001fff
+00000003 02a08100 R2=00000ffe
+00000004 bc9ffffd R15=00000002
+Stopped at the step limit after 8 steps, PC=00000002
 ...
    \end{verbatim}
    }

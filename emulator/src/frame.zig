@@ -74,12 +74,33 @@ pub const Sprites = struct {
     /// The 128 bitmaps, 4 words a row, 8 pixels of 4 bits a word, the
     /// leftmost in bits 31..28.
     bitmaps: [cpu_.sprite_bitmap_words]u32,
+    /// The palette of the bitmap mode, the colors of the sprites of 8 bits
+    /// a pixel in every mode. It is here so that a write to it alone draws
+    /// them again.
+    colors: [cpu_.palette_words]u32,
 
     /// The sprites' words in the memory of `cpu`.
     pub fn of(cpu: *const Cpu, out: *Sprites) void {
         cpu.mem.peekWords(cpu_.sprites, &out.regs);
         cpu.mem.peekWords(cpu_.sprite_palettes, &out.palettes);
         cpu.mem.peekWords(cpu_.sprite_bitmaps, &out.bitmaps);
+        cpu.mem.peekWords(cpu_.palette, &out.colors);
+    }
+
+    /// The color of the pixel in column `c` and row `r` of the image of
+    /// sprite `n`, or null where it is transparent, its value 0. With 8
+    /// bits a pixel, the image is the two bitmaps from the sprite's with
+    /// bit 0 cleared, 8 words a row, the leftmost pixel of a word in bits
+    /// 7..0.
+    fn color(self: *const Sprites, n: usize, r: usize, c: usize) ?Rgb {
+        const ctl = self.regs[2 * n + 1];
+        const b = ctl & cpu_.sprite_bitmap_mask;
+        if (ctl & cpu_.sprite_8bit != 0) {
+            const v: u8 = @truncate(self.bitmaps[128 * (b & ~@as(u32, 1)) + 8 * r + c / 4] >> @intCast(8 * (c % 4)));
+            return if (v == 0) null else paletteColor(self.colors[v]);
+        }
+        const v: u4 = @truncate(self.bitmaps[128 * b + 4 * r + c / 8] >> @intCast(28 - 4 * (c % 8)));
+        return if (v == 0) null else paletteColor(self.palettes[16 * n + v]);
     }
 
     /// Whether any sprite is shown, by bit 31 of its control word.
@@ -329,7 +350,7 @@ pub const Frame = struct {
     /// whether the pixels shown changed. `changed` tells that the frame
     /// under them did. Only the first `lines` of the frame are drawn, half
     /// as many rows of the grid. Sprite 127 is drawn first, so that a
-    /// lower number is in front, and a pixel of color index 0 is
+    /// lower number is in front, and a pixel of value 0 is
     /// transparent (doc/DEVICES.md §13). A sprite mirrored shows its
     /// bitmap's columns or rows the other way, and one magnified covers 2
     /// columns or rows of the grid with each pixel. Where a sprite with
@@ -355,8 +376,6 @@ pub const Frame = struct {
             const pos = s.regs[2 * n];
             const x0: i32 = @as(i16, @bitCast(@as(u16, @truncate(pos))));
             const y0: i32 = @as(i16, @bitCast(@as(u16, @truncate(pos >> 16))));
-            const pal = s.palettes[16 * n ..][0..16];
-            const bmp = s.bitmaps[128 * (ctl & cpu_.sprite_bitmap_mask) ..][0..128];
             const mx: usize = if (ctl & cpu_.sprite_magnify_x != 0) 2 else 1;
             const my: usize = if (ctl & cpu_.sprite_magnify_y != 0) 2 else 1;
             const behind = ctl & cpu_.sprite_behind != 0;
@@ -368,9 +387,7 @@ pub const Frame = struct {
                     const gx = x0 + @as(i32, @intCast(g));
                     if (gx < 0 or gx >= sprite_cols) continue;
                     const c = if (ctl & cpu_.sprite_mirror_x != 0) sprite_size - 1 - g / mx else g / mx;
-                    const idx: u4 = @truncate(bmp[4 * r + c / 8] >> @intCast(28 - 4 * (c % 8)));
-                    if (idx == 0) continue;
-                    const p = pixel(paletteColor(pal[idx]));
+                    const p = pixel(s.color(n, r, c) orelse continue);
                     const px: usize = @intCast(gx * sprite_block);
                     const py: usize = @intCast(gy * sprite_block);
                     for (0..sprite_block) |y| {
@@ -1245,4 +1262,170 @@ test "a sprite behind is hidden by the pixels of the chunky and the bitmap mode 
     try testing.expectEqual(red, shownAt(&f, 7, 3));
     try testing.expectEqual(magenta, shownAt(&f, 8, 0));
     try testing.expectEqual(magenta, shownAt(&f, 4, 4));
+}
+
+/// An image of 8 bits a pixel in bitmaps 4 and 5 of `sp`: in row 0, pixels
+/// 0 to 3 have the values 1, 0, 2, and 0xC8, in row 16, the first of
+/// bitmap 5, pixel 4 has the value 3, and in row 31 pixel 31 has the value
+/// 1. The rest are 0. Colors 1, 2, 3, and 0xC8 of the bitmap mode's palette
+/// are red, white, blue, and green, and color 0 is yellow, which no sprite
+/// shows.
+fn image8(sp: *Sprites) void {
+    sp.bitmaps[128 * 4] = 0xC802_0001;
+    sp.bitmaps[128 * 4 + 8 * 16 + 1] = 0x0000_0003;
+    sp.bitmaps[128 * 4 + 8 * 31 + 7] = 0x0100_0000;
+    sp.colors[0] = 0x00FF_FF00;
+    sp.colors[1] = 0x00FF_0000;
+    sp.colors[2] = 0x00FF_FFFF;
+    sp.colors[3] = 0x0000_00FF;
+    sp.colors[0xC8] = 0x0000_FF00;
+}
+
+test "a sprite of 8 bits a pixel has the colors of the bitmap mode's palette (DEVICES §13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    const px: [pixels]u32 = @splat(0);
+    try testing.expect(f.drawPixels(&px));
+    const sp = try testing.allocator.create(Sprites);
+    defer testing.allocator.destroy(sp);
+    sp.* = std.mem.zeroes(Sprites);
+    image8(sp);
+    // The sprites' own palettes, all yellow, are not used by the sprites
+    // of 8 bits.
+    for (&sp.palettes) |*w| w.* = 0x00FF_FF00;
+    // Sprite 0 at (10, 5) with bitmap 4, and sprite 1 at (100, 5) with
+    // bitmap 5: bit 0 of the number is ignored, so both show the image.
+    sp.regs[0] = 5 << 16 | 10;
+    sp.regs[1] = cpu_.sprite_show | cpu_.sprite_8bit | 4;
+    sp.regs[2] = 5 << 16 | 100;
+    sp.regs[3] = cpu_.sprite_show | cpu_.sprite_8bit | 5;
+    // Sprite 2, of 4 bits, at (10, 5) behind sprite 0, all its color 1,
+    // magenta, shows where sprite 0 has the value 0.
+    sp.regs[4] = 5 << 16 | 10;
+    sp.regs[5] = cpu_.sprite_show | 6;
+    for (sp.bitmaps[128 * 6 ..][0..128]) |*w| w.* = 0x1111_1111;
+    sp.palettes[16 * 2 + 1] = 0x00FF_00FF;
+    try testing.expect(f.drawSprites(true, sp, height));
+    for ([_]usize{ 20, 200 }, [_]u32{ magenta, black }) |x, under| {
+        try testing.expectEqual(red, shownAt(&f, x, 10));
+        try testing.expectEqual(red, shownAt(&f, x + 1, 11));
+        try testing.expectEqual(under, shownAt(&f, x + 2, 10));
+        try testing.expectEqual(white, shownAt(&f, x + 4, 10));
+        try testing.expectEqual(green, shownAt(&f, x + 6, 10));
+        try testing.expectEqual(under, shownAt(&f, x + 8, 10));
+        // Row 16 is at row 21 of the grid, and row 31 at row 36.
+        try testing.expectEqual(blue, shownAt(&f, x + 8, 42));
+        try testing.expectEqual(under, shownAt(&f, x + 6, 42));
+        try testing.expectEqual(under, shownAt(&f, x + 8, 44));
+        try testing.expectEqual(red, shownAt(&f, x + 63, 73));
+        try testing.expectEqual(black, shownAt(&f, x + 64, 73));
+    }
+    // The last image, of bitmaps 126 and 127, ends with the last word.
+    sp.regs[1] = cpu_.sprite_show | cpu_.sprite_8bit | 127;
+    sp.bitmaps[cpu_.sprite_bitmap_words - 1] = 0x0200_0000;
+    try testing.expect(f.drawSprites(false, sp, height));
+    try testing.expectEqual(white, shownAt(&f, 82, 72));
+    try testing.expectEqual(magenta, shownAt(&f, 20, 10));
+}
+
+test "a sprite of 8 bits a pixel is mirrored and magnified (DEVICES §13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    const px: [pixels]u32 = @splat(0);
+    try testing.expect(f.drawPixels(&px));
+    const sp = try testing.allocator.create(Sprites);
+    defer testing.allocator.destroy(sp);
+    sp.* = std.mem.zeroes(Sprites);
+    image8(sp);
+    const show = cpu_.sprite_show | cpu_.sprite_8bit | 4;
+    // Sprite 0 at (10, 5), mirror x: pixel 0 is at column 41 of the grid,
+    // x = 82, pixel 2 at x = 78, and pixel 3 at x = 76.
+    sp.regs[0] = 5 << 16 | 10;
+    sp.regs[1] = show | cpu_.sprite_mirror_x;
+    // Sprite 1 at (100, 5), mirror y: row 0 is at row 36 of the grid,
+    // y = 72, row 16 at row 20, y = 40, and row 31 at row 5.
+    sp.regs[2] = 5 << 16 | 100;
+    sp.regs[3] = show | cpu_.sprite_mirror_y;
+    // Sprite 2 at (200, 5), magnify x: pixel 2 is at x = 408..411.
+    sp.regs[4] = 5 << 16 | 200;
+    sp.regs[5] = show | cpu_.sprite_magnify_x;
+    // Sprite 3 at (300, 5), magnify y: row 0 is at y = 10..13, and row 16
+    // at rows 37 and 38 of the grid, y = 74..77.
+    sp.regs[6] = 5 << 16 | 300;
+    sp.regs[7] = show | cpu_.sprite_magnify_y;
+    // Sprite 4 at (400, 5), all four: pixel 2 covers columns 400 + 2 * 29
+    // and the next, x = 916..919, row 0 rows 67 and 68, y = 134..137, and
+    // pixel 31 of row 31 x = 800..803, y = 10..13.
+    sp.regs[8] = 5 << 16 | 400;
+    sp.regs[9] = show | cpu_.sprite_mirror_x | cpu_.sprite_mirror_y | cpu_.sprite_magnify_x | cpu_.sprite_magnify_y;
+    try testing.expect(f.drawSprites(true, sp, height));
+
+    try testing.expectEqual(red, shownAt(&f, 82, 10));
+    try testing.expectEqual(black, shownAt(&f, 80, 10));
+    try testing.expectEqual(white, shownAt(&f, 78, 10));
+    try testing.expectEqual(green, shownAt(&f, 76, 10));
+    try testing.expectEqual(red, shownAt(&f, 20, 72));
+
+    try testing.expectEqual(red, shownAt(&f, 200, 72));
+    try testing.expectEqual(white, shownAt(&f, 204, 73));
+    try testing.expectEqual(blue, shownAt(&f, 208, 40));
+    try testing.expectEqual(red, shownAt(&f, 262, 10));
+
+    try testing.expectEqual(red, shownAt(&f, 403, 10));
+    try testing.expectEqual(black, shownAt(&f, 404, 10));
+    try testing.expectEqual(white, shownAt(&f, 408, 10));
+    try testing.expectEqual(white, shownAt(&f, 411, 11));
+    try testing.expectEqual(green, shownAt(&f, 412, 10));
+    try testing.expectEqual(red, shownAt(&f, 527, 73));
+
+    try testing.expectEqual(red, shownAt(&f, 600, 13));
+    try testing.expectEqual(black, shownAt(&f, 600, 14));
+    try testing.expectEqual(blue, shownAt(&f, 608, 74));
+    try testing.expectEqual(blue, shownAt(&f, 609, 77));
+    try testing.expectEqual(black, shownAt(&f, 608, 78));
+
+    try testing.expectEqual(white, shownAt(&f, 916, 134));
+    try testing.expectEqual(white, shownAt(&f, 919, 137));
+    try testing.expectEqual(black, shownAt(&f, 920, 134));
+    try testing.expectEqual(red, shownAt(&f, 924, 134));
+    try testing.expectEqual(red, shownAt(&f, 800, 10));
+    try testing.expectEqual(red, shownAt(&f, 803, 13));
+    try testing.expectEqual(black, shownAt(&f, 804, 10));
+}
+
+test "a sprite of 8 bits a pixel in each mode, and a write to the palette alone (DEVICES §13.2)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    const screen: u32 = 0xFFFF_0000;
+    // Sprite 0 at (0, 0), behind, with 8 bits a pixel and bitmap 0, every
+    // byte of it 7, and color 7 red. The first word of the screen is
+    // foreground in part in each mode: an A, white on black, whose line 6
+    // has pixels 4 to 11 set, a chunky pixel, white, 8x8, and a pixel of
+    // the bitmap mode with the byte 9, white, at x = 4..7.
+    try cpu.write(cpu_.sprites + 1, cpu_.sprite_show | cpu_.sprite_8bit | cpu_.sprite_behind);
+    for (0..256) |i| try cpu.write(cpu_.sprite_bitmaps + @as(u32, @intCast(i)), 0x0707_0707);
+    try cpu.write(cpu_.palette + 7, 0x00FF_0000);
+    try cpu.write(cpu_.palette + 9, 0x00FF_FFFF);
+    const modes = [_]u32{ cpu_.mode_text, cpu_.mode_chunky, cpu_.mode_bitmap };
+    const words = [_]u32{ 0x000F_FF41, 0xFFF0_0000, 0x0000_0900 };
+    const lines = [_]usize{ 6, 0, 0 };
+    for (modes, words, lines) |mode, word, y| {
+        try cpu.write(cpu_.palette + 7, 0x00FF_0000);
+        try cpu.write(screen, word);
+        try cpu.write(cpu_.screen_mode, mode | cpu_.mode_sprites);
+        try testing.expect(f.drawScreen(&cpu, screen, size_full, true));
+        try testing.expectEqual(white, shownAt(&f, 5, y));
+        try testing.expectEqual(red, shownAt(&f, 12, y));
+        try testing.expectEqual(red, shownAt(&f, 63, 63));
+        try testing.expectEqual(black, shownAt(&f, 64, 63));
+        try testing.expect(!f.drawScreen(&cpu, screen, size_full, true));
+        // A write to the palette alone draws the sprite again.
+        try cpu.write(cpu_.palette + 7, 0x0000_00FF);
+        try testing.expect(f.drawScreen(&cpu, screen, size_full, true));
+        try testing.expectEqual(white, shownAt(&f, 5, y));
+        try testing.expectEqual(blue, shownAt(&f, 12, y));
+        try testing.expect(!f.drawScreen(&cpu, screen, size_full, true));
+    }
 }

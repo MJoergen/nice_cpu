@@ -24,7 +24,11 @@
 ; in x, behind 5; 7 at (610, 380) with bitmap 6 and all five bits, off
 ; the right edge, partly below the 400 rows of -2004, and over the
 ; cursor; and 8 at (-20, 300) with bitmap 7, magnified and behind, off
-; the left edge.
+; the left edge. And those of 8 bits a pixel, in the colors of PALETTE: 9
+; at (40, 40) with bitmap 8; 10 at (60, 50) with bitmap 11, which shows
+; the image of bitmaps 10 and 11, mirrored in x, magnified in y, and
+; behind, under 9; and 11 at (590, 360) with bitmap 127 and all six bits,
+; off the right edge, partly below the 400 rows of -2004, and under 7.
 CONSOLE         .EQU    0xFFFFFF00
 CURSOR          .EQU    0xFFFFFF80
 MODE            .EQU    0xFFFFFF87
@@ -94,6 +98,12 @@ fill            MOVE    R2, 0           ; i * 0x9E3779B1
                 MOVE    @SPRITES+15, 0x80001F06
                 MOVE    @SPRITES+16, 0x012CFFEC  ; 8 at (-20, 300)
                 MOVE    @SPRITES+17, 0x80001C07
+                MOVE    @SPRITES+18, 0x00280028  ; 9 at (40, 40)
+                MOVE    @SPRITES+19, 0x80002008
+                MOVE    @SPRITES+20, 0x0032003C  ; 10 at (60, 50)
+                MOVE    @SPRITES+21, 0x8000390B
+                MOVE    @SPRITES+22, 0x0168024E  ; 11 at (590, 360)
+                MOVE    @SPRITES+23, 0x80003F7F
 
                 MOVE    @CURSOR+1, 79
                 MOVE    @CURSOR+2, 24

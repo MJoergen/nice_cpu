@@ -6,7 +6,8 @@ doc/DEVICES.md: the text of §1.1 in blank glyphs and the blocks of §1.8,
 with the cursor of §1.4 and with or without the attributes of §1.1,
 the chunky mode of §1.10, or the bitmap mode of §1.12, and the sprites
 of §13 over it, some partly off an edge, some
-mirrored, magnified, or behind the foreground of the screen. The
+mirrored, magnified, or behind the foreground of the screen, and some
+of 8 bits a pixel. The
 run dumps the memory that the frame is drawn from, and this script
 draws the frame from the dump by those sections, 1280×1024, or 1280×800
 with -2004, and compares every pixel with the PNG, which it reads with
@@ -163,6 +164,9 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
             mx = 2 if ctl & 0x400 else 1
             my = 2 if ctl & 0x800 else 1
             behind = ctl & 0x1000 != 0
+            deep = ctl & 0x2000 != 0
+            if deep:
+                bmp = SPR_BMP + 256 * ((ctl & 0x7F) // 2)
             for h in range(32 * my):
                 gy = y0 + h
                 if not 0 <= gy < grid_rows:
@@ -171,10 +175,13 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
                 for g in range(32 * mx):
                     gx = x0 + g
                     c = 31 - g // mx if ctl & 0x100 else g // mx
-                    idx = (mem[bmp + 4 * r + c // 8] >> (28 - 4 * (c % 8))) & 0xF
+                    if deep:
+                        idx = (mem[bmp + 8 * r + c // 4] >> (8 * (c % 4))) & 0xFF
+                    else:
+                        idx = (mem[bmp + 4 * r + c // 8] >> (28 - 4 * (c % 8))) & 0xF
                     if idx == 0 or not 0 <= gx < 640:
                         continue
-                    color = bytes(rgb24(mem[SPR_PAL + 16 * n + idx]))
+                    color = bytes(rgb24(mem[PALETTE + idx if deep else SPR_PAL + 16 * n + idx]))
                     for y in (2 * gy, 2 * gy + 1):
                         for x in (2 * gx, 2 * gx + 1):
                             hidden = behind and front[y][x]

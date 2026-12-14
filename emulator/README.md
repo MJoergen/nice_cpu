@@ -230,8 +230,9 @@ times a second. A cell is redrawn when its word, the cursor on it, or its
 glyph changes, a pixel of the chunky mode when its color changes, and the
 four pixels of a word of the bitmap mode when the word changes, or all of
 them when the palette changes. While a sprite is shown, the sprites are
-drawn over a copy of the frame when the frame or their words change,
-mirrored and magnified by the bits of their control words. The frame
+drawn over a copy of the frame when the frame, their words, or the
+palette of the bitmap mode change, mirrored and magnified by the bits of
+their control words, with 4 or 8 bits a pixel. The frame
 keeps which of its pixels are foreground, for the sprites behind it
 (DEVICES.md §13.2).
 `-2004` and `--invert-fg` work with it as with `--screen`.
@@ -444,7 +445,7 @@ address twice and a file with no words are errors.
 | `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down (DEVICES.md §14), read-only to a program. With `--no-keys`, ordinary memory. |
 | `0xFFFC0008` | 1 | The keys' signature, `0x4B455953`, read-only. With `--no-keys`, ordinary memory. |
 | `0xFFFC0009`–`0xFFFCFFFF` | 65527 | Ordinary memory, reserved for input up to `0xFFFC00FF` (DEVICES.md §14.1). |
-| `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31, 12..8, and 6..0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31, 13..8, and 6..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD0100`–`0xFFFD0FFF` | 3840 | Ordinary memory, reserved for video (DEVICES.md §13.1). |
 | `0xFFFD1000`–`0xFFFD17FF` | 2048 | The sprites' palettes (DEVICES.md §13). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD1800`–`0xFFFD1FFF` | 2048 | Ordinary memory, reserved for video. |
@@ -1172,7 +1173,8 @@ above): it
 runs `test/snap.nasm`, which leaves a screen of blanks and the blocks
 of DEVICES.md §1.8 in many colors, the chunky mode, or the bitmap mode
 with a palette, with the cursor and with sprites partly off the edges,
-some mirrored, magnified, or behind the foreground, and with the
+some mirrored, magnified, behind the foreground, or of 8 bits a pixel,
+and with the
 attributes of DEVICES.md §1.1 on and off,
 draws the frame from the run's dumps by DEVICES.md, with `-2004` and
 `--invert-fg` too, and compares every pixel. It runs a program with

@@ -7,7 +7,8 @@
     timing_budget.py --test                           the self-test of make test
 
 The unit is the pipelined core, pipeline, the default, the FPU, fpu,
-the sound, opm, or its sample player, pcm.
+the sound, opm, or its sample player, pcm. The units random, eth_regs,
+and sd_regs have no budget, as they are far from the limit.
 The budget is the least slack at a 10 ns clock, in ns, of the worst
 register-to-register path (the unit alone), of the worst path from an
 input, and of the worst path to an output. The last two are the time left

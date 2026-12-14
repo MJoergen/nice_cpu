@@ -734,7 +734,9 @@ emulator:
 
 # The out-of-context timing of UNIT in Vivado, which timing.tcl
 # describes: the pipelined core, pipeline, by default, the FPU, fpu, the
-# sound, opm, or its sample player, pcm.
+# sound, opm, its sample player, pcm, the word of random numbers, random,
+# the port for Ethernet frames, eth_regs, or the SD card controller,
+# sd_regs.
 # For the part of BOARD (mega65 or nexys4ddr) with the directives of FLOW
 # (default, or timing as NiceMonMEGA65 builds), a clock of PERIOD ns, and
 # for the core BREAKS breakpoints and WATCHES watchpoints, or for the FPU
@@ -743,14 +745,15 @@ emulator:
 # build/timing/BOARD-FLOW-BREAKS-WATCHES/ for the core, and to
 # build/timing/fpu-BOARD-FLOW/ for the FPU, with -rROTATE after it for a
 # rotation other than 0, to build/timing/opm-BOARD-FLOW/ for the sound,
-# and to build/timing/pcm-BOARD-FLOW/ for the sample player: the worst
+# and likewise to build/timing/UNIT-BOARD-FLOW/ for the others: the worst
 # register-to-register paths to timing.rpt, the worst from an input to
 # timing_in.rpt, the worst to an output to timing_out.rpt, and the endpoints
 # with less than 1 ns of slack, by group, to timing_groups.rpt. The worst of
 # each is printed, and the groups. About 3 minutes with the default flow.
 # Last it compares the slacks with the budget of the unit and board in
 # test/timing_budget.py, writes budget.json, and prints "MISSED" on a miss,
-# but still exits 0: a miss is to be seen, not to stop anything.
+# but still exits 0: a miss is to be seen, not to stop anything. random,
+# eth_regs, and sd_regs have no budget, and release.py does not run them.
 VIVADO ?= /opt/Xilinx/2025.1/Vivado/bin/vivado
 UNIT   ?= pipeline
 BOARD  ?= mega65
@@ -765,11 +768,14 @@ TIMING_DIR_pipeline = $(BUILD)/timing/$(BOARD)-$(FLOW)-$(BREAKS)-$(WATCHES)
 TIMING_DIR_fpu      = $(BUILD)/timing/fpu-$(BOARD)-$(FLOW)$(if $(filter-out 0,$(ROTATE)),-r$(ROTATE))
 TIMING_DIR_opm      = $(BUILD)/timing/opm-$(BOARD)-$(FLOW)
 TIMING_DIR_pcm      = $(BUILD)/timing/pcm-$(BOARD)-$(FLOW)
+TIMING_DIR_random   = $(BUILD)/timing/random-$(BOARD)-$(FLOW)
+TIMING_DIR_eth_regs = $(BUILD)/timing/eth_regs-$(BOARD)-$(FLOW)
+TIMING_DIR_sd_regs  = $(BUILD)/timing/sd_regs-$(BOARD)-$(FLOW)
 TIMING_DIR = $(TIMING_DIR_$(UNIT))
 SEQ_PKG = $(if $(filter-out 0,$(ROTATE)),$(abspath $(TIMING_DIR))/fpu_seq_pkg.vhd,$(CURDIR)/src/fpu_seq_pkg.vhd)
 
 timing:
-	@test -n "$(TIMING_DIR)" || { echo "unknown UNIT $(UNIT), not pipeline, fpu, opm, or pcm"; exit 1; }
+	@test -n "$(TIMING_DIR)" || { echo "unknown UNIT $(UNIT), not pipeline, fpu, opm, pcm, random, eth_regs, or sd_regs"; exit 1; }
 	@test -n "$(PART_$(BOARD))" || { echo "unknown BOARD $(BOARD)"; exit 1; }
 	@mkdir -p $(TIMING_DIR)
 	@test "$(ROTATE)" = 0 || $(PYTHON) ../emulator/test/fpu_seq.py --vhdl --rotate $(ROTATE) > $(SEQ_PKG)

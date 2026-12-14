@@ -2,9 +2,13 @@
 # measures it: synthesis, placement, and routing of the unit alone, for
 # the part of a board, with a 10 ns clock, and the worst
 # register-to-register paths. The unit is the pipelined core, pipeline,
-# the FPU of DEVICES.md §11, fpu, the sound of DEVICES.md §12, opm, or
-# its sample player, pcm, which the system builds beside the core. Run it with "make timing" in hdl/, which runs it in the directory
-# of the reports and prints the worst path of each and the groups.
+# or one that the system builds beside the core: the FPU of DEVICES.md
+# §11, fpu, the sound of §12, opm, its sample player, pcm, the word of
+# random numbers of §15, random, the port for Ethernet frames of §7,
+# eth_regs, or the SD card controller of §5, sd_regs. The last three are
+# built with NiceMonMEGA65's generics. Run it with "make timing" in hdl/,
+# which runs it in the directory of the reports and prints the worst path
+# of each and the groups.
 #
 # The arguments, all optional, are the part, the flow, the period in ns,
 # the number of breakpoints, G_BREAKS, and of watchpoints, G_WATCHES
@@ -85,8 +89,19 @@ if {$unit eq "pipeline"} {
 } elseif {$unit eq "pcm"} {
   read_vhdl -vhdl2008 [list $src/pcm.vhd]
   synth_design -top pcm -part $part -mode out_of_context {*}$d_synth
+} elseif {$unit eq "random"} {
+  read_vhdl -vhdl2008 [list $src/random.vhd]
+  synth_design -top random -part $part -mode out_of_context -generic G_ENTROPY_BITS=28 \
+    {*}$d_synth
+} elseif {$unit eq "eth_regs"} {
+  read_vhdl -vhdl2008 [list $src/eth_regs.vhd]
+  synth_design -top eth_regs -part $part -mode out_of_context {*}$d_synth
+} elseif {$unit eq "sd_regs"} {
+  read_vhdl -vhdl2008 [list $src/sd_regs.vhd]
+  synth_design -top sd_regs -part $part -mode out_of_context -generic G_BUFFER=32'hFFFB0000 \
+    {*}$d_synth
 } else {
-  error "unknown unit $unit, not pipeline, fpu, opm, or pcm"
+  error "unknown unit $unit, not pipeline, fpu, opm, pcm, random, eth_regs, or sd_regs"
 }
 create_clock -period $period -name clk [get_ports clk_i]
 set_input_delay -clock clk 0 [get_ports -filter {DIRECTION == IN && NAME != clk_i}]

@@ -78,7 +78,7 @@ GHDL 6.0.0-dev and GHDL 4.1.0 (mcode backend). CI installs 4.1.0, the
 | `make test` | The synthesis check, the unit tests, `tb_trace`, and the test programs on both cores, each run compared with the emulator ([What the tests check](#what-the-tests-check)). | 7 minutes in GHDL on 20 CPUs (2026-12-09), as long as the wide run of `tb_fpu_unit`, its longest run, takes |
 | `make lint` | vsg on every VHDL file, with the rules of CODING_STYLE.md. | seconds |
 | `make formal` | The SymbiYosys jobs of `formal/` ([The formal checks](#the-formal-checks)). | 29 minutes on 20 CPUs at the release check of `V3.3` (2026-12-10), most of it the debug link's `cover`, and 31 in CI (2026-12-12); the FPU's `prove_stack` runs beside it, 24 minutes there and 12 alone (2026-11-14) |
-| `make timing` | Vivado on the pipelined core alone, out of context, with `UNIT=fpu` on the FPU, with `UNIT=opm` on the sound, or with `UNIT=pcm` on its sample player ([Timing](#timing)). | 3 minutes, 2 for the sound or the player |
+| `make timing` | Vivado on the pipelined core alone, out of context, with `UNIT=fpu` on the FPU, with `UNIT=opm` on the sound, with `UNIT=pcm` on its sample player, or with `UNIT=random`, `eth_regs`, or `sd_regs` on one of those devices ([Timing](#timing)). | 3 minutes, 2 for the sound, the player, or a device |
 | `make timing-spread` | `make timing` in seven variants at once, and the least, median, and most of each slack: seven counts of breakpoints and watchpoints, or with `UNIT=fpu` seven orders of the FPU's functions in its ROM ([Timing](#timing)). | 4 minutes on 20 CPUs, 9 with `FLOW=timing` (2026-11-25); for the FPU 4 and 5 (2026-11-26) |
 | `make programs` | The runtime's and the translator's test programs, and random modules of `translator/test/fuzz.py`, on `CORE`; `SHARD=I/N` runs the Ith of N shares. | 7 minutes on the pipelined core in nvc on 20 CPUs (2026-11-14), and 15 and 24 on the two cores in CI; several times longer in GHDL |
 | `make random` | More random programs, with `RANDOM_SEEDS`, `RANDOM_STEPS`, and `RANDOM_STALL`. | |
@@ -310,8 +310,25 @@ outputs the samples too. It has no `timing-spread`. `UNIT=pcm` runs the
 same on the sample player of DEVICES.md §12.7 ([src/pcm.vhd](src/pcm.vhd)),
 with the reports in `build/timing/pcm-BOARD-FLOW/`.
 
+`UNIT=random`, `UNIT=eth_regs`, and `UNIT=sd_regs` run the same on the
+word of random numbers ([src/random.vhd](src/random.vhd)), the port for
+Ethernet frames ([src/eth_regs.vhd](src/eth_regs.vhd)), and the SD card
+controller ([src/sd_regs.vhd](src/sd_regs.vhd)), with the reports in
+`build/timing/UNIT-BOARD-FLOW/`. They have NiceMonMEGA65's generics: 28
+bits of entropy, and the block of the SD card's buffer at `0xFFFB0000`.
+They have no `timing-spread` and no budget, as they are far from the
+limit, and `release.py check` does not run them. On the MEGA65 on
+2026-12-15, in the default flow:
+
+| Unit | LUTs | Registers | Block RAM tiles | The unit | The inputs | The outputs |
+|---|---|---|---|---|---|---|
+| `random` | 145 | 303 | 0 | 5.327 ns | 8.278 ns | 7.958 ns |
+| `eth_regs` | 363, 96 of them RAM | 128 | 3 | 2.789 ns | 3.011 ns | 5.034 ns |
+| `sd_regs` | 148 | 161 | 2 | 5.786 ns | 6.815 ns | 4.632 ns |
+
 At the end it judges the slacks against the budget of the unit and the
-board in [test/timing_budget.py](test/timing_budget.py), at a 10 ns clock:
+board, if they have one, in
+[test/timing_budget.py](test/timing_budget.py), at a 10 ns clock:
 the core alone must meet the clock, and the inputs and the outputs must
 leave the system 1.5 and 2.2 ns (`mega65` only). The two come from the
 slack of the ports inside NiceMonMEGA65 at `V1.0`, and keep about 0.2 ns of
@@ -1031,13 +1048,9 @@ Trivium uses no bit of its state until 66 steps after the bit changed, so
 in the 32 steps of a cycle each new bit of the state, and each bit of the
 word, is a function of a few bits of the state before the cycle, and the
 logic of a bit is one or two LUTs deep. The worst path is three LUTs
-deep, from the state to the test of the word for 0. One synthesis in Vivado 2025.1 for the
-MEGA65's `xc7a200tfbg484-2`, out of context with one bit of input, gave
-146 LUTs and 303 flip-flops, and 5.3 ns of slack at 10 ns
-(2026-12-11), so it needs no unit of `make timing`. The slack is the
-estimate after synthesis, between the unit's registers, as the ports
-had no delays: placed and routed, the unit has 145 LUTs and 5.2 ns,
-and 4.9 ns with the delays of 0 on its ports that `timing.tcl` sets.
+deep, from the state to the test of the word for 0.
+`make timing UNIT=random` places it alone, out of context, with 5.3 ns of
+slack at 10 ns ([Timing](#timing)).
 
 | Generic | Default | What it is |
 |---|---|---|
@@ -1113,13 +1126,11 @@ register's. The generic `G_BUFFER` is the word that `SD_BUFFER` reads,
 inputs and the generic at their defaults, `'0'`, 0, and 0: it has no
 logic for the block, and its `SD_BUFFER` reads 0. With the block, the
 buffer's address takes one
-more input, the select, in front of its LUTs. Out of context in Vivado,
-on the MEGA65's part at 10 ns, placed and routed, the unit has 148 LUTs with the block
-against 141 without, the same 161 registers and 2 block RAM tiles, and
-slack 5.7 ns against 5.5, which is within placement's noise. The slack
-is that between the unit's registers, as the ports had no delays. With
-the delays of 0 on its ports that `timing.tcl` sets, the worst path
-runs from the block RAM to `buf_data_o`, with 4.6 ns.
+more input, the select, in front of its LUTs. `make timing UNIT=sd_regs`
+places the unit with the block alone, out of context
+([Timing](#timing)): it has 148 LUTs, against 141 without the block, and
+the same registers and block RAM tiles. Its worst path runs from the
+block RAM to `buf_data_o`, with 4.6 ns of slack at 10 ns.
 
 With the generic `G_HOLD_ACK`, the ACK of a write to `SD_CSR` that starts
 the engine waits until the command ends, with STALL high, so no access
@@ -1179,6 +1190,9 @@ answers ARP and ping for the station's IP address as the emulator does,
 and writes the frames sent to `G_OUT_FILE`, which `make test` compares
 with the emulator's `--eth-out`. A board leaves `G_HOLD_ACK` false and
 connects its station, which takes ARP, ping, and the link's TCP first.
+`make timing UNIT=eth_regs` places the port alone, out of context
+([Timing](#timing)). Its worst path runs from the head of the queue
+through the RAM of lengths, with 2.8 ns of slack at 10 ns.
 
 ## The trace writer
 

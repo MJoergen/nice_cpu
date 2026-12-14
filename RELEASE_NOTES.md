@@ -123,7 +123,9 @@ mode (#248).
   magnifies, and goes behind the foreground as one of 4 bits does. A
   program finds the bit by writing a control word and reading it back.
   §8 says that a board may have the sprites without it.
-- decisions.md has what #248 decided against.
+- decisions.md has what #248 decided against, and why #247, collision
+  detection of the sprites, and #253, `make test` without git, are not
+  done.
 - HISTORY.md has the sizes and the cycles before and after.
 - The slides have "Quick instructions", and their listings and outputs
   are those of the tools now, and so is README.md's worked example.
@@ -170,6 +172,9 @@ mode (#248).
 - Both cores run the quick instructions (#252): `nice_pkg.vhd` has their
   long form as functions, which the formal checks compare with ISA.md
   §5.4 written out again. The random programs have them too.
+- `make timing` takes `UNIT=random`, `eth_regs`, and `sd_regs`, the word
+  of random numbers, the port for Ethernet frames, and the SD card
+  controller, and hdl/README.md has their resources and slacks (#254).
 
 ## V3.4 (2026-12-13)
 

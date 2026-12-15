@@ -141,7 +141,11 @@ mode (#248).
 
 **Emulator (`niceemu`)**
 
-- It runs the quick instructions, with the probe `quick` (#252).
+- It runs the quick instructions, with the probe `quick` (#252). A step
+  takes some 11% longer than in `V3.4` on a loop in the long forms, and a
+  C program that each release builds some 4% longer, for the test of the
+  instruction word that finds a quick instruction. These are the least of
+  8 to 10 runs each on one host, beside other work.
 - A sprite's control word keeps bit 13, and the window, `--snap`, and
   `--frames` draw such a sprite with 8 bits a pixel (#248).
 

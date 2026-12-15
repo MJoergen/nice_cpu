@@ -41,6 +41,8 @@ Both emulators are built as `make -C emulator build` does, and their runs altern
 
 **Fix:** a faster path in `execute`, or a sentence in the notes.
 
+**Resolved.** `writesR15` called `quick()` and then itself at every step. It now tests the class first, and the loop takes 1.78 s where the head took 1.98 and `V3.4` 1.60, and the C program 1.63 s where 1.77 and 1.56. Three other changes of `execute` gained nothing more. The notes say what is left, some 11% and 4%.
+
 ### 1.3 The steps of RELEASE.md that are open
 
 - **The version** (step 2.9): `emulator/build.zig.zon` says `3.4.0`, emulator/README.md names the files of `V3.4` in lines 14, 18, 19, 28, and 29, and the notes have no line "The version is 3.5.0."

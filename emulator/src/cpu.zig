@@ -484,8 +484,16 @@ pub const Perf = struct {
 /// §5.3), commands 4 to 6. No other control instruction writes it. A quick
 /// instruction (ISA §5.4) writes it as the one it stands for.
 pub fn writesR15(iw: u32) bool {
-    if (quick(iw)) |q| return writesR15(q.iw);
-    if ((iw >> 26) & 0b11 == 0b11) return isShort(iw);
+    if ((iw >> 26) & 0b11 == 0b11) {
+        if (quick(iw)) |q| return fieldsWriteR15(q.iw);
+        return isShort(iw);
+    }
+    return fieldsWriteR15(iw);
+}
+
+/// Whether a field of the ALU or SHIFT instruction `iw` writes R15, as
+/// writesR15 says.
+fn fieldsWriteR15(iw: u32) bool {
     for ([3]u5{ 14, 7, 0 }, 0..) |shift_by, i| {
         const f = (iw >> shift_by) & 0x7F;
         if (f & 0xF != 15) continue;

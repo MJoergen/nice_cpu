@@ -1118,8 +1118,8 @@ that it holds a read while the bus stalls it, makes all of a
 micro-operation's reads before it moves on, and never
 finds the condition false of an instruction that has made a read; and
 DBUS, so that WRITE gets the read data in the order of the ACKs. The
-functions both cores share, the shifter and the ALU, are proven against
-ISA.md §5 for every input, and the block compares of §5.5 against the
+functions both cores share, the shifter, the ALU, and the long form of a
+quick instruction, are proven against ISA.md §5 for every input, and the block compares of §5.5 against the
 ranges they stand for (`hdl/formal/formal_nice_pkg.vhd`). The devices
 of §8 that have VHDL, the fetch statistics of §8.1, `wb_dmux.vhd`, and
 the debug link are proven for every cycle too, each in a job of its own

@@ -12,7 +12,7 @@ The synthesizable VHDL: the two cores, their shared packages, and the devices. [
 | [pipe_dbus.vhd](pipe_dbus.vhd) | DBUS, the data bus port of the pipelined core, with the tags and the read data of the requests in flight. |
 | [pipe_write.vhd](pipe_write.vhd) | WRITE of the pipelined core, with the architectural state. |
 | [pipe_pkg.vhd](pipe_pkg.vhd) | The micro-operations of the pipelined core, what each reads and writes, and WRITE's state record. |
-| [nice_pkg.vhd](nice_pkg.vhd) | The parts of the ISA that the cores share: the operand fields, the register value rule, the condition, the ALU, the shifter, and the flags. |
+| [nice_pkg.vhd](nice_pkg.vhd) | The parts of the ISA that the cores share: the operand fields, the register value rule, the condition, the ALU, the shifter, the flags, and the long form of each quick instruction. |
 | [mpu.vhd](mpu.vhd) | The math unit of DEVICES.md §2, a Wishbone slave. |
 | [fpu.vhd](fpu.vhd) | The FPU of DEVICES.md §11, a Wishbone slave: the stack, the views, and the commands, as sequences of operations of `fpu_unit.vhd`. |
 | [fpu_pkg.vhd](fpu_pkg.vhd) | The operations of the FPU's arithmetic unit, and the bits of its flags. |

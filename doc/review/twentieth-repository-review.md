@@ -188,6 +188,8 @@ In the entry of #252 on destination mode 011, "about half of what the quick inst
 - **`NICE_SPRITE_8BIT`** in runtime/README.md line 375, the row of `nice.h`. The rows of Zig and Rust have theirs.
 - **The slides.** "Quick instructions" lacks the rule that a jump, with the destination R15, stays long, though a later slide shows `MOVE R15, 4` as two words. "Two modifiers can follow the mnemonic" are three. The date is November 2026, in two places.
 
+**Resolved.** The four lists name the long forms of the quick instructions, hdl/README.md has the seven units of `timing.tcl`, and it and the header of `pipe_decode.vhd` say "in their forms of two words". runtime/README.md has `NICE_SPRITE_8BIT`. The slides have the rule for R15, `[L]` among the modifiers, and December 2026, and `make -C doc/intro pdfcheck` passes.
+
 ## 6. Older and small
 
 - **README.md line 13**: "a single instruction word format". ALU and SHIFT instructions share one, and the control and the quick instructions have others (ISA.md §2.1). Older than this release, and less true with it.

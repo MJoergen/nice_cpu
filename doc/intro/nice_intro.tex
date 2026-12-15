@@ -17,7 +17,7 @@
 \subtitle{An introduction for beginners}
 \author[nice\_cpu]{The nice\_cpu project}
 \institute[]{The NICE architecture is by Bernd Ulmann}
-\date{November 2026}
+\date{December 2026}
 \begin{document}
  \begin{frame}
   \titlepage
@@ -145,13 +145,14 @@
      \item The fields are called \code{dest}, \code{s0}, and \code{s1}.
      \item Operations that need only one source, such as \code{MOVE} and
       \code{NOT}, take \code{dest} and \code{s0}.
-     \item Two modifiers can follow the mnemonic:
+     \item Modifiers can follow the mnemonic:
       \begin{description}
        \item [\code{[M]}:] Modify the flags. Without it, the flags stay as
         they are. \code{SUB[M] R1, R2, R3} sets \code{Z} if
         \code{R2} = \code{R3}.
        \item [\code{[C]}:] Use the carry flag as carry in (for
         \code{ADD}, \code{SUB}, \code{MDBL}, and \code{DBL}).
+       \item [\code{[L]}:] Keep the long form of a quick instruction (below).
       \end{description}
      \item A condition can come first: \code{?Z ADD R1, R1, 1} adds 1
       only if \code{Z} is set.
@@ -549,7 +550,8 @@
     \begin{itemize}
      \item It does exactly what the long form does, in one word less.
      \item The assembler picks it for you when the constant fits. A
-      constant with a label in it stays in the long form.
+      constant with a label in it stays in the long form, and so does
+      a jump, an instruction with the destination \code{R15}.
      \item \code{SUB Rx, Ry, 5} becomes \code{ADD Rx, Ry, -5}, as
       neither changes the flags.
      \item \code{[L]} asks for the long form: \code{MOVE[L] R1, 5} is two
@@ -946,7 +948,7 @@ $ emulator/zig-out/bin/niceemu --window keys.bin
   \begin{frame}
    \frametitle{Future plans}
    \begin{itemize}
-    \item As of now (NOV-2026) the following exists:
+    \item As of now (DEC-2026) the following exists:
      \begin{itemize}
       \item a complete specification of the instruction set,
       \item an assembler, an emulator, and a debugger,

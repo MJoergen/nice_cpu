@@ -57,7 +57,7 @@ and `make timing` found in the release stamp
 | [vsg.yml](vsg.yml) | The rules of CODING_STYLE.md for vsg, which `make lint` runs. |
 | [sim.mk](sim.mk) | The commands of the simulators, GHDL and nvc, for the Makefile and `bench/Makefile`. |
 | [ASSUMPTIONS.md](ASSUMPTIONS.md) | Where the pipelined core settles a question that MICROARCH.md leaves open, or departs from it. |
-| [timing.tcl](timing.tcl) | The Vivado script of `make timing`: the pipelined core, the FPU, the sound, or its sample player alone, placed and routed, and its worst paths. |
+| [timing.tcl](timing.tcl) | The Vivado script of `make timing`: the pipelined core, the FPU, the sound, its sample player, the word of random numbers, the port for Ethernet frames, or the SD card controller alone, placed and routed, and its worst paths. |
 | [src/](src/README.md) | The synthesizable VHDL: the two cores, their shared packages, and the devices. |
 | [sim/](sim/README.md) | The trace writer, the memory model, the SD card engine, and the station of the Ethernet frames, for simulation only. |
 | [test/](test/README.md) | The testbenches, the test programs, and the scripts that run them. |
@@ -478,7 +478,7 @@ data bus port, each an entity of its own:
 | Stage | Where | What it does |
 |---|---|---|
 | FETCH | `pipe_fetch` | Reads pairs of words ahead on the instruction bus, several requests in flight, into a ring of 16 words. Presents the next four to DECODE. |
-| DECODE | `pipe_decode` | Takes one whole instruction, with one more behind it, decodes its fields, and splits it into micro-operations, one per cycle (MICROARCH.md §4), with a skid register for one that PREPARE does not take. Turns a quick instruction into the one it stands for. Redirects FETCH at once for the jump and the call of one word, `MOVE R15, c`, and `ADD R15, R15, c`, with condition "always", and for a conditional `JMPR` of one word or `ADD R15, R15, c` that goes back (MICROARCH.md §5.4). |
+| DECODE | `pipe_decode` | Takes one whole instruction, with one more behind it, decodes its fields, and splits it into micro-operations, one per cycle (MICROARCH.md §4), with a skid register for one that PREPARE does not take. Turns a quick instruction into the one it stands for. Redirects FETCH at once for the jump and the call of one word, and `MOVE R15, c` and `ADD R15, R15, c` in their forms of two words, with condition "always", and for a conditional `JMPR` of one word or `ADD R15, R15, c` that goes back (MICROARCH.md §5.4). |
 | PREPARE | `pipe_prepare` | Reads the registers and forms every operand value and address, reduces the shift count, tests the condition when it can, and issues the data reads. |
 | WRITE | `pipe_write` | Computes, writes the registers and SR, issues the store, and runs the control instructions. Its one bypass is the value it wrote last. |
 | DBUS | `pipe_dbus` | The data bus port, with the tags and the read data of the requests in flight, and the register from which a store goes onto the bus. |
@@ -1874,7 +1874,7 @@ formal/UNIT/TASK` runs one task, for example `make formal/pipe_fetch/prove`.
 | Job | What it proves | `prove` or `bmc` | Takes |
 |---|---|---|---|
 | `multicycle` | The ports of the multi-cycle core, and the rules of a stopped core (`core_check`). | k-induction of depth 2, Yices | 10 seconds |
-| `nice_pkg` | The shift, the ALU, the flags, and the block compares that both cores share, for every input. | depth 1, Boolector | half a minute |
+| `nice_pkg` | The shift, the ALU, the flags, the block compares, and the long form of each quick instruction, which both cores share, for every input. | depth 1, Boolector | half a minute |
 | `pipe_fetch` | FETCH: DECODE sees the words of the addresses FETCH names, within the range the core relies on. | k-induction, Boolector | about a minute |
 | `pipe_decode` | DECODE: what PREPARE's proof assumes of it, and its redirects of FETCH. | k-induction, Yices | 15 seconds |
 | `pipe_prepare` | PREPARE: its data reads go out only when the core is certain to run the instruction. | k-induction, Yices | seconds |

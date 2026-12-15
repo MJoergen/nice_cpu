@@ -120,7 +120,8 @@ core does and why. MICROARCH.md has since taken up items 1, 9, 10, and 12 to 15.
     that model the stages beside them, which `p_check` in
     `src/pipeline.vhd` checks in the whole core, or the proof of the stage
     they name discharges: DECODE's, WRITE's, and DBUS's for PREPARE's. `formal/nice_pkg.sby` proves the shifter,
-    the ALU, and the block compares for every input. FETCH and the
+    the ALU, the block compares, and the long forms of the quick
+    instructions for every input. FETCH and the
     functions need Boolector, which CI installs; Yices does not finish
     their induction, but proves the other three. The whole core is too
     deep for that without many more invariants, so

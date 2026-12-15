@@ -5,8 +5,8 @@
 -- present and it has room: into dec_r, the instruction it splits into
 -- micro-operations (src/pipe_pkg.vhd), one per cycle, for PREPARE, or
 -- into dec_q, the one after it, which moves up when dec_r frees. For the
--- jump and the call of one word, "MOVE R15, c", and "ADD R15, R15, c",
--- with condition "always", and for a conditional JMPR of one word or
+-- jump and the call of one word, and "MOVE R15, c" and "ADD R15, R15, c"
+-- in their forms of two words, with condition "always", and for a conditional JMPR of one word or
 -- "ADD R15, R15, c" that goes back, it redirects FETCH at once
 -- (MICROARCH.md §5.4), as it takes them.
 --

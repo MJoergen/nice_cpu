@@ -10,7 +10,7 @@ NICE ("NICE Is Charmingly Elegant") is a 32-bit processor designed by
 B. Ulmann and described in [two articles (1997, 1999) and a 2004 web
 page](doc/REFERENCES.md) with
 a Perl emulator. It has sixteen 32-bit registers, word-addressed memory, a
-single instruction word format with conditional execution on every
+32-bit instruction word with conditional execution on every
 instruction, and memory-to-memory operands with pre-decrement, post-increment,
 and indexed addressing.
 

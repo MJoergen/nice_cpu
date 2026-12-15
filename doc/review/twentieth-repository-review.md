@@ -210,6 +210,8 @@ In the entry of #252 on destination mode 011, "about half of what the quick inst
 - **hdl/README.md lines 2293 and 2315**: "the two lemmas", and three follow. Older.
 - **DEVICES.md line 625**: "as one access: nothing, can write the word", with a comma too many. Older.
 
+**Resolved.** hdl/README.md says "the lemma of the signed correction" and "The three lemmas", the comma is gone, and README.md says "a 32-bit instruction word".
+
 ## 7. What is correct
 
 - **ISA.md**, all of it, as far as reading and the examples show: I worked out the three example encodings of §5.4 and some of its commands by hand. The agent tried the assembler at the ends of 17, 13, and 8 bits, with `.EQU` names above and below, with labels, R15, `[L]`, and `--long`, and took 20000 random quick words through nicedis and back.

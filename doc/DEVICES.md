@@ -622,7 +622,7 @@ so a word or a halfword through a window never straddles two words.
 
 - **One access.** A read or a write through a window is one data access
   in the sense of ISA §8.2, and the counters of §3 count it once. A
-  write changes only its byte or halfword, as one access: nothing,
+  write changes only its byte or halfword, as one access: nothing
   can write the word between a read and a write of it.
 - **The first 64M words.** W is below `0x04000000`, so a window reaches
   only words `0x00000000`–`0x03FFFFFF`, and never the I/O range, the

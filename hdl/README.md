@@ -2296,8 +2296,8 @@ When a read of a result gets its data, the unit has computed it from the
 operands as they are then, which a write cannot change while the read
 waits. For the products, ghost copies of the operands follow them through
 the multiplier's two registers. Neither Yices nor Boolector can compare
-two 32-bit multipliers, not even without registers, so the two lemmas
-below are proven by hand, and `tb_mpu` checks them on samples. For the
+two 32-bit multipliers, not even without registers, so the lemma of
+the signed correction below is proven by hand, and `tb_mpu` checks them on samples. For the
 quotients and remainders, each of the four dividers has the loop
 invariant of a restoring divider, with ghosts of the quotient bits found,
 the dividend bits shifted out, and their product, which the ghosts form
@@ -2318,7 +2318,7 @@ minutes for one divider alone. The covers show a read that waits for
 each kind of unit, and reads that wait the longest a division or a
 square root takes.
 
-The two lemmas, proven by hand:
+The three lemmas, proven by hand:
 
 - **Shift and add multiplies: M = Q × B.** A start clears the ghosts q
   and m of a divider, and a write to the divisor also starts it, so the

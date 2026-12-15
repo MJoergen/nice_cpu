@@ -192,6 +192,8 @@ The entry of #192, "An assembler that picks the long or the one-word form by the
 
 In the entry of #252 on destination mode 011, "about half of what the quick instructions save" is of the ROM's two images. In translated code it is 61 to 69%, by the issue's own table. Its "114" LUTs are of the prototype with sixteen commands, not of the eleven.
 
+**Resolved.** The entry of #192 says "and on its constants without a label". The entry of mode 011 says "in the ROM's two images, and some two thirds in translated code", and that the 114 LUTs were of a prototype of sixteen commands.
+
 ## 5. Lists that lack the new names
 
 - **What `nice_pkg` holds and proves**, without the quick instructions: hdl/README.md line 1871, MICROARCH.md line 1121, ASSUMPTIONS.md line 122, and hdl/src/README.md line 15.

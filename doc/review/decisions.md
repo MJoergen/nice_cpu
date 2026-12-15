@@ -365,7 +365,8 @@ proposed again. The open items are the
   `hand.nasm` took 10.0% more cycles, and its heapsort 45.7% more.
 - **An assembler that picks the long or the one-word form by the
   distance** (#192). The size of every statement depends only on its
-  operand modes, which keeps the two passes in agreement. So `JMP`,
+  operand modes and on its constants without a label, which keeps the
+  two passes in agreement. So `JMP`,
   `JMPR`, and `CALL` with an address are always one word, a target out
   of reach is an error, and the source says `MOVE PC, label` for one
   (ISA.md §10.1).
@@ -388,8 +389,9 @@ proposed again. The open items are the
 - **A short constant in destination mode 011** (#252), which is an alias
   of mode 111: the destination a register, and the field of s1 a signed
   constant of 7 bits, for any operation. It saves about half of what the
-  quick instructions save, with 21 LUTs in place of 114, and it has no
-  absolute address. It is the fallback that needs no command.
+  quick instructions save in the ROM's two images, and some two thirds
+  in translated code, with 21 LUTs where a prototype of sixteen quick
+  commands took 114, and it has no absolute address. It is the fallback that needs no command.
 - **Five more quick instructions** (#252): `ADD`, `AND`, `OR`, and `XOR
   Rx, Rx, c` with 17 bits, and `OR Rx, Ry, c`. After the eleven, they
   save 42 words of BASIC's image and 30 of the monitor's.

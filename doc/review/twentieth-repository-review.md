@@ -97,6 +97,8 @@ The agent made four of the missing shifts run as `0<0` in a copy of the emulator
 
 **Fix:** the five shifts and the missing ends in `quick.nasm`, with results worked out by hand. A new rule gets a test (CONTRIBUTING.md), so I prefer that to weaker sentences.
 
+**Resolved.** `quick.nasm` runs the five shifts with `[M]`, and the ends of 17 bits of `CMP`, `AND[M]`, and the accesses at c, and the other end of 13 bits of `AND`, each result worked out by hand. An emulator that runs any one of the five as `0<0` fails the probe, where it passed. Both cores pass it. The sentences of the README and MICROARCH.md are now true, and the comment of the shifts to the left is right.
+
 ### 3.2 `cputest` is no longer a test of "the whole instruction set"
 
 CONTRIBUTING.md line 58 and emulator/README.md line 1284. It is assembled with `--long`, so it has no quick instruction.

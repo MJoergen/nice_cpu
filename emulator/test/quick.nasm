@@ -55,6 +55,15 @@
         ?!Z     HALT
                 SUB[ML] R0, R1, 5       ; R1 is not changed
         ?!Z     HALT
+                MOVE    R2, 0x10000     ; the ends of 17 bits: 10000 - ffff = 1
+                CMP     R2, 0xFFFF
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x01000000
+        ?!Z     HALT
+                CMP     R2, -0x10000    ; 10000 - ffff0000 = 20000: C
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x05000000
+        ?!Z     HALT
 ; ---- MOVE @c, Rx; MOVE Rx, @c; and MOVE[M] Rx, @c -----------------------
                 MOVE    R12, 6          ; below 2^16, and in the top 2^16 words
                 MOVE    R1, 0x12345678
@@ -78,6 +87,32 @@
         ?!Z     HALT
                 SUB[ML] R0, R10, 0x3F000000
         ?!Z     HALT
+                MOVE    @0xFFFF, R4     ; the ends of 17 bits
+                MOVE    @0xFFFF0000, R5
+                MOVE    R2, 0xFFFF
+                MOVE    R3, 0xFFFF0000
+                SUB[ML] R0, @R2, 0x12345678
+        ?!Z     HALT
+                SUB[ML] R0, @R3, 0x9ABCDEF0
+        ?!Z     HALT
+                MOVE    R4, @0xFFFF0000
+                MOVE    R5, @0xFFFF
+                SUB[ML] R0, R4, 0x9ABCDEF0
+        ?!Z     HALT
+                SUB[ML] R0, R5, 0x12345678
+        ?!Z     HALT
+                MOVE[M] R4, @0xFFFF     ; no flag
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x01000000
+        ?!Z     HALT
+                SUB[ML] R0, R4, 0x12345678
+        ?!Z     HALT
+                MOVE[M] R5, @0xFFFF0000  ; N
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x11000000
+        ?!Z     HALT
+                SUB[ML] R0, R5, 0x9ABCDEF0
+        ?!Z     HALT
                 MOVE    R12, 8          ; N, and the other flags cleared
                 MOVE    R14, 0x2E000000
                 MOVE[M] R6, @0xFFFF1234
@@ -100,6 +135,14 @@
                 SUB[ML] R0, R10, 0x11000000
         ?!Z     HALT
                 AND[M]  R0, R6, 0xF     ; 0: Z
+        ?!Z     HALT
+                AND[M]  R0, R6, 0xFFFF  ; the ends of 17 bits: def0
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x01000000
+        ?!Z     HALT
+                AND[M]  R0, R6, -0x10000  ; 9abc0000: N
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x11000000
         ?!Z     HALT
 ; ---- ADD Rx, Ry, c, and SUB as one --------------------------------------
                 MOVE    R12, 11         ; the ends of 13 bits, and no flags
@@ -128,6 +171,9 @@
         ?!Z     HALT
                 SUB[ML] R0, R3, 0x9ABCD000
         ?!Z     HALT
+                AND     R2, R6, 0xFFF   ; the other end of 13 bits
+                SUB[ML] R0, R2, 0xEF0
+        ?!Z     HALT
 ; ---- MOVE @c[Ry], Rx and MOVE Rx, @c[Ry] --------------------------------
                 MOVE    R12, 13
                 MOVE    R1, 0x3000
@@ -146,7 +192,7 @@
                 SUB[ML] R0, R1, 0x22222222
         ?!Z     HALT
 ; ---- The shifts ---------------------------------------------------------
-                MOVE    R12, 14         ; opcodes 0 to 7 on 80000001 by 4, C = 1
+                MOVE    R12, 14         ; to the left by 4, 80000001 with C = 1
                 MOVE    R1, 0x80000001
                 MOVE    R14, 0x04000000
                 0<0     R2, R1, 4       ; 10
@@ -191,6 +237,41 @@
                 SUB[ML] R0, R10, 0x05000000
         ?!Z     HALT
                 SUB[ML] R0, R2, 2
+        ?!Z     HALT
+                MOVE    R14, 0
+                C<1[M]  R2, R1, 1       ; 3, C
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x05000000
+        ?!Z     HALT
+                SUB[ML] R0, R2, 3
+        ?!Z     HALT
+                MOVE    R14, 0
+                C<<[M]  R2, R1, 1       ; 3, C: the bit goes round
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x05000000
+        ?!Z     HALT
+                SUB[ML] R0, R2, 3
+        ?!Z     HALT
+                MOVE    R14, 0
+                0>C[M]  R2, R1, 1       ; 40000000, C
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x05000000
+        ?!Z     HALT
+                SUB[ML] R0, R2, 0x40000000
+        ?!Z     HALT
+                MOVE    R14, 0
+                1>C[M]  R2, R1, 1       ; c0000000, N and C
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x15000000
+        ?!Z     HALT
+                SUB[ML] R0, R2, 0xC0000000
+        ?!Z     HALT
+                MOVE    R14, 0
+                >>C[M]  R2, R1, 1       ; c0000000, N and C
+                MOVE    R10, R14
+                SUB[ML] R0, R10, 0x15000000
+        ?!Z     HALT
+                SUB[ML] R0, R2, 0xC0000000
         ?!Z     HALT
                 MOVE    R12, 17         ; and 0 for the others: 0>0 gives Z
                 MOVE    R14, 0x04000000

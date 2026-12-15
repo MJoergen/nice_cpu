@@ -97,7 +97,7 @@ start-up file ([ABI.md](../runtime/ABI.md), Routines for a host).
   Linux, so that a program in the emulator is on a real network. Its test
   uses `niceasm`, `niceemu`, `unshare`, and `ip`.
 - The `.bin` format is the text format of the 2004 `NICE.pm` assembler, so
-  its example binaries can be compared directly.
+  its example binaries can be compared directly, with `niceasm --long`.
 - A `.sym` file holds the labels of a program, one line per label: the
   8-digit hex address, a space, and the name, sorted by address and then
   by name. `niceasm --symbols FILE` writes every label of an instruction

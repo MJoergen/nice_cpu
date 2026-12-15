@@ -32,7 +32,7 @@ original words.
 The output is the `.bin` text format of [ISA.md §10.4](../doc/ISA.md#104-object-format):
 one line per assembled word, an 8-digit hex address, a space, and the 8-digit
 hex word, in address order. This is the format the 2004 `NICE.pm` assembler
-writes, so its example binaries can be compared directly. Addresses skipped
+writes, so its example binaries can be compared directly, with `--long`. Addresses skipped
 by `.ORG` and words reserved by `.RES` are not listed.
 
 ## Source layout
@@ -256,7 +256,7 @@ runs the tests of `nicefmt` and `nicedis`, and checks the layout of every
 
 | File | What it checks |
 |---|---|
-| `count`, `replicate`, `print` | The 2004 example programs by B. Ulmann ([examples.zip](http://www.vaxman.de/projects/nice/examples.zip)). The `.bin` files are the original `NICE.pm` output and match byte for byte. |
+| `count`, `replicate`, `print` | The 2004 example programs by B. Ulmann ([examples.zip](http://www.vaxman.de/projects/nice/examples.zip)). The `.bin` files are the original `NICE.pm` output and match byte for byte, with `--long`. |
 | `encoding` | Every addressing mode in every field, opcode, alias, condition, control instruction, pseudo-instruction, and directive; three constant words; number spellings and expressions; anonymous labels; register spellings; and `.EQU` chains and operands. The expected output was checked by hand against ISA.md, including the worked example in §11. The comments of the later lines give the derivation. It is assembled with `--long`. |
 | `quick` | The quick instructions: each command, the ends of each constant, the registers, the conditions, every reason to stay long, and `[L]`. The comments give the words, derived by hand. |
 | `wrap` | Address wrap from `0xFFFFFFFF` to 0, also inside an instruction, with `--long`. |

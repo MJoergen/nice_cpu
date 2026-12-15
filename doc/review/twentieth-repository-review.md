@@ -89,6 +89,8 @@ CONTRIBUTING.md lines 53 to 55: "The assembler reproduces their original `.bin` 
 
 **Fix:** "with `--long`" in the four places.
 
+**Resolved.** CONTRIBUTING.md, TOOLCHAIN.md, and the two places of assembler/README.md say "with `--long`". CONTRIBUTING.md names `quick.nasm` beside `cputest.nasm` too (§3.2).
+
 ## 3. What the documents say of the tests
 
 ### 3.1 `quick` does not run every shift, nor each constant at both ends

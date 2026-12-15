@@ -61,6 +61,8 @@ This works, and ran on `V3.4`'s emulator:
 
 **Fix:** an option `--long` of `nicebuild.py` that it passes on, with a test, or the two commands in translator/README.md and in the upgrade notes. I recommend the option, as a board follows a release later than its users do.
 
+**Resolved.** `nicebuild.py --long` passes the option on to niceasm, and `translator/test/build.py` checks that the program is that of `niceasm --long`, and runs it. translator/README.md and the upgrade notes name it.
+
 ### 2.2 DEVICES.md §8 does not say that released boards halt at a quick instruction
 
 Line 580, **Core**, explains that a program that niceasm of `V3.0` assembles halts on a board with an older core. It has no word on `V3.5`, whose programs halt on every released board. MJoergen/NiceMonMEGA65#232, which follows #252, is open.

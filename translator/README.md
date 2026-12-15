@@ -130,7 +130,7 @@ of the inputs picks the language: `.c`, `.zig`, or `.rs`.
                    [--trust-alignment] [--byte-windows] [--memory-pages N] [--asm FILE]...
                    [--memory-bytes BYTES] [--no-trap-report] [--monitor] [--ram ADDR]
                    [--entries ADDR --export NAME...] [--limit ADDR]
-                   [--symbols] [--keep]
+                   [--long] [--symbols] [--keep]
                    input.c... | input.zig | input.rs
 
 | Option | Effect |
@@ -149,6 +149,7 @@ of the inputs picks the language: `.c`, `.zig`, or `.rs`.
 | `--entries ADDR` | Build routines for a host, which loads the file at ADDR and calls its functions, in place of a program with a `main` (see [Routines for a host](#routines-for-a-host)). ADDR is decimal, or hex with `0x`. The script writes the start-up code: a table of jumps at ADDR, one word for each `--export`, and the code that starts the module at the first call. The `.bin` file starts at ADDR, and `--memory-bytes auto` is the default. Not with `--monitor`, `--ram`, or `--memory-pages`. |
 | `--export NAME` | With `--entries`: a function of the table, which the module exports. The option repeats, and the *i*th name, counted from 0, is at ADDR + *i*. |
 | `--limit ADDR` | Fail, and write no file, if the program has a word at ADDR or above, the words that it reserves included, with "nicebuild: the program ends at 0x0000D1AB, not below --limit 0x0000D000". ADDR is decimal, or hex with `0x`. The label `___program_end`, the word after the program, is then joined as the last line, and `--symbols` lists it. Not with `--ram`, whose words in RAM end at `___wasm_ram_end`. |
+| `--long` | Passed on to `niceasm.py`, which then writes no quick instruction (ISA.md §5.4), so that every constant is a word of its own. For a system from before `V3.5`, which halts at the first quick instruction that it runs. The program is larger: `bench.c` is 9690 words, where 7881. |
 | `--symbols` | Also write the labels to `output.sym`, with the functions of the program by their names, for `niceemu --symbols`, which then names the function of a trap. A Zig program is then built with `-fno-strip`, because ReleaseSmall leaves the names out of the wasm; the `.bin` is the same. |
 | `--keep` | Leave the `.wasm`, `.nasm`, and joined `.full.nasm` files next to the output. |
 
@@ -654,7 +655,8 @@ mistakes in its options, and then a program in each language whose
 compiler is installed. `abort.c` of the C library's tests is built with
 `--symbols` and `--keep`, and its run must print the trap report and the
 emulator's name of the trap, `abort`; built with `--no-trap-report`, it
-must halt without the report. `exit.c` is built with `--monitor`, with
+must halt without the report; and built with `--long`, it must be the
+words of `niceasm.py --long`, and print the same. `exit.c` is built with `--monitor`, with
 and without the trap report, and run after the runtime's stand-in for a
 monitor, `runtime/test/monitor.nasm`, assembled on its own and put before
 it in one `.bin` file: its output must come through the stand-in's putc

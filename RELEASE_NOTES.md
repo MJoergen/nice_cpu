@@ -77,7 +77,8 @@ mode (#248).
   `V3.5` halts on an emulator or a core of `V3.4` at the first quick
   instruction that it runs, with "reserved control instruction". So a
   board needs the core of `V3.5` for it, and for one without it,
-  `niceasm --long` writes a `.bin` file that runs on both.
+  `niceasm --long` writes a `.bin` file that runs on both, and so does
+  `nicebuild.py --long` from a C, Zig, or Rust source.
 - **nicedis** prints a quick instruction as the instruction it stands
   for, and a long one that has a quick form with `[L]`, so that its
   output assembles to the same words. The output for an older `.bin`
@@ -161,6 +162,8 @@ mode (#248).
 
 - The output is unchanged, and the assembler makes it smaller: the module
   of `bench.c` is 7881 words, where it was 9690.
+- `nicebuild.py --long` builds a program without the quick instructions,
+  for a system from before `V3.5`.
 
 **Benchmarks (`bench/`)**
 

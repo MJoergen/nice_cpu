@@ -12,7 +12,7 @@ Usage: nicebuild.py [-o output.bin] [-O LEVEL] [-I DIR] [-D MACRO[=VALUE]]
                     [--no-bounds-checks] [--trust-alignment] [--byte-windows] [--memory-pages N] [--asm FILE]...
                     [--memory-bytes BYTES] [--no-trap-report] [--monitor] [--ram ADDR]
                     [--entries ADDR --export NAME...] [--limit ADDR]
-                    [--symbols] [--keep]
+                    [--long] [--symbols] [--keep]
                     input.c... | input.zig | input.rs
 """
 
@@ -305,6 +305,9 @@ def main() -> None:
                     help="with --entries: a function of the table, which the module exports; repeatable")
     ap.add_argument("--limit", metavar="ADDR",
                     help="fail if the program has a word, reserved ones included, at ADDR or above")
+    ap.add_argument("--long", action="store_true",
+                    help="pass --long to niceasm, which then writes no quick instruction "
+                    "(doc/ISA.md 5.4): for a core or an emulator from before V3.5")
     ap.add_argument("--symbols", action="store_true",
                     help="write the labels to a .sym file next to the output, with the "
                     "functions of the program by name, for niceemu --symbols")
@@ -438,6 +441,7 @@ def main() -> None:
         sym = os.path.join(tmp, "full.sym")
         binary = os.path.join(tmp, "full.bin")
         run([python, os.path.join(ROOT, "assembler", "niceasm.py"), "-o", binary,
+             *(["--long"] if args.long else []),
              *(["--symbols", sym] if args.symbols or limit is not None else []), full])
         if limit is not None:
             end = program_end(sym)

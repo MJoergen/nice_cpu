@@ -7,6 +7,7 @@ mistakes in the options need no compiler."""
 
 from __future__ import annotations
 
+import filecmp
 import os
 import re
 import shutil
@@ -150,7 +151,9 @@ def test_c(tmp: str) -> None:
     """abort.c of the C library's tests prints "before" and traps with
     code 1. With the trap report and --symbols, the report names the trap
     and the emulator names the function; with --no-trap-report, the
-    program halts with no report. --keep leaves the intermediate files."""
+    program halts with no report. --keep leaves the intermediate files.
+    With --long, the .bin is that of niceasm --long on the joined file, not
+    that of the default, and prints the same."""
     source = os.path.join(LIBC_TEST, "abort.c")
     out = os.path.join(tmp, "abort.bin")
     if check_build("C build", ["--symbols", "--keep", "-o", out, source], out):
@@ -166,6 +169,15 @@ def test_c(tmp: str) -> None:
         if os.path.exists(quiet[:-4] + ".sym"):
             fail("a .sym file without --symbols")
         check_run("C without the trap report", run(quiet), 2, ["before", "!trap 1:"])
+    long = os.path.join(tmp, "long.bin")
+    if check_build("C build with --long", ["--long", "--keep", "-o", long, source], long):
+        want = os.path.join(tmp, "want.bin")
+        subprocess.run([sys.executable, NICEASM, "--long", "-o", want,
+                        long[:-4] + ".full.nasm"], check=True)
+        if not filecmp.cmp(long, want, shallow=False) or filecmp.cmp(long, out, shallow=False):
+            fail("C with --long", "the program is not that of niceasm --long")
+        check_run("C with --long", run(long), 2,
+                  ["before", "~trap 1: unreachable at [0-9a-f]{8}", "!At abort"])
 
 
 # A C program of two files, a header, a macro, a function in assembly, and a

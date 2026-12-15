@@ -73,11 +73,15 @@ Line 580, **Core**, explains that a program that niceasm of `V3.0` assembles hal
 
 **Fix:** two sentences, with that issue and §2.1's way out.
 
+**Resolved.** The item **Core** of §8 says that the releases of NiceMonMEGA65 up to its `V3.3.1` halt at the first quick instruction (MJoergen/NiceMonMEGA65#232), and that `niceasm --long` and `nicebuild.py --long` write a program for them, in the commit of §2.3.
+
 ### 2.3 DEVICES.md §8 waits for four board issues that are closed
 
 `release.py preflight` warns of #202 (the attributes, line 582), #211 (the random numbers, 593), #213 (the monitor and the Ethernet frames, 587), and #215 (the SD card's block, 585) of NiceMonMEGA65. Two sentences without a "yet" are in the same state: #205 (the sprites' bits, 582) and #216 (the host's keys, 592). All six were closed on 2026-12-14. Their commits are on the board's `dev-V3.4`, which has no tag, so the sentences are still true of its releases, up to `V3.3.1`. They turn false at the board's next tag. The board's issue for bit 13 of a sprite, MJoergen/NiceMonMEGA65#233, is not named.
 
 **Fix:** "its releases up to `V3.3.1` have none (MJoergen/NiceMonMEGA65#202)", which stays true, and the same for the other five. Name the issue of bit 13.
+
+**Resolved.** The six sentences say "its releases up to its `V3.3.1`", which stays true after the board's next tag, and §8 names MJoergen/NiceMonMEGA65#233 for bit 13. `release.py preflight` no longer warns of DEVICES.md.
 
 ### 2.4 DEVICES.md §4: a block outside the I/O range "costs a program nothing"
 

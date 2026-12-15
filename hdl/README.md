@@ -1381,7 +1381,8 @@ counter counts the cycles with `instret_i` high, and that a read of a high
 word returns the snapshot of the last read of the low word, across the
 wrap. It checks that the event counters count the reads and stores that
 the bus accepts but not a stalled one, the skipped steps, and a jump,
-the one-word `JMP`, `JMPR`, and `CALL` among them, but not a reserved
+the one-word `JMP`, `JMPR`, and `CALL` among them, and a quick
+`MOVE R15, c`, but not a quick store of R15, nor a reserved
 control word, which halts, and that each has its own
 snapshot. It also checks the spare words, that
 writes change nothing, and reset.
@@ -1563,7 +1564,12 @@ program.
   its registers show whether the core made each read exactly once and in
   order (ISA.md §8.2). `short` and `shortfar` run the one-word `JMP`,
   `JMPR`, and `CALL` of ISA.md §5.3: skipped, taken forward and back, a
-  call and its return, and the farthest target either way.
+  call and its return, and the farthest target either way. `quick` runs
+  the quick instructions of ISA.md §5.4, every command and every shift,
+  with the ends of the constants. It is the one probe assembled with the
+  quick instructions: the others, and the programs of `test/`, count a
+  word for each constant, so the Makefile assembles them with `niceasm
+  --long`, and one assembled by hand without it has other addresses.
   `mpu`, `mpu64`, and `mpubits` read every word of the math unit.
   `fpu`, `fpustack`, `fpudec`, and `fpufunc` use the FPU: the views, a
   few commands of each group, the stack and its faults, the decimal

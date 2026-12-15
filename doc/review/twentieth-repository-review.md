@@ -119,6 +119,8 @@ CONTRIBUTING.md line 58 and emulator/README.md line 1284. It is assembled with `
 
 **Fix:** a sentence for each.
 
+**Resolved.** hdl/README.md describes `quick`, says that the other programs are assembled with `--long`, and names the quick `MOVE R15, c` and the quick store of R15 of `tb_perf`.
+
 ## 4. Figures and sentences from before the quick instructions
 
 ### 4.1 Sizes

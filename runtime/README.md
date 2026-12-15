@@ -771,8 +771,7 @@ values were checked by hand. The comments in each test show how. They
 count a word for each constant, so the tests are assembled with niceasm's
 `--long`. Then `test/quickrun.py` runs each program once more with the
 quick instructions (ISA.md §5.4), as a program of yours has them, and
-compares with the same file, in which only the addresses and the steps
-may differ.
+compares with the same file, in which only the addresses may differ.
 
 With `make test KEEP=DIR`, where DIR is an absolute path, each test also
 leaves its program, the one with the quick instructions, in `DIR/X.bin`, and its console input, if any, in

@@ -179,7 +179,7 @@ _nice_screen_put
 ; (§1.1). 7682 steps. Uses R1.
                 .ALIGN  2
 _nice_screen_clear
-                MOVE    R1, 2560
+                MOVE[L] R1, 2560        ; [L]: so that no padding runs
                 .ALIGN  2
 :               DEC[M]  R1, R1
                 MOVE    @__nice.screen[R1], __nice.blank
@@ -191,7 +191,7 @@ _nice_screen_clear
 ; in the loop. Uses R2 and the flags.
                 .ALIGN  2
 _nice_frame_wait
-                MOVE    R2, @__nice.frames
+                MOVE[L] R2, @__nice.frames  ; [L]: so that no padding runs
                 .ALIGN  2
 :               MOVE    R1, @__nice.frames
                 SUB[M]  R0, R1, R2
@@ -237,7 +237,7 @@ _nice_bitmap_copy.loop
 ; and the flags.
                 .ALIGN  2
 _nice_palette_default
-                MOVE    R1, 256
+                MOVE[L] R1, 256         ; [L]: so that no padding runs
                 .ALIGN  2
 _nice_palette_default.loop
                 DEC     R1, R1

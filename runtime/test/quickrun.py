@@ -12,8 +12,8 @@ of niceemu, and leaves it in PROGRAM.bin. Every address of the program, in
 an option -d, in a register, in PC, and in a dump, is then the one of the
 same source line in the other form. This script assembles both forms to know
 them, and compares the output with EXPECTED, where a value may differ only
-by that. The number of steps may differ too, as the words of .ALIGN that run
-as NOPs are others.
+by that. The number of steps is the same: a NOP of an .ALIGN that runs in the
+one form alone needs an [L] in the code before it (runtime/ABI.md).
 
 EXPECTED ends with "exit N", the exit status.
 """
@@ -73,8 +73,7 @@ def address_map(path: str) -> dict[int, set[int]]:
 
 def same(want: str, got: str, to: dict[int, set[int]]) -> bool:
     """Whether a line of the output is the expected one but for the
-    addresses and the number of steps."""
-    want, got = (re.sub(r"after \d+ steps", "after N steps", s) for s in (want, got))
+    addresses."""
     if WORD.sub("", want) != WORD.sub("", got):
         return False
     return all(w == g or int(g, 16) in to.get(int(w, 16), set())

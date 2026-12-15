@@ -146,6 +146,8 @@ ABI.md has a rule for just this, and its example no longer works: "the code befo
 
 **Fix:** one `[L]` before each such loop, which gives the documented counts back, and ABI.md's example with `[L]`.
 
+**Resolved.** An `[L]` is before each of the loops, and before that of `nice_frame_wait`, which had a step more too, so the documented counts hold. The size is the same. ABI.md's example is `MOVE[L] R1, 256`. `quickrun.py` no longer lets the steps differ, and fails on the library as it was.
+
 ### 4.3 Cycles and shares
 
 By the model `bench/pipecycles.py`, measured by the agents:

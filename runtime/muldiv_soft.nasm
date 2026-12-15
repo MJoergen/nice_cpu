@@ -111,7 +111,7 @@ __mul64         MOVE    R5, 0
                 .ALIGN  2
 __udivmod64
                 MOVE    R5, 0           ; remainder
-                MOVE    R6, 0
+                MOVE[L] R6, 0           ; [L]: so that no padding runs
                 SUB     R13, R13, 3     ; @1[R13]: bit 64, @2 and @3: the difference
                 PUSH    64              ; @R13: passes to go
                 .ALIGN  2

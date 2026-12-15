@@ -16,7 +16,7 @@ pin each are:
 |---|---|
 | `V3.5` | none yet |
 | `V3.4` | none yet |
-| `V3.3` | `V3.3` |
+| `V3.3` | `V3.3`, `V3.3.1` |
 | `V3.2` | `V3.2` |
 | `V3.1` | `V3.1` |
 | `V3.0` | `V3.0` |
@@ -141,6 +141,7 @@ mode (#248).
 
 **Emulator (`niceemu`)**
 
+- The version is 3.5.0.
 - It runs the quick instructions, with the probe `quick` (#252). A step
   takes some 11% longer than in `V3.4` on a loop in the long forms, and a
   C program that each release builds some 4% longer, for the test of the

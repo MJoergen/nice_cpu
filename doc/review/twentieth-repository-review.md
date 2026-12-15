@@ -50,6 +50,8 @@ Both emulators are built as `make -C emulator build` does, and their runs altern
 - **The date** of the section, at the tag.
 - **CI** on the commit to tag, and `release.py check`, whose stamp is not of this commit.
 
+**Resolved.** `emulator/build.zig.zon` says `3.5.0`, the emulator's README names the files of `V3.5`, the notes have "The version is 3.5.0.", and the row of `V3.3` names the board's `V3.3.1`. `release.py preflight` warns of nothing. The date of the section waits for the tag, and CI and `release.py check` for the push (RELEASE.md steps 2.8, 5, and 6).
+
 ## 2. What a user meets
 
 ### 2.1 No document says how to build a C, Zig, or Rust program for a system without the quick instructions

@@ -47,7 +47,7 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V3.5 (not released yet)
+## V3.5 (2026-12-15)
 
 An instruction with a small constant takes one word (#252): `MOVE R1, 5`,
 `ADD R2, R3, -1`, `CMP R1, 10`, `SHL R1, R2, 4`, and accesses such as
@@ -101,7 +101,9 @@ mode (#248).
   variant met the clock. Two variants miss the clock of 10 ns in the
   default flow, by 0.041 and 0.038 ns, and every variant meets it in the
   timing flow. The variant of the boards, 4 of each, meets the budget in
-  both, with 0.354 and 0.290 ns on the clock.
+  both, with 0.354 and 0.290 ns on the clock. The FPU leaves 0.969 ns
+  on its own paths on 2026-12-15, as in `V3.4`, where its budget is
+  1.0 ns, a miss by less than one run varies, and still meets 100 MHz.
 - Zig stays 0.17.0.
 
 **Specification and documents**

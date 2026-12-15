@@ -109,6 +109,8 @@ CONTRIBUTING.md line 58 and emulator/README.md line 1284. It is assembled with `
 
 **Fix:** "but the quick instructions, which `quick` tests", in both.
 
+**Resolved.** emulator/README.md says "but for the quick instructions, which `quick` tests", and CONTRIBUTING.md names `quick.nasm` beside it.
+
 ### 3.3 hdl/README.md does not describe the new tests
 
 - `short` and `shortfar` are described (What the tests check), and `quick` is not.

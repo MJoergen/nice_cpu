@@ -1281,7 +1281,8 @@ builds `test/opm_ymfm.cpp` against it, and compares every sample of
 and CI runs it on each push. `tb_opm` in `hdl/` replays the vectors on the
 sound of the cores' system, `hdl/src/opm.vhd`.
 
-`test/cputest.nasm` is a self-checking test of the whole instruction set:
+`test/cputest.nasm` is a self-checking test of the whole instruction set
+but for the quick instructions, which `quick` tests (below):
 every opcode, shift, addressing mode, and condition, the flags, F0, F1,
 and the U bits of R14, R0, R14, and R15, skipped instructions, and
 skipped reserved control words. It halts at the first check that fails,

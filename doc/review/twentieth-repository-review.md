@@ -18,7 +18,15 @@ In the scratch copies, `make test` passes in the assembler, the emulator, the de
 
 **The rest is what the quick instructions left behind**: figures and sentences from when every constant was a word (§2, §4), four sentences that wait for board issues that are closed (§2.3), and lists without the new names (§5). The release's own steps are open, as expected (§1.3). CLAUDE.md has no finding.
 
-Nothing is fixed, and no issue is filed.
+**The findings are fixed**, on 2026-12-15, each in a commit of its own on `dev-V3.5` after the review's, 16 in all, with a paragraph "**Resolved.**" under each. Nothing is pushed, and no issue is filed.
+
+What the fixes added beside sentences. `nicebuild.py --long` builds a program for a released board, and `translator/test/build.py` checks it against `niceasm --long` (§2.1). `quick` runs every shift and the ends of each constant, and a mutant of any of the five shifts that it lacked fails it, on the emulator, where all five passed (§3.1). An `[L]` before four loops of the runtime keeps the documented steps, and `quickrun.py` now wants the same steps in both forms, which fails on the library as it was (§4.2). The emulator asks `quick()` once a step, not twice (§1.2).
+
+What the fixes cost, and what they left. The emulator still takes some 11% longer than `V3.4`'s for a step on the loop, and 4% on the C program, which the notes now say: three more ways to shorten `execute` gained nothing. `quick` takes 326 steps, where 245. DEVICES.md §8 says what the board's releases up to `V3.3.1` have, and a later tag of the board makes those sentences incomplete, not false.
+
+On the result `make all` passes, with 1972 lines of `PASS`, every `make typecheck`, `make -C hdl lint`, and `make -C doc/intro pdfcheck`. `quick` passes on both cores. Not run: `make formal`, `make timing`, and `make slow`, as the fixes change no VHDL but a comment of `pipe_decode.vhd`, and `make -C emulator window-test`.
+
+What is left is the release's: the push of `dev-V3.5`, a green CI run on the new head, `release.py check`, and the date of the section at the tag.
 
 ## 1. The release
 

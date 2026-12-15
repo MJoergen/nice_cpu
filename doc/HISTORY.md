@@ -1672,4 +1672,8 @@ on the core's own paths, 2.434 ns at the inputs, and 3.054 ns at the
 outputs before, with 7178 LUTs and 3212 registers, and 0.108, 2.425, and
 2.876 ns after, with 7255 LUTs and 3225 registers. In the `timing` flow
 they were 0.151, 2.083, and 2.601 ns before, and 0.213, 2.184, and 2.960 ns
-after. Each move is less than the range of the seven runs.
+after. Each move is less than the range of the seven runs. The budget was
+met in six of the seven in the `default` flow and in all seven in the
+`timing` flow before, with every variant on the clock, and in five of the
+seven in either flow after, with two variants of the `default` flow 0.041
+and 0.038 ns short of the clock.

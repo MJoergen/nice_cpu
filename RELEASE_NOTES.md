@@ -97,7 +97,8 @@ mode (#248).
   clock, 2.425 ns for the inputs, and 2.876 ns for the outputs, and in
   the timing flow 0.213, 2.184, and 2.960 ns, which differ from those of
   `V3.4` by less than one run varies. The budget is met in five of the
-  seven, in either flow. Two variants miss the clock of 10 ns in the
+  seven, in either flow, where six and seven met it in `V3.4`, and every
+  variant met the clock. Two variants miss the clock of 10 ns in the
   default flow, by 0.041 and 0.038 ns, and every variant meets it in the
   timing flow. The variant of the boards, 4 of each, meets the budget in
   both, with 0.354 and 0.290 ns on the clock.

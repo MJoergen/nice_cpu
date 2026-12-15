@@ -28,6 +28,8 @@ RELEASE_NOTES.md, the item **Timing**: the medians "differ from those of `V3.4` 
 
 **Fix:** "where six and seven met it in `V3.4`, and every variant met the clock", in the notes and in HISTORY.md.
 
+**Resolved.** The notes say "where six and seven met it in `V3.4`, and every variant met the clock", and HISTORY.md has the counts before and after.
+
 ### 1.2 The emulator takes longer for a step, and no document says so
 
 | User time, least of the runs | `V3.4` | fe62b14 | |

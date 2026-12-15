@@ -106,7 +106,7 @@ What you get:
 | `--ram ADDR` | For code that runs from a ROM: put the words that the module writes in RAM from ADDR, a NICE address in decimal or with `0x` (see [Code in a ROM](#code-in-a-rom)). Not with `--library` or `--memory-pages`. |
 | `--library NAME` | Translate a library module instead (see [Library modules](#library-modules)). |
 | `--no-mpu` | For a system without the math unit of DEVICES.md §2: `i32.mul`, and `div` and `rem` of both widths, then call the runtime library instead of using the math unit, and the program must be joined with `runtime/muldiv_soft.nasm`, not `muldiv_mpu.nasm`. |
-| `--inline-fpu` | For speed on a system with the FPU of DEVICES.md §11: write the FPU's accesses inline for the float operations, as `runtime/float_fpu.nasm` makes them, instead of calling it (WASM.md, Runtime routines). The conversions of an `i64` to `f32` still call it, and the program must be joined with it, which also names the FPU's words. On `bench/float.c`, the program takes 4.8% more words, and runs 50% fewer instructions, and 47% fewer cycles on the pipelined core (bench README, The float benchmark). |
+| `--inline-fpu` | For speed on a system with the FPU of DEVICES.md §11: write the FPU's accesses inline for the float operations, as `runtime/float_fpu.nasm` makes them, instead of calling it (WASM.md, Runtime routines). The conversions of an `i64` to `f32` still call it, and the program must be joined with it, which also names the FPU's words. On `bench/float.c`, the program takes 4.1% more words, and runs 50% fewer instructions, and 47% fewer cycles on the pipelined core (bench README, The float benchmark). |
 
 Errors are printed as `file:0xOFFSET: error: message`, where OFFSET is the
 byte offset in the module, or as `file: error: message` when there is no
@@ -400,7 +400,7 @@ the steps that got the code here.
 - **Traps:** `unreachable` traps with code 1 through
   `___wasm_trap_vector`, as WASM.md says. Each trap sets R2 and jumps to a
   helper for its code, such as `W.trap1`, which sets R1 and jumps through
-  the vector. So a trap takes three words, not six.
+  the vector. So a trap takes three words, not five.
 - **Integer operations,** for `i32` and `i64`: `add`, `sub`,
   `mul`, `div_s`, `div_u`, `rem_s`, `rem_u`, `and`, `or`, `xor`, `clz`,
   `ctz`, `popcnt`, and the `sign-ext` instructions `extend8_s`,

@@ -286,8 +286,8 @@ proposed again. The open items are the
   so that a program is joined only with the functions it uses. On the
   wasm path, `wasm-ld` already takes only the functions of `libc.a`
   that a program uses. The files joined whole are the hand-written
-  runtime: `lib.nasm` (279 words), `muldiv_mpu.nasm` (141), and
-  `float_fpu.nasm` (487, only if the program calls it), so a split
+  runtime: `lib.nasm` (some 224 words), `muldiv_mpu.nasm` (80), and
+  `float_fpu.nasm` (298, only if the program calls it), so a split
   would save a few hundred words at most, about 1% of the board's
   monitor. The full split needed #66. A program that prints no floats
   saves 2108 words with `iprintf` in place of `printf` (runtime/README.md).

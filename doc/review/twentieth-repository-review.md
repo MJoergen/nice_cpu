@@ -147,6 +147,8 @@ CONTRIBUTING.md line 58 and emulator/README.md line 1284. It is assembled with `
 
 I measured the sizes of the libraries and of `printf`. The 12, 5, and 7530 words and the "not five" are the agents'. The entry of #67 had its last figure changed to 2108 by this release, and not the three before it.
 
+**Resolved.** The sizes are those of the quick forms: some 12 words, 176, 4%, 122, and 298 in DEVICES.md §11.5, 4.1% and "not five" in translator/README.md, some 5 words in DESIGN.md, and some 224, 80, and 298 words in decisions.md.
+
 ### 4.2 Steps: the padding before a loop runs where it did not
 
 The one-word forms move the parity of the code before a loop, so that the `NOP` of an `.ALIGN 2` now runs. These counts are one too low:

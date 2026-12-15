@@ -89,6 +89,8 @@ Line 359, the rule for a new device: "An absolute address is a constant word whe
 
 **Fix:** say that an access by an absolute address costs a word more there, and one through a pointer none. The rule stands, as a block is mostly reached through a pointer.
 
+**Resolved.** §4 says that an access through a pointer costs no word more, and one by an absolute address one word in the first and the last 2¹⁶ words and two below `0xFFFF0000`.
+
 ### 2.5 The assembler matches the 2004 files "byte for byte" only with `--long`
 
 CONTRIBUTING.md lines 53 to 55: "The assembler reproduces their original `.bin` files byte for byte". Without an option, all three differ now. assembler/README.md says that they need `--long`, but its table of tests (line 259) does not. TOOLCHAIN.md line 99, "so its example binaries can be compared directly", and the same words in assembler/README.md (Output format) have no `--long` either.

@@ -184,6 +184,8 @@ By the model `bench/pipecycles.py`, measured by the agents:
 
 The second row of DESIGN.md is more than a figure: the rule now gains next to nothing on `bench.c`, for 0.7% of its code. It still keeps a change in one routine from moving the cycles of another (ABI.md).
 
+**Resolved.** The demo's README has 76000 cycles, 2.5, and 40, hdl/README.md 2.2, and MICROARCH.md 3.5%, 3.8%, and 4.5%. DESIGN.md has 2.1% and 0.1%, with the 0.8% of the long forms, and says that the rule stays for its other reason, that a change in one function moves the cycles of no other.
+
 ### 4.4 decisions.md: the size of a statement "depends only on its operand modes"
 
 The entry of #192, "An assembler that picks the long or the one-word form by the distance", gives this as its reason. ISA.md §10.1 now has "on its operand modes and on constants without a label". The decision stands, and its reason needs those words.

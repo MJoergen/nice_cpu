@@ -499,7 +499,7 @@ both cores, by phase. In `hand.nasm`, `vm` (5.4
 cycles per instruction) ends each handler of three or four instructions
 with a jump through a table, whose address PREPARE must wait for, since
 the instruction before loads its index, and which flushes the pipeline;
-`strings` (2.3) and `bst` (2.0) read the math unit right after writing
+`strings` (2.2) and `bst` (2.0) read the math unit right after writing
 its operands.  `make -C bench compare` puts the estimate of
 `bench/pipecycles.py` beside these cycles, phase by phase.
 

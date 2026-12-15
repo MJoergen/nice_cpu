@@ -690,5 +690,10 @@ back to, as falling through reaches them more often, and the padding
 would run there. Not the out-of-line code after the epilogue, which is
 cold, nor a label that a `.DAT` after a call names, which tells where a
 trap happens. With every target of a jump at an even address, `bench.c`
-takes 1.9 % more cycles on the pipelined core, for the padding that
-runs. By the rule it takes 0.8 % fewer, and its code grows by 0.7 %.
+takes 2.1 % more cycles on the pipelined core, for the padding that
+runs. By the rule it takes 0.1 % fewer, 2310030 cycles where 2312006 by
+the model of `bench/pipecycles.py`, and its code grows by 0.7 %. The
+quick instructions made a first instruction of two words, which the
+rule helps, rarer: with `niceasm --long` it is 0.8 % fewer. The rule
+stays for the other reason, that a change in one function moves the
+cycles of no other (ABI.md).

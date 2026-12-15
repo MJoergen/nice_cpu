@@ -357,7 +357,7 @@ PREPARE may load the read in the cycle the bus accepts the store, so that
 the read is on the bus in the next cycle. That is still a cycle after the
 store's instruction retires, because the store waits a cycle in DBUS.
 That costs at most 0.5% of the cycles of the translated benchmark and
-3.4% of the hand-written one's, by the model of `bench/pipecycles.py`.
+3.5% of the hand-written one's, by the model of `bench/pipecycles.py`.
 
 Rules 1 and 2 cost little. A read after a skipped jump does not wait, since
 PREPARE issues it in the cycle the jump retires. The testbench counts the
@@ -368,7 +368,7 @@ cycles in the translated program, 0.003% of its cycles, all for their
 condition. In the hand-written program they waited 269 cycles, 0.02% of
 its cycles, for their condition too, and none for an older
 micro-operation. Its
-other 48002 waits, 3.9%, were behind a jump that was taken, so the read was
+other 48002 waits, 3.8%, were behind a jump that was taken, so the read was
 on the wrong path and was dropped. So a speculative read could save at most
 0.02%. It would need a change to ISA §8.2, a compare against the I/O range
 in PREPARE, and a way to cancel a read on the bus at a flush. Data reads
@@ -440,7 +440,7 @@ skipped. The two one-word jumps differ only in this, so a program
 chooses the prediction by the name. The hand-written benchmark does both.
 By the model of `bench/pipecycles.py`, its jumps written `JMPR` save 7.7%
 of its cycles over the same jumps written `JMP`. The translated benchmark
-closes its loops with `JMPR` too, which saves it 4.4%.
+closes its loops with `JMPR` too, which saves it 4.5%.
 
 A side effect on R15 in `S0` or `S1`, such as `MOVE R1, @R15++`, must not
 flush the instruction's own later micro-ops. So the flush waits

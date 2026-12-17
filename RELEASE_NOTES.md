@@ -15,8 +15,8 @@ pin each are:
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
 | `V4.0` | none yet |
-| `V3.5` | none yet |
-| `V3.4` | none yet |
+| `V3.5` | `V3.5` |
+| `V3.4` | `V3.4` |
 | `V3.3` | `V3.3`, `V3.3.1` |
 | `V3.2` | `V3.2` |
 | `V3.1` | `V3.1` |
@@ -95,6 +95,11 @@ unchanged.
   as before. §8 and §15 say what NiceMonMEGA65 has from its `V3.4`: the
   generator of §15, fed by its events and the FPGA's XADC, and the
   measurement of that source's min-entropy.
+- DEVICES.md §8 says what NiceMonMEGA65 has from its `V3.4` (#256):
+  the SD card's block, its monitor's use of "no broadcasts" and of the
+  queue in chunks, the host's keys, the attributes of the text, the bits
+  12..8 of a sprite, and a ROM that does not repeat with the RAM. It
+  has bit 13 of a sprite and the quick instructions from its `V3.5`.
 - doc/TOOLCHAIN.md, the READMEs of the runtime, the emulator, the
   translator, and the demo, and CLAUDE.md have the new address.
 

@@ -255,7 +255,9 @@ of `src/pipeline.vhd` rely on them:
 
 A system that maps the word of random numbers of DEVICES.md §15 builds
 `src/random.vhd` beside the core, and feeds its `entropy_i` from its own
-sources ([The word of random numbers](#the-word-of-random-numbers)).
+sources ([The word of random numbers](#the-word-of-random-numbers)). It
+may show the raw sample of its source of noise at `NOISE`, `0xFFFFFF53`,
+which reads 0 in `tb_core`, as on a system without a source.
 
 ### Timing
 

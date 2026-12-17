@@ -54,8 +54,8 @@ A program under a monitor is assembled at `0x40000`, where it was at
 `0x8000` (#257). That is the RAM's first word on a system whose RAM
 repeats through the address space, with up to 256K words, so the
 monitor's ROM at 0 may have any size up to that, and the program has all
-of the RAM, the words under the ROM too. The ISA, the devices, the
-cores, the emulator's code, and the debug link, version `0x10`, are
+of the RAM, the words under the ROM too. The ISA, what the devices do,
+the cores, the emulator's code, and the debug link, version `0x10`, are
 unchanged.
 
 **Upgrade notes.**
@@ -90,6 +90,11 @@ unchanged.
   `0x40000`, and the SP's alias.
 - DEVICES.md §8, **ROM**, says that a program under a monitor at
   `0x40000` has the RAM under the ROM too.
+- DEVICES.md names `0xFFFFFF53` `NOISE`, the raw sample of a system's
+  source of noise (#255). It reads 0 in the emulator and in `tb_core`,
+  as before. §8 and §15 say what NiceMonMEGA65 has from its `V3.4`: the
+  generator of §15, fed by its events and the FPGA's XADC, and the
+  measurement of that source's min-entropy.
 - doc/TOOLCHAIN.md, the READMEs of the runtime, the emulator, the
   translator, and the demo, and CLAUDE.md have the new address.
 

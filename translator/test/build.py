@@ -324,8 +324,8 @@ def after_standin(tmp: str, program: str) -> str:
         subprocess.run([sys.executable, NICEASM, "-o", monitor, MONITOR], check=True)
     with open(program) as f:
         first = f.readline().split()[0]
-    if first != "00008000":
-        fail(os.path.basename(program), f"the program starts at {first}, not 00008000")
+    if first != "00040000":
+        fail(os.path.basename(program), f"the program starts at {first}, not 00040000")
     full = program[:-4] + ".full.bin"
     with open(full, "w") as f, open(monitor) as m, open(program) as p:
         f.write(m.read() + p.read())
@@ -334,7 +334,7 @@ def after_standin(tmp: str, program: str) -> str:
 
 def test_c_monitor(tmp: str) -> None:
     """exit.c built with --monitor is a program for a monitor in ROM, at
-    0x8000 (ABI.md, "Programs under a monitor"). It runs after the runtime's
+    0x40000 (ABI.md, "Programs under a monitor"). It runs after the runtime's
     stand-in for a monitor. It prints through the stand-in's putc routine,
     and exit returns to the stand-in, which halts with the status in R1 and
     the 11 bytes written in R2. With --no-trap-report the other start-up

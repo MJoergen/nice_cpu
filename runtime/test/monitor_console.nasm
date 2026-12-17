@@ -11,7 +11,7 @@ mon.console     .EQU    0xFFFFFF00
                 MOVE    R1, 0           ; the output stays on the console
                 MOVE    R2, 1           ; argc
                 MOVE    R3, mon.argv    ; argv
-                CALL    0x8000          ; call the program
+                CALL    0x40000         ; call the program
                 MOVE    R2, @mon.count  ; the bytes written
                 HALT
 

@@ -135,7 +135,7 @@ and shows PASS or FAIL for each:
 
 | Test | What it checks |
 |---|---|
-| RAM | The 8192 words from `0x0000B000` to `0x0000CFFF`, above the demo's variables and below a monitor's stack, RAM on every board: each is written with its address, and then with its address inverted, and read back |
+| RAM | The 8192 words from `0x00043000` to `0x00044FFF`, above the demo's variables and below a monitor's stack, RAM on every board: each is written with its address, and then with its address inverted, and read back |
 | Math unit | Signed and unsigned products and quotients of 32 bits, a division by zero, the most negative number divided by −1, and quotients of 64 bits, against known results |
 | Performance counters | The instructions of a known sequence, and over a loop, at least as many cycles as instructions, some microseconds, and 1 to 255 cycles per microsecond |
 
@@ -191,7 +191,7 @@ byte, as the key codes do. `FRAME` sets `ECHO` to 0.
 
 The demo is a program under a monitor
 ([ABI.md](../runtime/ABI.md), "Programs under a monitor"). It is
-assembled at `0x8000`, with its own entry there, which keeps the SP that
+assembled at `0x40000`, with its own entry there, which keeps the SP that
 the monitor called it with in `D_SP`. Each demo starts with SP at
 `D_SP`, and F12 returns from there with the status 0 in R1, after it has
 cleared the screen and put the cursor at the top left. A monitor that
@@ -201,13 +201,14 @@ sits at 0: it sets SP to `0xFFFFFF00`, calls the demo, and halts when it
 returns.
 
 The demo keeps most of its state in registers, and its variables at
-`VARS`, `0xA000`, past its image: the counters keep the sieve at
-`0xA000`–`0xA7FF` and their numbers from `0xA800`, and the comet keeps the
+`VARS`, `0x42000`, past its image: the counters keep the sieve at
+`0x42000`–`0x427FF` and their numbers from `0x42800`, and the comet keeps the
 addresses of its cells and its state at the same addresses, as only one
 demo runs at a time. The comet tells what is in a cell from the screen
-itself. F11 tests the RAM from `0xB000` to `0xCFFF`. These are RAM words
-on every board, below a monitor's stack and variables: those are at the
-top of the address space, and the RAM repeats through it, so
+itself. F11 tests the RAM from `0x43000` to `0x44FFF`. These are RAM words
+on every board, RAM words `0x2000`–`0x4FFF` where the RAM repeats through
+the address space, as `0x40000` is RAM word 0 there, and below a monitor's
+stack and variables: those are at the top of the address space, so
 `0xFFFFD000` is RAM word `0xD000` with 64K words and `0x1D000` with 128K
 ([DEVICES.md §8](../doc/DEVICES.md#8-systems-built-on-the-fpga-core)).
 That leaves the top 12K words of a board with 64K to a monitor: on
@@ -240,7 +241,7 @@ The version in the title bar is `git describe --tags --always --dirty`, or
 The assembler has no include, so the Makefile joins `demo.nasm`,
 `runtime/colors.nasm`, the text of `TEXT`, and a line that defines
 `VERSION` into `build/demo.bin`, from
-`0x8000`. `TEXT` is `text.nasm` by default: the name in the title bar,
+`0x40000`. `TEXT` is `text.nasm` by default: the name in the title bar,
 the welcome, the keys of the third bar, and a note under the counters. A
 board gives a file of its own with `TEXT=`, with the same labels, and so
 changes the text without touching `demo.nasm`. `build/emu.bin` is the

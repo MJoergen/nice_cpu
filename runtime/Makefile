@@ -11,7 +11,7 @@ EMU = ../emulator/zig-out/bin/niceemu
 # with muldiv_soft.nasm instead, and are compared with test/X_soft.expected.
 # A test of a start-up file for a program under a monitor is joined after
 # PRE_X, test/monitor.nasm, the stand-in for the monitor, which sits at 0
-# and calls the program at 0x8000, or test/monitor_console.nasm, the same
+# and calls the program at 0x40000, or test/monitor_console.nasm, the same
 # with R1 = 0, which leaves the output on the console.
 TESTS = start start_wasm start_mon start_wasm_mon start_wasm_trap_mon exit exit_mon console_mon \
   mul trap div div64 mul64 bits clz isqrt device edge trapvec trapreport trapreport_big \
@@ -38,8 +38,8 @@ START_trapreport_nofpu = start_wasm_trap.nasm
 AFTER_trapreport_nofpu = trapmsg.nasm
 OPTS_start      = -d 0xfffffeff:1
 OPTS_start_wasm = -d 0x17:1 -d 0xfffffeff:1
-OPTS_start_mon  = -d 0x800b:1 -d 0x8015:2 -d 0xfffffefe:2
-OPTS_start_wasm_mon = -d 0x800e:1 -d 0x8023:2 -d 0xfffffefb:5
+OPTS_start_mon  = -d 0x4000b:1 -d 0x40015:2 -d 0xfffffefe:2
+OPTS_start_wasm_mon = -d 0x4000e:1 -d 0x40023:2 -d 0xfffffefb:5
 OPTS_start_wasm_trap_mon = -d 0x15:1 -d 0xfffffefe:2
 OPTS_exit       = -d 0xfffffefc:4
 OPTS_exit_mon   = -d 0xfffffefc:4

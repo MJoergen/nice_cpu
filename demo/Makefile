@@ -1,5 +1,5 @@
 # Builds the demo, demo.nasm, into build/demo.bin, a program under a
-# monitor at 0x8000 (runtime/ABI.md, "Programs under a monitor"), which a
+# monitor at 0x40000 (runtime/ABI.md, "Programs under a monitor"), which a
 # board joins behind its monitor in its ROM, and build/emu.bin, the same
 # behind the runtime's stand-in for a monitor at 0, which niceemu runs.
 #
@@ -16,7 +16,7 @@
 # text, TEXT, and build/version.nasm, which defines the label VERSION, are
 # joined to demo.nasm. A board gives
 # its own text with TEXT=, and its tag with VERSION=. The stand-in,
-# ../runtime/test/monitor_console.nasm, sets SP, calls the demo at 0x8000,
+# ../runtime/test/monitor_console.nasm, sets SP, calls the demo at 0x40000,
 # and halts when it returns, with its status in R1.
 
 PYTHON  ?= python3

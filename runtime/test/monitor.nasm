@@ -1,8 +1,8 @@
 ; A stand-in for a monitor, for the tests of the start-up files for a
 ; program under a monitor (ABI.md, "Programs under a monitor"). It sits at
 ; 0, where the monitor's ROM is, and does what the monitor does to run a
-; program: sets SP to its stack, calls the program at 0x8000 with R1 = its
-; putc routine, R2 = argc = 1, and R3 = argv, and, when the program
+; program: sets SP to its stack, calls the program at 0x40000 with R1 =
+; its putc routine, R2 = argc = 1, and R3 = argv, and, when the program
 ; returns, halts with the program's result in R1 and the number of bytes
 ; its putc routine wrote in R2.
 ;
@@ -22,7 +22,7 @@ mon.console     .EQU    0xFFFFFF00
                 MOVE    R1, mon.putc    ; the putc routine
                 MOVE    R2, 1           ; argc
                 MOVE    R3, mon.argv    ; argv
-                CALL    0x8000          ; call the program
+                CALL    0x40000         ; call the program
                 MOVE    R2, @mon.count  ; the bytes written
                 HALT
 

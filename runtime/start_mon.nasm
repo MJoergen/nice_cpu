@@ -1,12 +1,13 @@
 ; Start-up code for a program without a wasm module that a monitor runs
-; (ABI.md, "Programs under a monitor"). The monitor's ROM takes
-; 0x0000-0x7FFF, so the program is assembled at 0x8000. The monitor calls
-; the program on its own stack with R1 = its putc routine, or 0 for the
-; console, R2 = argc, and R3 = argv. So this does not set SP: it saves it
-; for exit, stores a putc routine in ___putc_vector, and jumps to main
-; with argc and argv, so main returns to the monitor instead of halting.
+; (ABI.md, "Programs under a monitor"). The monitor's ROM sits at 0, and
+; the program is assembled at 0x40000, the RAM's first word. The monitor
+; calls the program on its own stack with R1 = its putc routine, or 0
+; for the console, R2 = argc, and R3 = argv. So this does not set SP: it
+; saves it for exit, stores a putc routine in ___putc_vector, and jumps
+; to main with argc and argv, so main returns to the monitor instead of
+; halting.
 
-                .ORG    0x8000
+                .ORG    0x40000
                 MOVE    @___exit.sp, R13  ; SP at entry, for exit
                 TST     R1              ; Z if the output stays on the console
         ?!Z     MOVE    @___putc_vector, R1

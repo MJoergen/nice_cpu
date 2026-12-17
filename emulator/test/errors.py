@@ -136,8 +136,8 @@ CASES: List[Tuple[List[str], Optional[str], str]] = [
     # The processor starts at 0, so a program with nothing there, such as
     # one of nicebuild --monitor, or routines of nicebuild --entries, is
     # refused, but for --link (test/link.py).
-    (["BIN"], "00008000 0c000000",
-     "niceemu: BIN loads nothing at 0, where the processor starts; its lowest word is at 00008000,"
+    (["BIN"], "00040000 0c000000",
+     "niceemu: BIN loads nothing at 0, where the processor starts; its lowest word is at 00040000,"
      " and a program of nicebuild --monitor runs behind a monitor, and routines of --entries after"
      " their host (runtime/ABI.md)"),
     (["BIN"], "hello world", "BIN:1: error: 'hello' is not a hex number"),

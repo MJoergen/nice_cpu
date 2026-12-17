@@ -1,5 +1,5 @@
 ; Run after test/monitor_console.nasm and start_mon.nasm. The stand-in
-; calls 0x8000 with R1 = 0, so the start-up code leaves ___putc_vector at
+; calls 0x40000 with R1 = 0, so the start-up code leaves ___putc_vector at
 ; ___console_putc. main prints "Hi" with nice_print and a newline with
 ; nice_putc, which reach the console, and returns 5. The stand-in halts
 ; with R1 = 5, R2 = 0, as nothing went through its putc routine, R3 =

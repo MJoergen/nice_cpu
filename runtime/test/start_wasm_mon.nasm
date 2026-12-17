@@ -8,13 +8,13 @@
 ; argc + flag = 42. The stand-in halts with R1 = 42, R2 = 1 byte written,
 ; and R3 = 9, which nothing restores. Z is clear: mon.putc's ADD[M] made 1.
 ;
-; The stand-in's call pushes 9 at 0xFFFFFEFF. Addresses 0x8000-0x8010 are
+; The stand-in's call pushes 9 at 0xFFFFFEFF. Addresses 0x40000-0x40010 are
 ; the start-up code: it pushes argc at 0xFFFFFEFE and argv at 0xFFFFFEFD,
-; and its call of ___wasm_start pushes 0x8008 at 0xFFFFFEFC, whose call of
-; nice_putc pushes 0x8017 at 0xFFFFFEFB. After the pops, it jumps to main,
-; so argc stays at 0xFFFFFEFE. ___exit.sp at 0x800E holds 0xFFFFFEFF, and
-; the vectors are 0x800F-0x8010. ___wasm_start is 0x8011-0x801D, main
-; 0x801E-0x8022, flag 0x8023, and args 0x8024. Steps: 5 in the stand-in,
+; and its call of ___wasm_start pushes 0x40008 at 0xFFFFFEFC, whose call of
+; nice_putc pushes 0x40017 at 0xFFFFFEFB. After the pops, it jumps to main,
+; so argc stays at 0xFFFFFEFE. ___exit.sp at 0x4000E holds 0xFFFFFEFF, and
+; the vectors are 0x4000F-0x40010. ___wasm_start is 0x40011-0x4001D, main
+; 0x4001E-0x40022, flag 0x40023, and args 0x40024. Steps: 5 in the stand-in,
 ; 6 to the call of ___wasm_start, 13 in it, with 1 in nice_putc and 5 in
 ; mon.putc, 2 pops, the jump to main, 3 in main, and 2 in the stand-in =
 ; 32.

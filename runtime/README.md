@@ -18,7 +18,7 @@ Zig, or Rust program by itself ([translator README](../translator/README.md)).
 | `start.nasm` | Start-up code for a program without a wasm module. |
 | `start_wasm.nasm` | Start-up code for a program with a wasm module. It calls `___wasm_start` before `main`. |
 | `start_wasm_trap.nasm` | `start_wasm.nasm` with its trap vector holding the trap report below. |
-| `start_mon.nasm`, `start_wasm_mon.nasm`, `start_wasm_trap_mon.nasm` | The same three for a program that a monitor in ROM runs (ABI.md, "Programs under a monitor"): at `0x8000`, above the ROM, on the monitor's stack, with the monitor's putc routine in `___putc_vector`, and returning to the monitor instead of halting. |
+| `start_mon.nasm`, `start_wasm_mon.nasm`, `start_wasm_trap_mon.nasm` | The same three for a program that a monitor in ROM runs (ABI.md, "Programs under a monitor"): at `0x40000`, the RAM's first word, on the monitor's stack, with the monitor's putc routine in `___putc_vector`, and returning to the monitor instead of halting. |
 | `lib.nasm` | The runtime routines in assembly, except those below. It holds no word that is written: the vectors it jumps through are in the start-up files. |
 | `trapmsg.nasm` | The trap report below. It goes after `lib.nasm`, and only with start-up code whose trap vector holds it: `start_wasm_trap.nasm`, `start_wasm_trap_mon.nasm`, or that of routines for a host (Joining a program). |
 | `colors.nasm` | The names of the screen's colors (below), `.EQU`s with no code. A program that wants them joins it, before or after itself. `lib.nasm` does not have them, as the demo and other programs do not join it. |
@@ -71,7 +71,7 @@ start-up file also defines `_exit`, the C library's `exit`: in these
 three, the `HALT` after `main`. The `_mon` versions are for a program that
 a monitor in ROM, such as the one that
 [NiceMonMEGA65](https://github.com/MJoergen/NiceMonMEGA65) has, loads at
-`0x8000` and calls with R1 = its putc routine or 0, R2 = `argc`, and
+`0x40000` and calls with R1 = its putc routine or 0, R2 = `argc`, and
 R3 = `argv`: they leave SP as the monitor set it, store a nonzero R1 in
 `___putc_vector`, pass `argc` and `argv` to `main`, and return to the
 monitor with `main`'s result in R1 instead of halting, and their `_exit`
@@ -759,7 +759,7 @@ the muldiv routines run a second time with `muldiv_soft.nasm`, and compare
 with `test/X_soft.expected`. `test/device.nasm` reads `test/device.input`
 as its console input. The tests of the `_mon` start-up files, and
 `test/exit_mon.nasm`, are joined after `test/monitor.nasm`, a stand-in for
-a monitor at address 0, which calls the program at `0x8000` with a putc
+a monitor at address 0, which calls the program at `0x40000` with a putc
 routine of its own, `argc` = 1, and an `argv`, and halts when the program
 returns, with the number of bytes its routine wrote in R2. `test/exit.nasm`
 and `test/exit_mon.nasm` call `exit` from inside a nested call.

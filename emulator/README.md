@@ -77,7 +77,7 @@ niceemu that `NICEEMU` in the environment names, if set.
 The program is loaded, the processor is reset (PC = 0), and it runs until
 it halts. A program that loads no word at 0 is refused with status 1,
 unless `--link` is given: a program of `nicebuild.py --monitor`, at
-`0x8000`, runs behind a monitor, such as the stand-in
+`0x40000`, runs behind a monitor, such as the stand-in
 `runtime/test/monitor.nasm` (runtime/ABI.md, "Programs under a monitor"),
 and routines of `nicebuild.py --entries` after their host ("Routines for
 a host", there). Then the emulator prints why it stopped, the number of
@@ -437,7 +437,7 @@ address twice and a file with no words are errors.
 
 | Address | Words | Contents |
 |---|---|---|
-| `0x00000000`–`0x0FFFFFFF` | 268435456 | Ordinary memory. Programs load at 0, or at `0x8000` under a monitor in ROM, as a stand-in for one at 0 shows (runtime/ABI.md, "Programs under a monitor"). |
+| `0x00000000`–`0x0FFFFFFF` | 268435456 | Ordinary memory. Programs load at 0, or at `0x40000` under a monitor in ROM, as a stand-in for one at 0 shows (runtime/ABI.md, "Programs under a monitor"). |
 | `0x10000000`–`0x5FFFFFFF` | 1342177280 | Byte windows (DEVICES.md §9). A data access reaches a word, a byte, or a halfword of words `0x00000000`–`0x03FFFFFF`. Instruction fetches read 0. |
 | `0x60000000`–`0xFFFAFFFF` | 2684026880 | Ordinary memory. |
 | `0xFFFB0000`–`0xFFFB007F` | 128 | The SD card's buffer (DEVICES.md §5), the same as the controller's `SD_BUF0`–`SD_BUF7`. Instruction fetches read 0. |

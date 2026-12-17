@@ -67,7 +67,7 @@ The rules a change follows, and the tests, are in CONTRIBUTING.md:
   but for `core_portme.c` and `core_portme.h`, checked by `coremarkcheck.py`.
   `ray.c` is a raycaster on the bitmap mode, for the frames a second,
   checked by `rayexpected.py`.
-- `demo/demo.nasm`: the demo, a program under a monitor at `0x8000`, which
+- `demo/demo.nasm`: the demo, a program under a monitor at `0x40000`, which
   runs in `niceemu --window` behind the runtime's stand-in for a monitor,
   and which a board keeps in its ROM (NiceMonMEGA65 joins its own text
   for `text.nasm`). `make test` compares its screens with the hand-checked

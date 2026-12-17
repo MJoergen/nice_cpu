@@ -5,7 +5,7 @@
 ; it runs, and the putc routine is stored before it, as a constructor may
 ; print.
 
-                .ORG    0x8000
+                .ORG    0x40000
                 MOVE    @___exit.sp, R13  ; SP at entry, for exit
                 TST     R1              ; Z if the output stays on the console
         ?!Z     MOVE    @___putc_vector, R1

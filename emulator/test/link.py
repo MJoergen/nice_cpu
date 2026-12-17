@@ -1750,13 +1750,13 @@ def test_address() -> None:
 def test_not_at_0(tmp: str) -> None:
     """A program with nothing at 0, which niceemu refuses to run on its own,
     is loaded with --link, as the processor starts held."""
-    path = os.path.join(tmp, "at8000.bin")
+    path = os.path.join(tmp, "at40000.bin")
     with open(path, "w") as f:
-        f.write("00008000 12345678\n")
+        f.write("00040000 12345678\n")
     e = Emu([path])
     expect("b on connect", e.take(len(HELLO)), HELLO)
-    e.send(read(0x8000, 1))
-    e.expect("word at 0x8000", answer(0x8000, [0x12345678]))
+    e.send(read(0x40000, 1))
+    e.expect("word at 0x40000", answer(0x40000, [0x12345678]))
     status, _, _ = e.stop()
     expect("exit status", bytes([status]), b"\x00")
 

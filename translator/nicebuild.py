@@ -291,7 +291,7 @@ def main() -> None:
                     help="halt silently at a wasm trap, as the default handler does, "
                     "without the message of runtime/trapmsg.nasm")
     ap.add_argument("--monitor", action="store_true",
-                    help="build a program that a monitor in ROM loads at 0x8000 and calls, "
+                    help="build a program that a monitor in ROM loads at 0x40000 and calls, "
                     "and that returns to it (runtime/ABI.md): start with "
                     "runtime/start_wasm_trap_mon.nasm, or start_wasm_mon.nasm with --no-trap-report")
     ap.add_argument("--ram", type=lambda v: int(v, 0), metavar="ADDR",

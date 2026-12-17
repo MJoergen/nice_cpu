@@ -211,7 +211,7 @@ Screen:
 |
 |  A self-test, which runs each time that F11 starts it
 |
-|    RAM, 0000B000 to 0000CFFF                     PASS
+|    RAM, 00043000 to 00044FFF                     PASS
 |    Math unit, multiply and divide                PASS
 |    Performance counters                          PASS
 |
@@ -235,7 +235,7 @@ Screen:
 |
 |  A self-test, which runs each time that F11 starts it
 |
-|    RAM, 0000B000 to 0000CFFF                     PASS
+|    RAM, 00043000 to 00044FFF                     PASS
 |    Math unit, multiply and divide                PASS
 |    Performance counters                          PASS
 |
@@ -261,7 +261,7 @@ Screen:
 |
 |  A self-test, which runs each time that F11 starts it
 |
-|    RAM, 0000B000 to 0000CFFF                     PASS
+|    RAM, 00043000 to 00044FFF                     PASS
 |    Math unit, multiply and divide                PASS
 |    Performance counters                          PASS
 |
@@ -285,7 +285,7 @@ Screen:
 |
 |  A self-test, which runs each time that F11 starts it
 |
-|    RAM, 0000B000 to 0000CFFF                     PASS
+|    RAM, 00043000 to 00044FFF                     PASS
 |    Math unit, multiply and divide                PASS
 |    Performance counters                          PASS
 |
@@ -311,7 +311,7 @@ Screen:
 |
 |  A self-test, which runs each time that F11 starts it
 |
-|    RAM, 0000B000 to 0000CFFF                     PASS
+|    RAM, 00043000 to 00044FFF                     PASS
 |    Math unit, multiply and divide                PASS
 |    Performance counters                          PASS
 |
@@ -342,7 +342,7 @@ Screen:
 |
 |  A self-test, which runs each time that F11 starts it
 |
-|    RAM, 0000B000 to 0000CFFF                     PASS
+|    RAM, 00043000 to 00044FFF                     PASS
 |    Math unit, multiply and divide                FAIL FFFFFF23 FFFFFFFF
 |    Performance counters                          PASS
 |

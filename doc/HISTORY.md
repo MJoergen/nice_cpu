@@ -459,6 +459,15 @@ of the monitor and the putc vector are new
 wrote the console directly, as did the C library's `nice_putc`, in C, so
 no hook in `lib.nasm` could have reached `printf`.
 
+Until `V4.0`, the monitor's ROM took `0x0000`–`0x7FFF`, and a program
+under it was assembled at `0x8000`, so a ROM had at most 32K words, and
+NiceMonMEGA65's was nearly full. Since 2026-12-17
+([#257](https://github.com/MJoergen/nice_cpu/issues/257)) the program is
+at `0x40000`, the RAM's first word on a system whose RAM repeats, and the
+ROM has the size that the system gives it. The demo moved with it: its
+variables were at `0xA000`, and F11 tested the RAM from `0xB000` to
+`0xCFFF`.
+
 ## The end of the input and the keyboard
 
 Until 2026-10-30, the end of the host's input, a break on a board's UART

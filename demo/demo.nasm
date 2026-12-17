@@ -34,12 +34,12 @@
 ; memory, so the program would not scroll there.
 ;
 ; The demo is a program under a monitor (runtime/ABI.md, "Programs under a
-; monitor"), assembled at 0x8000. A monitor calls it there with SP on
+; monitor"), assembled at 0x40000. A monitor calls it there with SP on
 ; the monitor's stack; in niceemu, the runtime's stand-in for a
 ; monitor, runtime/test/monitor_console.nasm, does. Each demo starts with
 ; SP as it was at the entry, and F12 clears the screen and returns from
 ; there with the status 0. The variables are at VARS, past the image, and
-; F11 tests the RAM from RAM_LO, past them, up to 0xCFFF, below a
+; F11 tests the RAM from RAM_LO, past them, up to 0x44FFF, below a
 ; monitor's stack and variables, which are at the top of the address
 ; space. So the demo writes no memory but these words, the screen, the
 ; cursor's registers, the mode word, which each demo sets to 0, the text,
@@ -101,13 +101,15 @@ P_US            .EQU    0xFFFFFF44
 P_USH           .EQU    0xFFFFFF45
 
 ; The variables, from VARS, after the image (see the entry), and the RAM
-; that F11 tests, from RAM_LO up to 0xCFFF. A monitor's stack and
-; variables are at the top of the address space, and on the Nexys4DDR,
-; whose 64K words of RAM repeat, 0xFFFFF000 is RAM word 0xF000, and
-; 0xFFFFD000 is 0xD000. So RAM_LO + RAM_N stays at 0xD000, which leaves
-; the top 12K words to a monitor, its stack, and what it keeps below them
+; that F11 tests, from RAM_LO up to 0x44FFF. On a board whose RAM
+; repeats, 0x40000 is RAM word 0, so these are RAM words 0x2000-0x4FFF,
+; above the image. A monitor's stack and variables are at the top of the
+; address space, and on the Nexys4DDR, whose 64K words of RAM repeat,
+; 0xFFFFF000 is RAM word 0xF000, and 0xFFFFD000 is 0xD000. So RAM_LO +
+; RAM_N stays below RAM word 0xD000, which leaves the top 12K words to a
+; monitor, its stack, and what it keeps below them
 ; (MJoergen/NiceMonMEGA65#152). The MEGA65 has 128K words.
-VARS            .EQU    0xA000
+VARS            .EQU    0x42000
 SIEVE           .EQU    VARS            ; the sieve of F7, a word for each number
 SIEVE_N         .EQU    2048            ; its numbers, 0 to SIEVE_N - 1
 D_SP            .EQU    VARS+2048       ; SP at the entry, the top of each demo's stack
@@ -140,8 +142,8 @@ G_OVER          .EQU    VARS+2059       ; 1 after the game has ended
 ; The variables of F11, in the same words, and the RAM that it tests
 B_MODE          .EQU    VARS+2050       ; 0, or 1 or 2 while an IP or MAC address is typed
 VARS_N          .EQU    2064            ; the words from VARS
-RAM_LO          .EQU    0xB000          ; the RAM tested
-RAM_N           .EQU    8192            ; up to 0xCFFF
+RAM_LO          .EQU    0x43000         ; the RAM tested
+RAM_N           .EQU    8192            ; up to 0x44FFF
 
 ; The network station (doc/DEVICES.md §6)
 E_IP            .EQU    0xFFFFFFB0      ; the IP address, the first byte in bits 31..24
@@ -197,9 +199,9 @@ T_ESC           .EQU    10000
                 .ORG    RAM_LO
                 .RES    RAM_N
 
-; The entry, at 0x8000, where the monitor calls the demo: the stack it
+; The entry, at 0x40000, where the monitor calls the demo: the stack it
 ; is called on is that of every demo, and the typewriter starts
-                .ORG    0x8000
+                .ORG    0x40000
                 MOVE    @D_SP, SP
                 JMP     TYPEW
 
@@ -1599,7 +1601,7 @@ S_TEXTS         .DAT    242, LINK, S1
                 .DAT    -1
 
 S1              .ASCII_L 'A self-test, which runs each time that F11 starts it'
-S_RAM           .ASCII_L 'RAM, 0000B000 to 0000CFFF'
+S_RAM           .ASCII_L 'RAM, 00043000 to 00044FFF'
 S_MATH          .ASCII_L 'Math unit, multiply and divide'
 S_COUNT         .ASCII_L 'Performance counters'
 S_NOTE          .ASCII_L 'A failure shows where it failed and what was read: an address and its word.'

@@ -14,6 +14,7 @@ pin each are:
 
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
+| `V4.0` | none yet |
 | `V3.5` | none yet |
 | `V3.4` | none yet |
 | `V3.3` | `V3.3`, `V3.3.1` |
@@ -46,6 +47,67 @@ pin each are:
 
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
+
+## V4.0 (2026-12-17)
+
+A program under a monitor is assembled at `0x40000`, where it was at
+`0x8000` (#257). That is the RAM's first word on a system whose RAM
+repeats through the address space, with up to 256K words, so the
+monitor's ROM at 0 may have any size up to that, and the program has all
+of the RAM, the words under the ROM too. The ISA, the devices, the
+cores, the emulator's code, and the debug link, version `0x10`, are
+unchanged.
+
+**Upgrade notes.**
+
+- **Every program built for a monitor is built again** (#257), with the
+  start-up files of `V4.0`, or with `nicebuild.py --monitor` of
+  `V4.0`. A `.bin` file of `V3.5` or before for a monitor starts at
+  `0x8000`, and a monitor of `V4.0` calls `0x40000`, so neither runs
+  with the other. A program at 0, and the routines of
+  `nicebuild.py --entries ADDR`, are as they were.
+- **A program under a monitor may use the words from `0x40000`** up to
+  the SP that the monitor calls it with, where on a system whose RAM
+  repeats, the SP is an alias of the RAM word `0x40000` plus its low N
+  bits: with 64K words, an SP of `0xFFFFEFxx` reaches `0x4EFxx`. It may
+  use nothing below `0x40000`.
+- **A monitor** calls the program with `CALL 0x40000`, still one word,
+  as `CALL` reaches 2²⁰ words, and a program that ends below
+  `0x100000` still calls the monitor's entries at 0 in one word. The
+  program keeps its size, as no statement's length depends on its
+  address.
+- **The demo** is at `0x40000`, its variables at `0x42000`, and F11
+  tests the RAM from `0x43000` to `0x44FFF`, where they were at
+  `0x8000`, `0xA000`, and `0xB000` to `0xCFFF`. On a board whose RAM
+  repeats, these are the RAM words from 0 to `0x4FFF`, under a ROM of
+  any size.
+
+**Specification and documents**
+
+- ISA.md is unchanged.
+- runtime/ABI.md, "Programs under a monitor", has the program at
+  `0x40000`, the ROM at 0 with the size that the system gives it, why
+  `0x40000`, and the SP's alias.
+- DEVICES.md §8, **ROM**, says that a program under a monitor at
+  `0x40000` has the RAM under the ROM too.
+- doc/TOOLCHAIN.md, the READMEs of the runtime, the emulator, the
+  translator, and the demo, and CLAUDE.md have the new address.
+
+**Emulator (`niceemu`)**
+
+- Unchanged but for a comment: `0x40000` is ordinary memory, so a
+  monitor's image and a program's still join with `cat`.
+
+**Runtime (`runtime/`)**
+
+- `start_mon.nasm`, `start_wasm_mon.nasm`, and `start_wasm_trap_mon.nasm`
+  are at `0x40000` (#257), and the stand-ins `test/monitor.nasm` and
+  `test/monitor_console.nasm` call it there.
+
+**Translator (`nicewasm`, `nicebuild.py`)**
+
+- `nicebuild.py --monitor` builds a `.bin` file that starts at
+  `0x40000` (#257).
 
 ## V3.5 (2026-12-15)
 

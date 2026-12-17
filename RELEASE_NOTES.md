@@ -57,6 +57,9 @@ monitor's ROM at 0 may have any size up to that, and the program has all
 of the RAM, the words under the ROM too. The ISA, what the devices do,
 the cores, the emulator's code, and the debug link, version `0x10`, are
 unchanged.
+The FPU leaves 0.969 ns on its own paths on 2026-12-17, as in `V3.5`,
+where its budget is 1.0 ns, a miss by less than one run varies, and
+still meets 100 MHz.
 
 **Upgrade notes.**
 

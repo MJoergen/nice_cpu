@@ -105,6 +105,7 @@ unchanged.
 
 **Emulator (`niceemu`)**
 
+- The version is 4.0.0.
 - Unchanged but for a comment: `0x40000` is ordinary memory, so a
   monitor's image and a program's still join with `cat`.
 

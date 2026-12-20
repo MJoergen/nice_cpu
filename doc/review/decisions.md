@@ -802,3 +802,15 @@ proposed again. The open items are the
   repository for who changes it, who has a checkout. They would need a
   list of the files with no git, and a run of the whole suite in an
   unpacked archive to keep it right.
+- **A stand-in monitor with the file entries of NiceMonMEGA65** (#258),
+  `fs_mount` to `fs_delete` and `fs_readname` on the card of `--sd0`,
+  for the tests of programs that save and load files.
+  - It would be a second FAT32 driver, beside the board's of some 2400
+    lines, with long names, paths, folders that grow, and the board's
+    error codes, kept in step with a table of a repository that nothing
+    here depends on.
+  - A program's tests would check the copy, not the monitor that runs
+    on the board, and pass where the two differ.
+  - The board's ROM runs in niceemu with a card as it is: its own tests
+    call the file entries from a program at `0x40000` that way. A
+    program's tests run it too (MJoergen/NiceMonMEGA65#252).

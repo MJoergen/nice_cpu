@@ -14,6 +14,7 @@ pin each are:
 
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
+| `V4.1` | none yet |
 | `V4.0` | none yet |
 | `V3.5` | `V3.5` |
 | `V3.4` | `V3.4` |
@@ -47,6 +48,47 @@ pin each are:
 
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
+
+## V4.1 (2026-12-28)
+
+The screen has a third mode of pixels, the high-resolution mode of
+640×512 pixels with 16 colors (#259), beside the chunky mode and the
+bitmap mode. The ISA, the cores, the assembler, the translator, and the
+debug link, version `0x10`, are unchanged.
+
+**Upgrade notes.**
+
+- **A write of 3 to the screen's mode word keeps 3** (#259), and so do
+  `0x103`, `0x203`, and `0x303`, where they wrote 0 before. A program
+  that wrote one of them to get the text writes 0 instead.
+
+**Specification and documents**
+
+- ISA.md is unchanged.
+- DEVICES.md §1.13 is new: mode 3 of the mode word at `0xFFFFFF87`,
+  640×512 pixels of 4 bits, 8 to a word, the leftmost in bits 3..0, in
+  the 40960 words from `0xFFFF0000` to `0xFFFF9FFF`, in the first 16
+  colors of the palette at `0xFFFD2000` (#259). A pixel is one pixel of
+  a sprite, and a sprite behind the foreground shows only where the
+  pixel is 0. With `-2004` the mode is 640×400 pixels, from `0x400` to
+  `0x80FF`.
+- A program that shows the mode has 24320 words of stack above its
+  picture, from `0xFFFFA000` to `0xFFFFFEFF`, and nothing detects a
+  stack that grows into it (DEVICES.md §1.13).
+
+**Emulator (`niceemu`)**
+
+- The window, `--snap`, and `--frames` show the high-resolution mode,
+  and `--screen` and `--color` print its size and its pixels, up to 640
+  columns on 256 lines (#259).
+
+**Runtime (`runtime/`)**
+
+- `nice_hires_copy` copies a frame of 40960 words to the screen, and
+  `nice_palette_hires` loads 16 colors for the mode: the 15 that the
+  runtime names, in their order, and orange. Both are in `lib.nasm`, in
+  the C library, and in `nice.zig` and `nice.rs`, with the constants of
+  the mode, such as `NICE_MODE_HIRES` (#259).
 
 ## V4.0 (2026-12-17)
 

@@ -58,11 +58,11 @@ __popcnt64
                 RET
 
 ; The device routines of ABI.md: the console (DEVICES §1), the performance counters
-; (DEVICES §3), the emulator's character screen, the frame counter, and the bitmap
-; mode (DEVICES §1), the sprites (DEVICES §13), and the keys held down (DEVICES
-; §14). Unlike the routines above,
-; programs call them by their C names. The console output goes through
-; ___putc_vector, so that a monitor can direct it to its screen.
+; (DEVICES §3), the emulator's character screen, the frame counter, the bitmap
+; mode, and the high-resolution mode (DEVICES §1), the sprites (DEVICES §13), and
+; the keys held down (DEVICES §14). Unlike the routines above, programs call them
+; by their C names. The console output goes through ___putc_vector, so that a
+; monitor can direct it to its screen.
 __nice.console  .EQU    0xFFFFFF00
 __nice.cycle_lo .EQU    0xFFFFFF40
 __nice.cycle_hi .EQU    0xFFFFFF41
@@ -71,7 +71,7 @@ __nice.instr_hi .EQU    0xFFFFFF43
 __nice.screen   .EQU    0xFFFF0000      ; 80 columns, 32 rows
 __nice.blank    .EQU    0x000FFE20      ; a blank in white on black (DEVICES.md §1.1, §1.4)
 __nice.frames   .EQU    0xFFFFFF10      ; the frame counter (DEVICES.md §1.11)
-__nice.palette  .EQU    0xFFFD2000      ; the bitmap mode's palette (DEVICES.md §1.12)
+__nice.palette  .EQU    0xFFFD2000      ; the palette (DEVICES.md §1.12, §1.13)
 __nice.mode     .EQU    0xFFFFFF87      ; the screen's mode word (DEVICES.md §1.10)
 __nice.sprites  .EQU    0xFFFD0000      ; the sprites' positions (DEVICES.md §13)
 __nice.controls .EQU    0xFFFD0001      ; and their control words
@@ -229,6 +229,15 @@ _nice_bitmap_copy.loop
         ?!Z     JMPR    _nice_bitmap_copy.loop
                 RET
 
+; nice_hires_copy: copies the 40960 words from R1 to the screen of the
+; high-resolution mode (DEVICES.md §1.13), as nice_bitmap_copy does and
+; with its loop. 4 + 2560 * 18 = 46084 steps. Uses R1-R3 and the flags.
+                .ALIGN  2
+_nice_hires_copy
+                MOVE    R2, __nice.screen
+                MOVE    R3, 2560
+                JMPR    _nice_bitmap_copy.loop
+
 ; nice_palette_default: loads the palette of the bitmap mode (DEVICES.md
 ; §1.12) with the colors of RGB 3-3-2: entry v has the red of bits 7..5,
 ; the green of bits 4..2, and the blue of bits 1..0, each made a byte by
@@ -259,6 +268,25 @@ __nice.level3
                 .DAT    0, 36, 73, 109, 146, 182, 219, 255
 __nice.level2
                 .DAT    0, 85, 170, 255
+
+; nice_palette_hires: loads the first 16 colors of the palette, those of
+; the high-resolution mode (DEVICES.md §1.13): the 15 of colors.nasm in
+; their order, from black, and orange. The other colors stay as they are.
+; From the last down to the first. 2 + 16 * 3 = 50 steps. Uses R1 and the
+; flags.
+                .ALIGN  2
+_nice_palette_hires
+                MOVE[L] R1, 16          ; [L]: so that no padding runs
+                .ALIGN  2
+:               DEC[M]  R1, R1
+                MOVE    @__nice.palette[R1], @__nice.colors16[R1]
+        ?!Z     JMPR    :-
+                RET
+__nice.colors16
+                .DAT    0x000000, 0xFF0000, 0x00FF00, 0xFFFF00  ; black, red, green, yellow
+                .DAT    0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF  ; blue, magenta, cyan, white
+                .DAT    0x888888, 0xCCCCCC, 0xFF6666, 0x88EE88  ; gray, light gray, light red, light green
+                .DAT    0x00DDFF, 0x0000AA, 0x003366, 0xFF8800  ; light blue, navy, dark blue, orange
 
 ; nice_sprites_on: shows the screen in mode R1 with the sprites (DEVICES.md
 ; §13), if the system has them, and returns 1 in R1; or else in mode R1

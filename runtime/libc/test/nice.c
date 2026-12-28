@@ -1,6 +1,6 @@
 // The device routines of nice.h, with "ab" as the console input. main
-// returns the number of checks of the counters, the screen, the bitmap
-// mode, the sprites, the keys, and the square root that fail, 0. It does not wait for
+// returns the number of checks of the counters, the screen, the bitmap and
+// the high-resolution mode, the sprites, the keys, and the square root that fail, 0. It does not wait for
 // a frame, as the cores of hdl/, which run it too, have no frame counter.
 #include <nice.h>
 #include <stdio.h>
@@ -61,6 +61,25 @@ int main(void)
     fails += nice_peek(NICE_SCREEN) != 0x04000001;
     fails += nice_peek(NICE_SCREEN + 1) != 0;
     fails += nice_peek(NICE_SCREEN + NICE_BITMAP_WORDS - 1) != 0xDD000000;
+    free(frame);
+
+    // The high-resolution mode (DEVICES.md §1.13): the default palette's
+    // first 16 colors change to those of the mode, red and orange among
+    // them, and the others stay. And a frame, whose pixels (0, 0), (7, 0),
+    // and (639, 511) are in the first and the last word on the screen.
+    nice_palette_hires();
+    fails += nice_peek(NICE_PALETTE + 1) != 0xFF0000;
+    fails += nice_peek(NICE_PALETTE + 15) != 0xFF8800;
+    fails += nice_peek(NICE_PALETTE + 0x6D) != 0x6D6D55;
+    unsigned *hires = malloc(NICE_HIRES_WORDS * sizeof *hires);
+    if (!hires)
+        return 101;
+    hires[0] = 0x40000001;
+    hires[NICE_HIRES_WORDS - 1] = 0xD0000000;
+    nice_hires_copy(hires);
+    fails += nice_peek(NICE_SCREEN) != 0x40000001;
+    fails += nice_peek(NICE_SCREEN + NICE_HIRES_WORDS - 1) != 0xD0000000;
+    free(hires);
 
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
     // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word

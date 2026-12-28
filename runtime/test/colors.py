@@ -10,15 +10,22 @@ must be a space in white on black without the underline, 0x000FFE20.
 Each also names the three attributes of DEVICES.md §1.1, with their
 values.
 
+lib.nasm and libc/src/nice.c each have the 16 colors that
+nice_palette_hires loads (DEVICES.md §1.13). They must be the colors of
+colors.nasm in their order, each component n as the byte n * 0x11, and
+then orange, 0xFF8800.
+
 nice.h, nice.zig, and nice.rs also name the screen's mode word, its
-three modes, the sizes of the screen in pixels, the palette, the frame
-counter, the sprites, and the keys held down (DEVICES.md §1.10-§1.12,
-§13, §14). Each must have the 38 names, with the values of DEVICES.md.
+four modes, the sizes of the screen in pixels, the palette, the frame
+counter, the sprites, and the keys held down (DEVICES.md §1.10-§1.13,
+§13, §14). Each must have every name of MODE, with the values of
+DEVICES.md.
 """
 
 import os
 import re
 import sys
+from itertools import zip_longest
 from typing import Dict, List, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,14 +60,20 @@ ATTR_FILES = {
 }
 
 
+# The table of the 16 colors of nice_palette_hires in each file: its first
+# line. Its words are the next 16 of six hex digits.
+TABLES = {"lib.nasm": "__nice.colors16\n", "libc/src/nice.c": "colors16[16] = {\n"}
+
+
 # The names of the screen's mode word, of its modes, of the sizes in
 # pixels and in words, of the palette, of the frame counter, of the
 # sprites, and of the keys held down and their IDs, with their values
-# (DEVICES.md §1.10-§1.12, §13, §14), and the
+# (DEVICES.md §1.10-§1.13, §13, §14), and the
 # pattern of a name's line in each file. Zig names them in lower case.
 MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "PIXEL_COLS": 160, "PIXEL_ROWS": 128, "MODE_BITMAP": 2,
         "BITMAP_COLS": 320, "BITMAP_ROWS": 256, "BITMAP_WORDS": 20480,
+        "MODE_HIRES": 3, "HIRES_COLS": 640, "HIRES_ROWS": 512, "HIRES_WORDS": 40960,
         "PALETTE": 0xFFFD2000, "FRAMES": 0xFFFFFF10, "MODE_SPRITES": 0x100,
         "MODE_ATTRS": 0x200,
         "SPRITES": 0xFFFD0000, "SPRITE_PALETTES": 0xFFFD1000,
@@ -103,6 +116,15 @@ def colors(path: str, pattern: str) -> Dict[str, int]:
     return out
 
 
+def table_problems(path: str, first_line: str, want: List[int]) -> List[str]:
+    """What is wrong with the 16 colors of nice_palette_hires in a file."""
+    with open(os.path.join(RUNTIME, path), encoding="utf-8") as f:
+        after = f.read().partition(first_line)[2]
+    found = [int(w, 16) for w in re.findall(r"0x([0-9A-F]{6})\b", after)[:16]]
+    return [f"{path}: color {i} of nice_palette_hires is {hexa(f)}, not {hexa(w)}"
+            for i, (f, w) in enumerate(zip_longest(found, want)) if f != w]
+
+
 def hexa(value: Optional[int]) -> str:
     return "missing" if value is None else f"0x{value:08X}"
 
@@ -134,6 +156,11 @@ def main() -> None:
                                 " are not one color in bits 19..8 and 31..20")
         if found.get("FG_WHITE") != 0x000FFF00 or found.get("BG_BLACK") != 0:
             problems.append(f"{path}: white on black is not 0x000FFF00")
+        # Python keeps the order of the lines, the order of the colors.
+        nibbles = [bg >> 20 for name, bg in found.items() if name.startswith("BG_")]
+        want = [((n >> 8) << 16 | (n >> 4 & 0xF) << 8 | (n & 0xF)) * 0x11 for n in nibbles] + [0xFF8800]
+        for path, first_line in TABLES.items():
+            problems += table_problems(path, first_line, want)
     for path, line in BLANKS.items():
         with open(os.path.join(RUNTIME, path), encoding="utf-8") as f:
             if line not in f.read().splitlines():

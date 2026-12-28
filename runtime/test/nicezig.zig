@@ -2,7 +2,8 @@
 // prints a line with std.fmt, echoes the console input in upper case until
 // it ends, checks that pollc then finds the end, checks the counters as
 // libc/test/nice.c does, and reads back what it wrote to the screen, and
-// the palette and a frame of the bitmap mode, the sprites' words, the
+// the palette and a frame of the bitmap mode and of the high-resolution
+// mode, the sprites' words, the
 // keys held down, and the word of random numbers.
 // main returns the number of bytes it read, 4 with test/nicezig.input.
 const nice = @import("nice");
@@ -33,6 +34,17 @@ export fn main() i32 {
     frame[nice.bitmap_words - 1] = 0xDD000000;
     nice.bitmapCopy(frame);
     nice.print("{x} {x} {x} {x}\n", .{ nice.peek(nice.palette + 0x6D), nice.peek(nice.palette + 255), nice.peek(screen), nice.peek(screen + nice.bitmap_words - 1) });
+    nice.heap.destroy(frame);
+
+    // And the 16 colors and a frame of the high-resolution mode, 8 pixels
+    // to a word. Color 0x6D stays.
+    nice.paletteHires();
+    const hires = nice.heap.create([nice.hires_words]u32) catch return -1;
+    hires[0] = 0x40000001;
+    hires[nice.hires_words - 1] = 0xD0000000;
+    nice.hiresCopy(hires);
+    nice.print("{x} {x} {x} {x} {x}\n", .{ nice.peek(nice.palette + 1), nice.peek(nice.palette + 15), nice.peek(nice.palette + 0x6D), nice.peek(screen), nice.peek(screen + nice.hires_words - 1) });
+    nice.heap.destroy(hires);
 
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
     // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word

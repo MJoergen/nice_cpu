@@ -31,9 +31,11 @@ extern "env" fn nice_instructions() u64;
 extern "env" fn nice_screen_put(col: i32, row: i32, c: i32) void;
 extern "env" fn nice_frame_wait() u32;
 extern "env" fn nice_palette_default() void;
+extern "env" fn nice_palette_hires() void;
 extern "env" fn nice_screen_clear() void;
-// Takes the frame's word address.
+// Take the frame's word address.
 extern "env" fn nice_bitmap_copy(frame: u32) void;
+extern "env" fn nice_hires_copy(frame: u32) void;
 extern "env" fn nice_sprites_on(mode: u32) i32;
 extern "env" fn nice_sprite_move(n: i32, x: i32, y: i32) void;
 extern "env" fn nice_sprite_show(n: i32, b: i32) void;
@@ -148,6 +150,14 @@ pub const bitmap_cols = 320;
 pub const bitmap_rows = 256;
 pub const bitmap_words = 20480;
 pub const palette: u32 = 0xFFFD2000;
+/// Mode 3 is the high-resolution mode of doc/DEVICES.md §1.13: 640x512
+/// pixels of 4 bits, 8 to a word, the leftmost in bits 3..0, in the first
+/// 16 colors of the palette. Pixel (x, y) is bits 4 * (x % 8) + 3 to
+/// 4 * (x % 8) of the word at 0xFFFF0000 + 80 * y + x / 8.
+pub const mode_hires: u32 = 3;
+pub const hires_cols = 640;
+pub const hires_rows = 512;
+pub const hires_words = 40960;
 pub const frames: u32 = 0xFFFFFF10;
 /// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
 /// each mode. Sprite n's position is at `sprites` + 2n, x in bits 15..0
@@ -272,6 +282,19 @@ pub fn bitmapCopy(frame: *const [bitmap_words]u32) void {
 /// red of bits 7..5, the green of bits 4..2, and the blue of bits 1..0.
 pub fn paletteDefault() void {
     nice_palette_default();
+}
+
+/// Copies a frame of the high-resolution mode to the screen (doc/DEVICES.md
+/// §1.13), as bitmapCopy does.
+pub fn hiresCopy(frame: *const [hires_words]u32) void {
+    nice_hires_copy(base() + @intFromPtr(frame) / 4);
+}
+
+/// Loads the first 16 colors of the palette, those of the high-resolution
+/// mode: 0 to 14 are the colors bg_black to bg_dark_blue, in their order,
+/// and 15 is orange, 0xFF8800. The other colors stay as they are.
+pub fn paletteHires() void {
+    nice_palette_hires();
 }
 
 /// Shows the screen in `mode`, one that the system has (find `mode_attrs`

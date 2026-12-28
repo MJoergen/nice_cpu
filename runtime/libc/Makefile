@@ -35,8 +35,9 @@ BIGSTACK = -Wl,-z,stack-size=131072 -Wl,--initial-memory=262144
 TESTS = stdio stream lines string stdlib scanf iscanf nice printf iprintf strings numbers sscanf malloc noheap abort exit limits assert time math floatio \
   mchess frames random
 # The options for nicewasm.py of a test, if any: nice takes a frame of the
-# bitmap mode, 80 KB, from the heap, which grows past the first page.
-WASM_OPTS_nice = --memory-pages 3
+# bitmap mode, 80 KB, from the heap, and then one of the high-resolution
+# mode, 160 KB, which grows past the first page.
+WASM_OPTS_nice = --memory-pages 4
 # The options for niceemu of a run, if any: random reads the words of
 # --step-time, and random_none, with --no-cycle-counter too, the word as
 # memory, which reads 0, as on a system without the generator.

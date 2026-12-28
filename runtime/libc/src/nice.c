@@ -5,10 +5,13 @@
 #include <nice.h>
 #include <stdint.h>
 
-// The routine _nice_bitmap_copy of lib.nasm, which takes the frame's word
-// address, where nice_bitmap_copy takes its byte address.
+// The routines _nice_bitmap_copy and _nice_hires_copy of lib.nasm, which
+// take the frame's word address, where nice_bitmap_copy and
+// nice_hires_copy take its byte address.
 __attribute__((import_module("env"), import_name("nice_bitmap_copy")))
 void __nice_bitmap_copy_words(unsigned frame);
+__attribute__((import_module("env"), import_name("nice_hires_copy")))
+void __nice_hires_copy_words(unsigned frame);
 
 // The routines _nice_sprite_bitmap and _nice_sprite_palette of lib.nasm,
 // which take the words' word address.
@@ -122,6 +125,11 @@ void nice_bitmap_copy(const void *frame)
     __nice_bitmap_copy_words(nice_base() + (uintptr_t)frame / 4);
 }
 
+void nice_hires_copy(const void *frame)
+{
+    __nice_hires_copy_words(nice_base() + (uintptr_t)frame / 4);
+}
+
 // The bytes of 3 bits and of 2: n * 255 / 7, rounded, and n * 85.
 static const unsigned char level3[8] = {0, 36, 73, 109, 146, 182, 219, 255};
 static const unsigned char level2[4] = {0, 85, 170, 255};
@@ -131,6 +139,20 @@ void nice_palette_default(void)
     for (unsigned v = 0; v < 256; v++)
         nice_poke(NICE_PALETTE + v,
                   (unsigned)level3[v >> 5] << 16 | (unsigned)level3[v >> 2 & 7] << 8 | level2[v & 3]);
+}
+
+// The colors of nice.h in their order, and orange.
+static const unsigned colors16[16] = {
+    0x000000, 0xFF0000, 0x00FF00, 0xFFFF00, // black, red, green, yellow
+    0x0000FF, 0xFF00FF, 0x00FFFF, 0xFFFFFF, // blue, magenta, cyan, white
+    0x888888, 0xCCCCCC, 0xFF6666, 0x88EE88, // gray, light gray, light red, light green
+    0x00DDFF, 0x0000AA, 0x003366, 0xFF8800, // light blue, navy, dark blue, orange
+};
+
+void nice_palette_hires(void)
+{
+    for (unsigned v = 0; v < 16; v++)
+        nice_poke(NICE_PALETTE + v, colors16[v]);
 }
 
 int nice_sprites_on(unsigned mode)

@@ -2,7 +2,8 @@
 // prints a line with core::fmt, echoes the console input in upper case
 // until it ends, checks that pollc then finds the end, checks the counters
 // as libc/test/nice.c does, and reads back what it wrote to the screen,
-// the palette and a frame of the bitmap mode, the sprites' words, the
+// the palette and a frame of the bitmap mode and of the high-resolution
+// mode, the sprites' words, the
 // keys held down, and the word of random numbers.
 // main returns the number of bytes it read, 4 with test/nicers.input.
 #![no_std]
@@ -62,6 +63,25 @@ pub extern "C" fn main() -> i32 {
         nice::peek(SCREEN),
         nice::peek(SCREEN + nice::BITMAP_WORDS - 1)
     );
+    drop(words);
+
+    // And the 16 colors and a frame of the high-resolution mode, 8 pixels
+    // to a word. Color 0x6D stays.
+    nice::palette_hires();
+    let mut words = alloc::vec![0u32; nice::HIRES_WORDS as usize];
+    let frame: &mut [u32; nice::HIRES_WORDS as usize] = words.as_mut_slice().try_into().unwrap();
+    frame[0] = 0x4000_0001;
+    frame[nice::HIRES_WORDS as usize - 1] = 0xD000_0000;
+    nice::hires_copy(frame);
+    println!(
+        "{:x} {:x} {:x} {:x} {:x}",
+        nice::peek(nice::PALETTE + 1),
+        nice::peek(nice::PALETTE + 15),
+        nice::peek(nice::PALETTE + 0x6D),
+        nice::peek(SCREEN),
+        nice::peek(SCREEN + nice::HIRES_WORDS - 1)
+    );
+    drop(words);
 
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
     // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word

@@ -186,9 +186,9 @@ to the console and then jumps to `___wasm_trap`:
 
 `lib.nasm` also has the device routines of ABI.md, for the console,
 the performance counters, the emulator's character screen, the frame
-counter, the bitmap mode, the sprites, and the keys held down. Programs
-call them instead of using the devices' addresses. They are C functions,
-so their labels are their C names with `_` in front.
+counter, the bitmap mode, the high-resolution mode, the sprites, and the
+keys held down. Programs call them instead of using the devices'
+addresses. They are C functions, so their labels are their C names with `_` in front.
 
 | Label | C declaration | What it does | Changes |
 |---|---|---|---|
@@ -203,6 +203,8 @@ so their labels are their C names with `_` in front.
 | `_nice_frame_wait` | `unsigned nice_frame_wait(void)` | Waits for the frame counter at `0xFFFFFF10` to change (DEVICES.md §1.11), and returns its new count in R1. | R2, flags |
 | `_nice_bitmap_copy` | `void nice_bitmap_copy(const void *frame)` | Copies the 20480 words from R1 to the screen of the bitmap mode (DEVICES.md §1.12), 16 to a pass of its loop, in 23043 steps. | R1–R3, flags |
 | `_nice_palette_default` | `void nice_palette_default(void)` | Loads the palette at `0xFFFD2000` with the colors of RGB 3-3-2 (DEVICES.md §1.12), in 3586 steps. | R1–R4, flags |
+| `_nice_hires_copy` | `void nice_hires_copy(const void *frame)` | Copies the 40960 words from R1 to the screen of the high-resolution mode (DEVICES.md §1.13), with the loop of `_nice_bitmap_copy`, in 46084 steps. | R1–R3, flags |
+| `_nice_palette_hires` | `void nice_palette_hires(void)` | Loads the first 16 colors of the palette, those of the high-resolution mode: 0 to 14 are the colors of `colors.nasm` in their order, from black to dark blue (Screen colors, below), and 15 is orange, `0xFF8800`. The others stay. 50 steps. | R1, flags |
 | `_nice_sprites_on` | `int nice_sprites_on(unsigned mode)` | Writes R1 with bit 8 set to the mode word and reads it back (DEVICES.md §13.3). R1 = 1 if it kept it, the sprites shown in mode R1; or else writes R1 alone, and R1 = 0. R1 must be a mode that the system has: with bit 9 on a system without the attributes it returns 0, sprites or not, so a program finds the attributes first (DEVICES.md §1.10). 6 or 7 steps. | R2, flags |
 | `_nice_sprite_move` | `void nice_sprite_move(int n, int x, int y)` | Puts sprite R1 at x = R2 and y = R3, bits 15..0 of each, with one store. | R1–R3 |
 | `_nice_sprite_show` | `void nice_sprite_show(int n, int b)` | Shows sprite R1 with bitmap R2, 0 to 127, ORed with the bits 13..8 of the control word: mirror x, mirror y, magnify x, magnify y, behind, and 8 bits a pixel (DEVICES.md §13.1). A system keeps those that it has. | R1, R2 |
@@ -236,7 +238,8 @@ A program that shows a frame of the bitmap mode without tearing calls
 starts in the vertical blank, and stays ahead of the display (DEVICES.md
 §1.12). `_nice_frame_wait` never returns on a system whose frame counter
 is memory, such as the simulation of the FPGA core in `hdl/`, so a
-program for it copies without waiting.
+program for it copies without waiting. A frame of the high-resolution
+mode is shown in the same way, with `_nice_hires_copy`.
 The screen routines write `0xFFFF0000` to
 `0xFFFF09FF`, so with the emulator's `-2004` they miss the screen. On a
 system without a screen, those words are RAM or nothing.
@@ -372,7 +375,7 @@ Zig keeps only the objects of `libc.a` that the program references.
 | `errno.h` | `errno`, one for the whole program, 0 at start, and the codes `EINVAL`, `EDOM`, `ERANGE`, `EILSEQ`, and `ENOSYS`. Only the conversions from text and `getentropy` set it: `strtol` and `strtoul`, and so `atoi` and `atol`, to `ERANGE` on an overflow and to `EINVAL` for a base other than 0 and 2 to 36, and `strtod` and `strtof`, and so `atof` and `scanf`, to `ERANGE` when a float overflows or underflows, and to `EINVAL` when there is none. |
 | `unistd.h` | `getentropy`, which fills up to 256 bytes from the word of random numbers of DEVICES.md §15, and returns 0. It returns −1 and sets `errno` to `EINVAL` for more than 256 bytes, and to `ENOSYS` on a system without the generator, whose word reads 0. |
 | `ctype.h` | `isalnum`, `isalpha`, `iscntrl`, `isdigit`, `isgraph`, `islower`, `isprint`, `ispunct`, `isspace`, `isupper`, `isxdigit`, `tolower`, `toupper` |
-| `nice.h` | The device routines (see above): `nice_putc`, `nice_getc`, `nice_pollc`, `nice_print`, `nice_cycles`, `nice_instructions`, `nice_micros`, `nice_clock`, `nice_clock_isset`, `nice_clock_set`, and `nice_random`, the word of random numbers of DEVICES.md §15, or 0 on a system without it (C only, with no assembly routine), `nice_screen_put`, `nice_screen_clear`, `nice_frame_wait`, `nice_bitmap_copy`, which takes the address of a C array of the pixels' bytes, a multiple of 4, `nice_palette_default`, the sprites' `nice_sprites_on`, `nice_sprite_move`, `nice_sprite_show`, `nice_sprite_hide`, `nice_sprite_bitmap`, and `nice_sprite_palette`, whose arrays are of `unsigned`, and the keys' `nice_keys_present` and `nice_key_down`, with `NICE_SCREEN_COLS`, `NICE_SCREEN_ROWS`, and `NICE_SCREEN_BLANK`, the blank it writes, and the names of the colors, `NICE_FG_*` and `NICE_BG_*`, and of the attributes, `NICE_ATTR_*` (Screen colors, above). Also `nice_peek`, `nice_poke`, `nice_heap_end`, `nice_grow`, and `nice_base`, the `nice` imports of WASM.md, and the devices' addresses, for devices that have no routine, among them `NICE_SCREEN_MODE`, the screen's mode word, with `NICE_MODE_TEXT`, `NICE_MODE_CHUNKY`, `NICE_PIXEL_COLS`, and `NICE_PIXEL_ROWS` (DEVICES.md §1.10), `NICE_MODE_BITMAP`, `NICE_BITMAP_COLS`, `NICE_BITMAP_ROWS`, `NICE_BITMAP_WORDS`, and `NICE_PALETTE` (§1.12), `NICE_FRAMES`, the frame counter (§1.11), `NICE_MODE_ATTRS`, the attributes of §1.1, and for the sprites of §13 `NICE_MODE_SPRITES`, `NICE_SPRITES`, `NICE_SPRITE_PALETTES`, `NICE_SPRITE_BITMAPS`, `NICE_SPRITE_SHOW`, the bits `NICE_SPRITE_MIRROR_X`, `NICE_SPRITE_MIRROR_Y`, `NICE_SPRITE_MAGNIFY_X`, `NICE_SPRITE_MAGNIFY_Y`, `NICE_SPRITE_BEHIND`, and `NICE_SPRITE_8BIT`, `NICE_SPRITE_COUNT`, `NICE_SPRITE_SIZE`, `NICE_SPRITE_BITMAP_WORDS`, `NICE_SPRITE_COLS`, and `NICE_SPRITE_ROWS`, and for the keys held down of §14 `NICE_KEYS`, `NICE_KEYS_SIGNATURE`, `NICE_KEYS_ID`, and the IDs `NICE_KEY_A` (the letters follow it), `NICE_KEY_1` (the digits 1 to 9 follow it), `NICE_KEY_0`, `NICE_KEY_RETURN`, `NICE_KEY_ESC`, `NICE_KEY_SPACE`, `NICE_KEY_RIGHT`, `NICE_KEY_LEFT`, `NICE_KEY_DOWN`, `NICE_KEY_UP`, `NICE_KEY_LCTRL`, `NICE_KEY_LSHIFT`, and `NICE_KEY_RSHIFT`. The sound, the SD card, and the network have no names there: a program uses their addresses of DEVICES.md with `nice_peek` and `nice_poke`, such as `nice_poke(0xFFFFFF08, w)` for a write of `OPM_WRITE`. |
+| `nice.h` | The device routines (see above): `nice_putc`, `nice_getc`, `nice_pollc`, `nice_print`, `nice_cycles`, `nice_instructions`, `nice_micros`, `nice_clock`, `nice_clock_isset`, `nice_clock_set`, and `nice_random`, the word of random numbers of DEVICES.md §15, or 0 on a system without it (C only, with no assembly routine), `nice_screen_put`, `nice_screen_clear`, `nice_frame_wait`, `nice_bitmap_copy`, which takes the address of a C array of the pixels' bytes, a multiple of 4, `nice_palette_default`, `nice_hires_copy`, which takes a frame as `nice_bitmap_copy` does, `nice_palette_hires`, the sprites' `nice_sprites_on`, `nice_sprite_move`, `nice_sprite_show`, `nice_sprite_hide`, `nice_sprite_bitmap`, and `nice_sprite_palette`, whose arrays are of `unsigned`, and the keys' `nice_keys_present` and `nice_key_down`, with `NICE_SCREEN_COLS`, `NICE_SCREEN_ROWS`, and `NICE_SCREEN_BLANK`, the blank it writes, and the names of the colors, `NICE_FG_*` and `NICE_BG_*`, and of the attributes, `NICE_ATTR_*` (Screen colors, above). Also `nice_peek`, `nice_poke`, `nice_heap_end`, `nice_grow`, and `nice_base`, the `nice` imports of WASM.md, and the devices' addresses, for devices that have no routine, among them `NICE_SCREEN_MODE`, the screen's mode word, with `NICE_MODE_TEXT`, `NICE_MODE_CHUNKY`, `NICE_PIXEL_COLS`, and `NICE_PIXEL_ROWS` (DEVICES.md §1.10), `NICE_MODE_BITMAP`, `NICE_BITMAP_COLS`, `NICE_BITMAP_ROWS`, `NICE_BITMAP_WORDS`, and `NICE_PALETTE` (§1.12), `NICE_MODE_HIRES`, `NICE_HIRES_COLS`, `NICE_HIRES_ROWS`, and `NICE_HIRES_WORDS` (§1.13), `NICE_FRAMES`, the frame counter (§1.11), `NICE_MODE_ATTRS`, the attributes of §1.1, and for the sprites of §13 `NICE_MODE_SPRITES`, `NICE_SPRITES`, `NICE_SPRITE_PALETTES`, `NICE_SPRITE_BITMAPS`, `NICE_SPRITE_SHOW`, the bits `NICE_SPRITE_MIRROR_X`, `NICE_SPRITE_MIRROR_Y`, `NICE_SPRITE_MAGNIFY_X`, `NICE_SPRITE_MAGNIFY_Y`, `NICE_SPRITE_BEHIND`, and `NICE_SPRITE_8BIT`, `NICE_SPRITE_COUNT`, `NICE_SPRITE_SIZE`, `NICE_SPRITE_BITMAP_WORDS`, `NICE_SPRITE_COLS`, and `NICE_SPRITE_ROWS`, and for the keys held down of §14 `NICE_KEYS`, `NICE_KEYS_SIGNATURE`, `NICE_KEYS_ID`, and the IDs `NICE_KEY_A` (the letters follow it), `NICE_KEY_1` (the digits 1 to 9 follow it), `NICE_KEY_0`, `NICE_KEY_RETURN`, `NICE_KEY_ESC`, `NICE_KEY_SPACE`, `NICE_KEY_RIGHT`, `NICE_KEY_LEFT`, `NICE_KEY_DOWN`, `NICE_KEY_UP`, `NICE_KEY_LCTRL`, `NICE_KEY_LSHIFT`, and `NICE_KEY_RSHIFT`. The sound, the SD card, and the network have no names there: a program uses their addresses of DEVICES.md with `nice_peek` and `nice_poke`, such as `nice_poke(0xFFFFFF08, w)` for a write of `OPM_WRITE`. |
 
 The device routines, in `src/nice.c`, are the only functions that touch
 hardware. They use `nice_peek` and `nice_poke`. `nice_putc` is not among
@@ -641,6 +644,7 @@ prints a byte slice instead.
 | Random numbers | for DEVICES.md §15, `random()`, a `u32`, 0 on a system without the generator, and `random_word`, its address | `random()`, a `u32`, and `RANDOM` |
 | Screen | `screenPut(col, row, c)`, `screenClear()`, `screen_cols`, `screen_rows`, `screen_blank`, the colors `fg_*` and `bg_*`, the attributes `attr_*` and `mode_attrs` of DEVICES.md §1.1, and for the chunky mode of DEVICES.md §1.10 `screen_mode`, the address of the mode word, `mode_text`, `mode_chunky`, `pixel_cols`, and `pixel_rows` | `screen_put(col, row, c)`, `screen_clear()`, `SCREEN_COLS`, `SCREEN_ROWS`, `SCREEN_BLANK`, the colors `FG_*` and `BG_*`, the attributes `ATTR_*` and `MODE_ATTRS`, and for the chunky mode `SCREEN_MODE`, `MODE_TEXT`, `MODE_CHUNKY`, `PIXEL_COLS`, and `PIXEL_ROWS` |
 | Bitmap mode and frames | for DEVICES.md §1.11 and §1.12, `frameWait()`, `bitmapCopy(frame)`, with a `*const [bitmap_words]u32`, `paletteDefault()`, `mode_bitmap`, `bitmap_cols`, `bitmap_rows`, `bitmap_words`, `palette`, and `frames`, the addresses of the palette and of the frame counter | `frame_wait()`, `bitmap_copy(frame)`, with a `&[u32; BITMAP_WORDS]`, `palette_default()`, `MODE_BITMAP`, `BITMAP_COLS`, `BITMAP_ROWS`, `BITMAP_WORDS`, `PALETTE`, and `FRAMES` |
+| High-resolution mode | for DEVICES.md §1.13, `hiresCopy(frame)`, with a `*const [hires_words]u32`, `paletteHires()`, `mode_hires`, `hires_cols`, `hires_rows`, and `hires_words` | `hires_copy(frame)`, with a `&[u32; HIRES_WORDS]`, `palette_hires()`, `MODE_HIRES`, `HIRES_COLS`, `HIRES_ROWS`, and `HIRES_WORDS` |
 | Sprites | for DEVICES.md §13, `spritesOn(mode)`, a `bool`, `spriteMove(n, x, y)`, `spriteShow(n, b)`, `spriteHide(n)`, `spriteBitmap(b, bitmap)`, with a `*const [sprite_bitmap_words]u32`, `spritePalette(n, colors)`, with a `*const [16]u32`, and `mode_sprites`, `sprites`, `sprite_palettes`, `sprite_bitmaps`, `sprite_show`, `sprite_mirror_x`, `sprite_mirror_y`, `sprite_magnify_x`, `sprite_magnify_y`, `sprite_behind`, `sprite_8bit`, `sprite_count`, `sprite_size`, `sprite_bitmap_words`, `sprite_cols`, and `sprite_rows` | `sprites_on(mode)`, a `bool`, `sprite_move(n, x, y)`, `sprite_show(n, b)`, `sprite_hide(n)`, `sprite_bitmap(b, bitmap)`, with a `&[u32; SPRITE_BITMAP_WORDS]`, `sprite_palette(n, colors)`, with a `&[u32; 16]`, and `MODE_SPRITES`, `SPRITES`, `SPRITE_PALETTES`, `SPRITE_BITMAPS`, `SPRITE_SHOW`, `SPRITE_MIRROR_X`, `SPRITE_MIRROR_Y`, `SPRITE_MAGNIFY_X`, `SPRITE_MAGNIFY_Y`, `SPRITE_BEHIND`, `SPRITE_8BIT`, `SPRITE_COUNT`, `SPRITE_SIZE`, `SPRITE_BITMAP_WORDS`, `SPRITE_COLS`, and `SPRITE_ROWS` |
 | Keys held down | for DEVICES.md §14, `keysPresent()` and `keyDown(id)`, each a `bool`, with a `u8` ID, `keys`, `keys_signature`, `keys_id`, and the IDs `key_a`, `key_1`, `key_0`, `key_return`, `key_esc`, `key_space`, `key_right`, `key_left`, `key_down`, `key_up`, `key_lctrl`, `key_lshift`, and `key_rshift`, as in `nice.h` | `keys_present()` and `key_down(id)`, each a `bool`, with a `u8` ID, `KEYS`, `KEYS_SIGNATURE`, `KEYS_ID`, and the IDs `KEY_A` to `KEY_RSHIFT`, as in Zig |
 | Heap | `heap`, a `std.mem.Allocator` | `Heap`, a `GlobalAlloc` for the `alloc` crate |
@@ -803,8 +807,9 @@ output is the same. `noheap.c` also runs as `libc/noheap_cut`,
 translated with `--memory-bytes 4108`, which ends the memory after
 `malloc`'s own three words, 4 bytes below `__heap_base`: the heap is
 empty, and `malloc` must return `NULL`. `nice.c` takes a frame of the
-bitmap mode, 80 KB, from the heap, and is translated with
-`--memory-pages 3`, so that the heap can grow to hold it. `random.c`
+bitmap mode, 80 KB, and then one of the high-resolution mode, 160 KB,
+from the heap, and is translated with `--memory-pages 4`, so that the
+heap can grow to hold them. `random.c`
 runs with `--step-time`, and again as `libc/random_none` with
 `--no-cycle-counter` too, where the word of random numbers is memory and
 reads 0, as on a system without the generator. `frames.c`
@@ -831,7 +836,8 @@ page, and no more. `test/zignoheap.zig` and `test/rustnoheap.rs` are
 translated with `--memory-bytes`, so that the memory ends after their
 static data, below `__heap_base`: the heap is empty, and an allocation
 must fail. `test/nicezig.zig` and `test/nicers.rs` take a frame of the
-bitmap mode from the heap, and are translated with `--memory-pages 3`.
+bitmap mode and one of the high-resolution mode from the heap, and are
+translated with `--memory-pages 4`.
 Their `.wasm`
 files are checked in; `make wasm` rebuilds them, with Zig 0.17 and rustc
 with the `wasm32-unknown-unknown` target.
@@ -839,9 +845,11 @@ with the `wasm32-unknown-unknown` target.
 `test/colors.py` checks that `colors.nasm`, `nice.h`, `nice.zig`, and
 `nice.rs` give each color of Screen colors and each attribute the same
 value, that the blank is `0x000FFE20` in `lib.nasm` and the last three,
-and that the last three give the screen's mode word, its three modes,
+that the last three give the screen's mode word, its four modes,
 the bit of the attributes, the sizes in pixels, the palette, and the
-frame counter the values of DEVICES.md §1.10 to §1.12.
+frame counter the values of DEVICES.md §1.10 to §1.13, and that
+`lib.nasm` and `libc/src/nice.c` have the same 16 colors of
+`nice_palette_hires`, those of `colors.nasm` and orange.
 
 `test/alignrule.py` checks the rule of ABI.md for `.ALIGN 2` in
 `lib.nasm`, `muldiv_mpu.nasm`, `muldiv_soft.nasm`, and `float_fpu.nasm`:

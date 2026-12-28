@@ -51,8 +51,10 @@ extern "C" {
     fn nice_screen_clear();
     fn nice_frame_wait() -> u32;
     fn nice_palette_default();
-    // Takes the frame's word address.
+    fn nice_palette_hires();
+    // Take the frame's word address.
     fn nice_bitmap_copy(frame: u32);
+    fn nice_hires_copy(frame: u32);
     fn nice_sprites_on(mode: u32) -> i32;
     fn nice_sprite_move(n: i32, x: i32, y: i32);
     fn nice_sprite_show(n: i32, b: i32);
@@ -211,6 +213,14 @@ pub const BITMAP_COLS: u32 = 320;
 pub const BITMAP_ROWS: u32 = 256;
 pub const BITMAP_WORDS: u32 = 20480;
 pub const PALETTE: u32 = 0xFFFD_2000;
+/// Mode 3 is the high-resolution mode of doc/DEVICES.md §1.13: 640x512
+/// pixels of 4 bits, 8 to a word, the leftmost in bits 3..0, in the first
+/// 16 colors of the palette. Pixel (x, y) is bits 4 * (x % 8) + 3 to
+/// 4 * (x % 8) of the word at 0xFFFF0000 + 80 * y + x / 8.
+pub const MODE_HIRES: u32 = 3;
+pub const HIRES_COLS: u32 = 640;
+pub const HIRES_ROWS: u32 = 512;
+pub const HIRES_WORDS: u32 = 40960;
 pub const FRAMES: u32 = 0xFFFF_FF10;
 /// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
 /// each mode. Sprite n's position is at SPRITES + 2n, x in bits 15..0 and
@@ -335,6 +345,19 @@ pub fn bitmap_copy(frame: &[u32; BITMAP_WORDS as usize]) {
 /// red of bits 7..5, the green of bits 4..2, and the blue of bits 1..0.
 pub fn palette_default() {
     unsafe { nice_palette_default() }
+}
+
+/// Copies a frame of the high-resolution mode to the screen (doc/DEVICES.md
+/// §1.13), as bitmap_copy does.
+pub fn hires_copy(frame: &[u32; HIRES_WORDS as usize]) {
+    unsafe { nice_hires_copy(nice_base() + frame.as_ptr() as u32 / 4) }
+}
+
+/// Loads the first 16 colors of the palette, those of the high-resolution
+/// mode: 0 to 14 are the colors BG_BLACK to BG_DARK_BLUE, in their order,
+/// and 15 is orange, 0xFF8800. The other colors stay as they are.
+pub fn palette_hires() {
+    unsafe { nice_palette_hires() }
 }
 
 /// Shows the screen in `mode`, one that the system has (find `MODE_ATTRS`

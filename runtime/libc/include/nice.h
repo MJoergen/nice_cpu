@@ -78,6 +78,16 @@ unsigned nice_frame_wait(void);
 void nice_bitmap_copy(const void *frame);
 void nice_palette_default(void);
 
+// The high-resolution mode (DEVICES.md §1.13). nice_hires_copy copies the
+// NICE_HIRES_WORDS words of frame, a multiple of 4 bytes, 8 pixels to a
+// word, the leftmost in bits 3..0, to the screen, as nice_bitmap_copy
+// does. nice_palette_hires loads the first 16 colors of the palette, those
+// of the mode: 0 to 14 are the colors NICE_BG_BLACK to NICE_BG_DARK_BLUE
+// below, in their order, and 15 is orange, 0xFF8800. The other colors stay
+// as they are.
+void nice_hires_copy(const void *frame);
+void nice_palette_hires(void);
+
 // The sprites (DEVICES.md §13). nice_sprites_on shows the screen in mode, one that the system
 // has (find NICE_MODE_ATTRS first, §1.10), with the sprites, and returns 1, if the system has
 // them; or else in mode alone, and returns 0. nice_sprite_move puts sprite n, 0 to 127, at
@@ -197,6 +207,14 @@ int nice_key_down(int id);
 #define NICE_BITMAP_ROWS 256
 #define NICE_BITMAP_WORDS 20480
 #define NICE_PALETTE 0xFFFD2000u
+// Mode 3 is the high-resolution mode of DEVICES.md §1.13: 640x512 pixels
+// of 4 bits, 8 to a word, the leftmost in bits 3..0, in the first 16
+// colors of the palette. Pixel (x, y) is bits 4 * (x % 8) + 3 to
+// 4 * (x % 8) of the word at NICE_SCREEN + 80 * y + x / 8.
+#define NICE_MODE_HIRES 3u
+#define NICE_HIRES_COLS 640
+#define NICE_HIRES_ROWS 512
+#define NICE_HIRES_WORDS 40960
 #define NICE_FRAMES 0xFFFFFF10u
 // Bit 8 of the mode word shows the sprites of DEVICES.md §13, in each
 // mode. Sprite n's position is at NICE_SPRITES + 2n, x in bits 15..0 and

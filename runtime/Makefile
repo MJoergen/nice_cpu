@@ -15,7 +15,7 @@ EMU = ../emulator/zig-out/bin/niceemu
 # with R1 = 0, which leaves the output on the console.
 TESTS = start start_wasm start_mon start_wasm_mon start_wasm_trap_mon exit exit_mon console_mon \
   mul trap div div64 mul64 bits clz isqrt device edge trapvec trapreport trapreport_big \
-  trapreport_nofpu bitmap sprites keys
+  trapreport_nofpu bitmap hires sprites keys
 SOFT_TESTS = mul div mul64 div64 edge bits clz isqrt
 START_start_wasm = start_wasm.nasm
 START_start_mon  = start_mon.nasm
@@ -55,6 +55,7 @@ OPTS_edge       = -d 0xb9:124
 OPTS_trapvec    = -d 0x6:1 -d 0x1a:3
 OPTS_device     = -s -d 0x4e:8 -d 0xffff0000:3 -d 0xffff0052:1 -d 0xffff09fe:2
 INPUT_device    = test/device.input
+OPTS_hires      = -d 0xfffd2000:17 -d 0xffff0000:2 -d 0xffff9fff:2
 OPTS_bitmap     = --step-time -d 0xfffd2000:8 -d 0xfffd206d:1 -d 0xfffd20f8:8 -d 0xffff0000:1 -d 0xffff4fff:2
 OPTS_keys       = -d 0xfffc0000:9
 # keys again with --no-keys, where the keys and their signature are
@@ -114,9 +115,10 @@ FLOAT_WASM_TESTS = zigfloat rustfloat
 WASM_OPTS_rustheap = --memory-pages 2
 WASM_OPTS_zigheap = --memory-pages 2
 # nicezig and nicers take a frame of the bitmap mode, 80 KB, from the heap,
-# which grows past the first page.
-WASM_OPTS_nicezig = --memory-pages 3
-WASM_OPTS_nicers = --memory-pages 3
+# and then one of the high-resolution mode, 160 KB, which grows past the
+# first page.
+WASM_OPTS_nicezig = --memory-pages 4
+WASM_OPTS_nicers = --memory-pages 4
 WASM_OPTS_rustnoheap = --memory-bytes 4108
 WASM_OPTS_zignoheap = --memory-bytes 4132
 

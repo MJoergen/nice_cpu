@@ -225,12 +225,12 @@ RUNS: List[Tuple[str, List[str], int, List[str]]] = [
 # "!"). ESC is the escape of a color, and BLOCK the upper half block.
 ESC = "\x1b"
 BLOCK = "\u2580"
-# The screen's mode word (DEVICES.md §1.10) keeps 0, 1, and 2, with or
-# without bit 8, and a write of another value writes 0: R1 = 0 for 3, and
+# The screen's mode word (DEVICES.md §1.10) keeps 0 to 3, with or
+# without bit 8, and a write of another value writes 0: R1 = 0 for 4, and
 # R2 = 0 for 0x10001, whose low half is 1. The text shows, as the mode is
 # 0.
 MODE_WORD = """
- MOVE @0xFFFFFF87, 3
+ MOVE @0xFFFFFF87, 4
  MOVE R1, @0xFFFFFF87
  MOVE @0xFFFFFF87, 0x10001
  MOVE R2, @0xFFFFFF87
@@ -257,15 +257,26 @@ BITMAP_2004 = """
  MOVE @0x400, 0x100
  HALT
 """
+# The high-resolution mode at the screen of -2004, 0x400: palette entry 1
+# red, and pixel (1, 0), bits 7..4 of the first word, in it. The word
+# after its 640x400 pixels, 0x8100, is the program's: its red is not
+# shown. --color prints one line, as for the bitmap mode.
+HIRES_2004 = """
+ MOVE @0xFFFD2001, 0xFF0000
+ MOVE @0xFFFFFF87, 3
+ MOVE @0x400, 0x10
+ MOVE @0x8100, 0x1
+ HALT
+"""
 # Bit 8 of the mode word shows the sprites (DEVICES.md §13) in each mode:
-# R1 = 0x101, and R2 = 0 for 0x103, which has no mode. The word is 0x102
+# R1 = 0x101, and R2 = 0 for 0x104, which has no mode. The word is 0x102
 # at the end, the bitmap mode with the sprites, whose size --screen
-# prints. With --no-screen-mode the word is memory, and keeps 0x103 and
+# prints. With --no-screen-mode the word is memory, and keeps 0x104 and
 # 0x102.
 SPRITE_MODE = """
  MOVE @0xFFFFFF87, 0x101
  MOVE R1, @0xFFFFFF87
- MOVE @0xFFFFFF87, 0x103
+ MOVE @0xFFFFFF87, 0x104
  MOVE R2, @0xFFFFFF87
  MOVE @0xFFFFFF87, 0x102
  HALT
@@ -273,16 +284,19 @@ SPRITE_MODE = """
 ASM_RUNS: List[Tuple[str, List[str], int, List[str]]] = [
     (SPRITE_MODE, ["-s"], 0, ["R0  00000000 R1  00000101 R2  00000000 R3  00000000", "Screen: 320x256 pixels"]),
     (SPRITE_MODE, ["--no-screen-mode", "-s"], 0,
-     ["R0  00000000 R1  00000101 R2  00000103 R3  00000000", "Screen: 320x256 pixels"]),
+     ["R0  00000000 R1  00000101 R2  00000104 R3  00000000", "Screen: 320x256 pixels"]),
     (MODE_WORD, ["-s"], 0, ["R0  00000000 R1  00000000 R2  00000000 R3  00000000", "Screen:", "|A"]),
     # With --no-screen-mode the word is memory, and keeps both values. Only
-    # 1 and 2 are modes of pixels, so the text shows.
+    # 1, 2, and 3 are modes of pixels, so the text shows.
     (MODE_WORD, ["--no-screen-mode", "-s"], 0,
-     ["R0  00000000 R1  00000003 R2  00010001 R3  00000000", "Screen:", "|A"]),
+     ["R0  00000000 R1  00000004 R2  00010001 R3  00000000", "Screen:", "|A"]),
     (CHUNKY_2004, ["-2004", "--color"], 0,
      ["Screen: 160x100 pixels", f"|{ESC}[38;2;255;0;0;48;2;0;0;0m{BLOCK}{ESC}[0m", f"!|{ESC}[0m"]),
     (BITMAP_2004, ["-2004", "--color"], 0,
      ["Screen: 320x200 pixels",
+      f"|{ESC}[38;2;0;0;0;48;2;0;0;0m{BLOCK}{ESC}[38;2;255;0;0;48;2;0;0;0m{BLOCK}{ESC}[0m", f"!|{ESC}[0m"]),
+    (HIRES_2004, ["-2004", "--color"], 0,
+     ["Screen: 640x400 pixels",
       f"|{ESC}[38;2;0;0;0;48;2;0;0;0m{BLOCK}{ESC}[38;2;255;0;0;48;2;0;0;0m{BLOCK}{ESC}[0m", f"!|{ESC}[0m"]),
 ]
 

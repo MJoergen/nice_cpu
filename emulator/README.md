@@ -108,7 +108,7 @@ goes through these steps on a small program, and a
 | Option | Effect |
 |---|---|
 | `-t`, `--trace` | Print one line per instruction (see below). |
-| `-s`, `--screen` | After halting, print the 80×32 character screen, or 80×25 with `-2004`, or only the size of the chunky mode or the bitmap mode (DEVICES.md §1.10, §1.12). |
+| `-s`, `--screen` | After halting, print the 80×32 character screen, or 80×25 with `-2004`, or only the size of a mode of pixels (DEVICES.md §1.10, §1.12, §1.13). |
 | `--color` | Like `--screen`, with the colors of each word as 24-bit ANSI escapes (see below). |
 | `--invert-fg` | Like `--color`, with the foreground inverted, as in the 2004 IDE, and the same in the frame of `--snap`. |
 | `--snap FILE` | After the halt or the step limit, write the frame that the window would show to FILE as a PNG, with the font, the cursor, and the sprites (see Snapshots and video below). An error with `--link` or `--window`. |
@@ -184,6 +184,12 @@ In the bitmap mode of DEVICES.md §1.12, `--screen` prints only `Screen:
 prints the pixels as in the chunky mode, each in the color of its
 palette entry, bits 23..0, so a line has up to 320 blocks.
 
+In the high-resolution mode of DEVICES.md §1.13, `--screen` prints only
+`Screen: 640x512 pixels`, or `Screen: 640x400 pixels` with `-2004`, and
+`--color` prints the pixels as in the bitmap mode, up to 640 blocks on
+each of 256 lines, so it needs a terminal of 641 columns. `--snap`
+writes the picture to a file instead.
+
 Neither prints the sprites of DEVICES.md §13.
 
 The exit status says how the run ended:
@@ -205,12 +211,13 @@ empty argument counts as no program.
 
 With `--window`, niceemu shows the 80×32 screen in a window of 1280×1024
 pixels while the program runs, as DEVICES.md §1 specifies, the 160×128
-pixels of the chunky mode, or the 320×256 of the bitmap mode, when the
-mode word at `0xFFFFFF87` selects one (DEVICES.md §1.10, §1.12), with
-the sprites over them when its bit 8 is set (§13), and the underline
+pixels of the chunky mode, the 320×256 of the bitmap mode, or the
+640×512 of the high-resolution mode, when the mode word at `0xFFFFFF87`
+selects one (DEVICES.md §1.10, §1.12, §1.13), with the
+sprites over them when its bit 8 is set (§13), and the underline
 and blink of the text when its bit 9 is set (§1.1). With
 `-2004`, the window is 1280×800, for the 25 rows of text of 2004, or the
-100 or 200 rows of pixels that cover them. On a display
+100, 200, or 400 rows of pixels that cover them. On a display
 too small for the window, with its title bar, it opens scaled down to fit,
 as on a display of 1080 lines with a task bar. A resized window
 scales the screen and keeps its aspect, with each pixel of the screen
@@ -228,8 +235,9 @@ still draws Spleen, and bits 15..0 of the font RAM's words. The
 window draws a cursor from `0xFFFFFF80`–`0xFFFFFF82`, and redraws about 60
 times a second. A cell is redrawn when its word, the cursor on it, or its
 glyph changes, a pixel of the chunky mode when its color changes, and the
-four pixels of a word of the bitmap mode when the word changes, or all of
-them when the palette changes. While a sprite is shown, the sprites are
+pixels of a word of the bitmap mode or the high-resolution mode when the
+word changes, or all of them when a color of the palette that the mode
+uses changes. While a sprite is shown, the sprites are
 drawn over a copy of the frame when the frame, their words, or the
 palette of the bitmap mode change, mirrored and magnified by the bits of
 their control words, with 4 or 8 bits a pixel. The frame
@@ -342,8 +350,8 @@ buffer one in `src/link.zig`, and the mapping of SDL's key events to the
 keys one in `src/window.zig`, which `make window-test` runs. Another
 there opens a window on the dummy driver with all the rows, and one with
 those of `-2004`, and checks that each opens scaled down to fit the
-driver's display of 1024×768, at 960×768 and 1024×640, that the words after its rows do not show, in the text, in the chunky
-mode, and in the bitmap mode, and that its last row is at the bottom edge,
+driver's display of 1024×768, at 960×768 and 1024×640, that the words after its rows do not show, in the text, and in
+each mode of pixels, and that its last row is at the bottom edge,
 and that a sprite shows over each mode while bit 8 is set. One more checks
 the size that a window scaled down to fit takes, for displays of
 several sizes. One more gives the
@@ -449,15 +457,15 @@ address twice and a file with no words are errors.
 | `0xFFFD0100`–`0xFFFD0FFF` | 3840 | Ordinary memory, reserved for video (DEVICES.md §13.1). |
 | `0xFFFD1000`–`0xFFFD17FF` | 2048 | The sprites' palettes (DEVICES.md §13). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD1800`–`0xFFFD1FFF` | 2048 | Ordinary memory, reserved for video. |
-| `0xFFFD2000`–`0xFFFD20FF` | 256 | The palette of the bitmap mode (DEVICES.md §1.12). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFD2000`–`0xFFFD20FF` | 256 | The palette of the bitmap mode (DEVICES.md §1.12), whose first 16 colors the high-resolution mode has too (§1.13). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD2100`–`0xFFFD3FFF` | 7936 | Ordinary memory, reserved for video. |
 | `0xFFFD4000`–`0xFFFD7FFF` | 16384 | The sprites' bitmaps (DEVICES.md §13). Ordinary memory. |
 | `0xFFFD8000`–`0xFFFDFFFF` | 32768 | Ordinary memory. |
 | `0xFFFE0000`–`0xFFFE1FFF` | 8192 | Font RAM (DEVICES.md §1.8). Ordinary memory, but a write keeps only bits 15..0. With `--no-font`, ordinary memory. |
 | `0xFFFE2000`–`0xFFFE3FFF` | 8192 | Character ROM (DEVICES.md §1.8): Spleen 16×32, with blocks and arrows at `0x80`–`0x99`, 32 words per glyph. A write is dropped. With `--no-font`, ordinary memory. |
 | `0xFFFE4000`–`0xFFFEFFFF` | 49152 | Ordinary memory. |
-| `0xFFFF0000`–`0xFFFF4FFF` | 20480 | Screen: the characters of 80×32 in its first 2560 words, 160×128 pixels in the chunky mode (DEVICES.md §1.10), or 320×256 in the bitmap mode (§1.12). Ordinary memory. With `-2004` it is at `0x00000400`–`0x0000427F` instead, 80×25 or 160×100. |
-| `0xFFFF5000`–`0xFFFFFEFF` | 44800 | Ordinary memory. The runtime's stack starts at `0xFFFFFF00` and grows down. |
+| `0xFFFF0000`–`0xFFFF9FFF` | 40960 | Screen: the characters of 80×32 in its first 2560 words, 160×128 pixels in the chunky mode (DEVICES.md §1.10) or 320×256 in the bitmap mode (§1.12) in its first 20480, or 640×512 in the high-resolution mode (§1.13). Ordinary memory in every mode. With `-2004` it is at `0x00000400`–`0x000080FF` instead, 80×25, 160×100, 320×200, or 640×400. |
+| `0xFFFFA000`–`0xFFFFFEFF` | 24320 | Ordinary memory. The runtime's stack starts at `0xFFFFFF00` and grows down. These words are all of its room in a program that shows the high-resolution mode, and nothing detects a stack that grows into the picture. A program that does not has the 20480 words from `0xFFFF5000` too. |
 | `0xFFFFFF00` | 1 | Console. A write prints bits 7..0 on stdout. A read returns the next input byte plus `0x100`, or `0x200` after the end of the input. |
 | `0xFFFFFF01` | 1 | Read counter. A data read returns the number of data reads of it since the last write, and a write sets that number. |
 | `0xFFFFFF02`–`0xFFFFFF07` | 6 | Reserved for I/O (ISA.md §8.3, DEVICES.md §1.9 and §4). Ordinary memory for data accesses. Instruction fetches read 0. |
@@ -467,7 +475,7 @@ address twice and a file with no words are errors.
 | `0xFFFFFF20`–`0xFFFFFF3F` | 32 | Math unit (DEVICES.md §2). Multiplies and divides A and B and counts the bits of A, and divides C and D and takes the square root of C. |
 | `0xFFFFFF40`–`0xFFFFFF7F` | 64 | Performance counters (DEVICES.md §3). Cycles, instructions, microseconds, data reads, stores, skips, and jumps, 64 bits each, `RANDOM` at `0xFFFFFF52` (DEVICES.md §15), and `0xFFFFFF53`–`0xFFFFFF5E`, which read 0. The clock of the time of day, at `0xFFFFFF46`–`0xFFFFFF49` (DEVICES.md §10). `TIME_SKIP` at `0xFFFFFF5F`, for `--step-time`. The fetch statistics of the FPGA core, at `0xFFFFFF60`–`0xFFFFFF7F`, read 0. |
 | `0xFFFFFF80`–`0xFFFFFF86` | 7 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. `--window` draws its cursor from `0xFFFFFF80`–`0xFFFFFF82` (DEVICES.md §1.4), and takes its font base from `0xFFFFFF86` (DEVICES.md §1.8). |
-| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode, and each with bit 8 set for the sprites (§13) and bit 9 for the attributes of the text (§1.1). A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFFFF87` | 1 | The screen's mode word (DEVICES.md §1.10): 0 for the text, 1 for the chunky mode, 2 for the bitmap mode, 3 for the high-resolution mode, and each with bit 8 set for the sprites (§13) and bit 9 for the attributes of the text (§1.1). A write of another value writes 0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFFFF88`–`0xFFFFFF8F` | 8 | Floating-point unit (DEVICES.md §11): a stack of 16 doubles, the views of X, and the commands. With `--no-fpu`, ordinary memory. |
 | `0xFFFFFF90`–`0xFFFFFF9F` | 16 | Reserved for I/O, like `0xFFFFFF02`–`0xFFFFFF07`. |
 | `0xFFFFFFA0`–`0xFFFFFFAF` | 16 | SD card controller (DEVICES.md §5). Two slots, with the images of `--sd0` and `--sd1`. |
@@ -1171,8 +1179,9 @@ Then `test/wav.py` checks the files of `--wav` and `--pcm-wav` (Sound
 above), and `test/snap.py` the PNG of `--snap` (Snapshots and video
 above): it
 runs `test/snap.nasm`, which leaves a screen of blanks and the blocks
-of DEVICES.md §1.8 in many colors, the chunky mode, or the bitmap mode
-with a palette, with the cursor and with sprites partly off the edges,
+of DEVICES.md §1.8 in many colors, the chunky mode, or the bitmap or the
+high-resolution mode with a palette, with the cursor and with sprites
+partly off the edges,
 some mirrored, magnified, behind the foreground, or of 8 bits a pixel,
 and with the
 attributes of DEVICES.md §1.1 on and off,

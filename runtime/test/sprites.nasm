@@ -1,7 +1,7 @@
 ; Run after start.nasm. Calls the routines of lib.nasm for the sprites
 ; (DEVICES.md §13).
 ;
-; The mode word. nice_sprites_on(3) writes 0x103, which has no mode and
+; The mode word. nice_sprites_on(4) writes 0x104, which has no mode and
 ; writes 0, reads 0, writes 3, which writes 0 too, and returns 0. Then
 ; nice_sprites_on(2) writes 0x102, reads it back, and returns 1: the
 ; dump of the mode word is 0x102. The two results go to results, and
@@ -27,10 +27,10 @@
 ; the last DEC[M] of the palette's copy, as no later instruction sets
 ; the flags.
 ;
-; nice_sprites_on(3) returns 1 on the cores of hdl/, where the mode word
-; is memory and keeps 0x103, so the test is not kept for them (Makefile).
+; nice_sprites_on(4) returns 1 on the cores of hdl/, where the mode word
+; is memory and keeps 0x104, so the test is not kept for them (Makefile).
 
-_main           MOVE    R1, 3
+_main           MOVE    R1, 4
                 CALL    _nice_sprites_on
                 MOVE    @results, R1
                 MOVE    R1, 2

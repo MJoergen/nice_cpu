@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap attrs sprites short shortfar sound pcm frames keys keyhold steprate random \
+  fpu fpustack fpudec fpufunc chunky bitmap hires attrs sprites short shortfar sound pcm frames keys keyhold steprate random \
   quick
 # The probes are in the long forms, with a constant word for each constant
 # (niceasm --long), but quick, which tests the quick instructions.
@@ -101,6 +101,11 @@ OPTS_bitmap_screen2004 = -2004 -s
 # And with --no-screen-mode, where the palette is memory, which keeps
 # bits 31..24 too.
 OPTS_bitmap_mem = --no-screen-mode -d 0xfffd2000:3
+OPTS_hires   = --color -d 0xffffff87:1 -d 0xfffd2000:3 -d 0xffff9fff:2
+# hires again, with --screen, and with -2004, whose screen has the 400
+# rows of pixels that cover its 25 rows of text.
+OPTS_hires_screen = -s
+OPTS_hires_screen2004 = -2004 -s
 OPTS_attrs   = --color -d 0xffffff87:1
 # attrs again with --no-screen-mode, where the mode word is memory, which
 # keeps every value; the window and --color still read its last, 0x200.
@@ -206,6 +211,8 @@ programs:
 	$(call check,bitmap_screen,test/bitmap.bin)
 	$(call check,bitmap_screen2004,test/bitmap.bin)
 	$(call check,bitmap_mem,test/bitmap.bin)
+	$(call check,hires_screen,test/hires.bin)
+	$(call check,hires_screen2004,test/hires.bin)
 	$(call check,attrs_mem,test/attrs.bin)
 	$(call check,sprites_mem,test/sprites.bin)
 	$(call check,keys_mem,test/keys.bin)

@@ -1,15 +1,15 @@
 ; A screen for test/snap.py, which draws its frame from the memory that
 ; this program leaves, by doc/DEVICES.md, and compares it with the PNG of
 ; --snap. Three bytes of the console choose what it shows: the mode, '0'
-; to '2' (§1.10), then '1' to show the sprites (§13.2), '2' to turn on
+; to '3' (§1.10), then '1' to show the sprites (§13.2), '2' to turn on
 ; the attributes (§1.1), or '3' for both, and then the cursor's state
 ; (§1.4), such as '`', 0x60, shown and blinking, or 'p', 0x70, small too.
 ;
 ; Word i of the screen is i * 0x9E3779B1, with the character in bits 7..0
 ; replaced by entry i mod 8 of CHARS, codes whose glyphs §1.8 defines:
-; blanks, and the blocks 0x80, 0x84, 0x88, and 0x8C. All 20480 words are
+; blanks, and the blocks 0x80, 0x84, 0x88, and 0x8C. All 40960 words are
 ; written, at 0x400 for -2004 and at 0xFFFF0000, so that both runs show
-; them; the program runs from 0x6000, after them. Entry v of the palette
+; them; the program runs from 0xB000, after them. Entry v of the palette
 ; (§1.12) is v * 0x00A3C5E7, word j of the sprites' palettes j *
 ; 0x01B7D3F5, and word k of their bitmaps k * 0x2F1E3D4D (§13.1). The
 ; cursor is at column 79, row 24, the last row of -2004.
@@ -38,12 +38,12 @@ PALETTE         .EQU    0xFFFD2000
 SPR_BMP         .EQU    0xFFFD4000
                 JMP     start
 
-                .ORG    0x6000
+                .ORG    0xB000
 start           MOVE    R1, 0x400
                 MOVE    R6, 2           ; the two screens
 fill            MOVE    R2, 0           ; i * 0x9E3779B1
                 MOVE    R3, 0           ; i
-                MOVE    R5, 20480
+                MOVE    R5, 40960
 :               AND     R4, R3, 7
                 MOVE    R4, @CHARS[R4]
                 AND     R7, R2, 0xFFFFFF00

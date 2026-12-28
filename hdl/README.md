@@ -1549,7 +1549,7 @@ program.
   `assembler/test/`.
 - The emulator's probes in `emulator/test/`, `cputest` among them, but
   those that check what only the emulator has: `scrbound`, `screencolor`,
-  `screeninvert`, `chunky`, `bitmap`, `attrs`, `sprites`, and `font` its
+  `screeninvert`, `chunky`, `bitmap`, `hires`, `attrs`, `sprites`, and `font` its
   screen, attributes, sprites, and font, with `--color`
   and `--invert-fg`; `clock`, `clockhost`, `time`, `skip`, `steprate`, and `frames`
   the clock of the time of day, the microsecond counter, `TIME_SKIP`, and

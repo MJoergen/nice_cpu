@@ -4,11 +4,10 @@
 test/snap.nasm leaves a screen whose every pixel follows from
 doc/DEVICES.md: the text of §1.1 in blank glyphs and the blocks of §1.8,
 with the cursor of §1.4 and with or without the attributes of §1.1,
-the chunky mode of §1.10, or the bitmap mode of §1.12, and the sprites
-of §13 over it, some partly off an edge, some
-mirrored, magnified, or behind the foreground of the screen, and some
-of 8 bits a pixel. The
-run dumps the memory that the frame is drawn from, and this script
+the chunky mode of §1.10, the bitmap mode of §1.12, or the
+high-resolution mode of §1.13, and the sprites of §13 over it, some
+partly off an edge, some mirrored, magnified, or behind the foreground
+of the screen, and some of 8 bits a pixel. The run dumps the memory that the frame is drawn from, and this script
 draws the frame from the dump by those sections, 1280×1024, or 1280×800
 with -2004, and compares every pixel with the PNG, which it reads with
 zlib alone. The cursor and the blinking cells are drawn in the on half
@@ -56,7 +55,7 @@ SPRITES = 0xFFFD0000
 SPR_PAL = 0xFFFD1000
 PALETTE = 0xFFFD2000
 SPR_BMP = 0xFFFD4000
-WORDS = 20480
+WORDS = 40960
 
 Rgb = Tuple[int, int, int]
 
@@ -100,8 +99,8 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
     height = rows * 32
     lines = [bytearray(3 * WIDTH) for _ in range(height)]
     # Whether each pixel is foreground, which hides a sprite with the bit
-    # behind (§13.2): a pixel of a glyph, or one whose color or byte is
-    # not 0.
+    # behind (§13.2): a pixel of a glyph, or one whose color, byte, or
+    # 4 bits are not 0.
     front = [bytearray(WIDTH) for _ in range(height)]
     mode = mem[MODE]
     kind = mode & 0xFF
@@ -148,6 +147,15 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
             for k in range(4):
                 lines[4 * y + k][:] = line
                 front[4 * y + k][:] = fline
+    elif kind == 3:
+        pal = [rgb24(mem[PALETTE + v]) for v in range(16)]
+        for y in range(height // 2):
+            values = [(mem[base + 80 * y + x // 8] >> (4 * (x % 8))) & 0xF for x in range(640)]
+            line = b"".join(bytes(pal[v]) * 2 for v in values)
+            fline = b"".join(bytes([v != 0]) * 2 for v in values)
+            for k in range(2):
+                lines[2 * y + k][:] = line
+                front[2 * y + k][:] = fline
     else:
         raise ValueError(f"mode {mode:#x}")
     if mode & 0x100:
@@ -273,6 +281,10 @@ CASES = [
     ("bitmap", "21`", []),
     ("bitmap2004", "21`", ["-2004"]),
     ("bitmapalone", "20`", []),
+    ("hires", "31`", []),
+    ("hires2004", "31`", ["-2004"]),
+    ("hiresalone", "30`", []),
+    ("hiresattrs", "33`", []),
 ]
 
 

@@ -587,10 +587,10 @@ test "the window is as high as its rows, and shows no word after them (DEVICES Â
         _ = c.SDL_SetHintWithPriority(c.SDL_HINT_VIDEO_DRIVER, "dummy", c.SDL_HINT_OVERRIDE);
         var cpu = Cpu.init(testing.allocator);
         defer cpu.deinit();
-        // White on white in all the words of the full screen, in either
+        // White on white in all the words of the full screen, in each
         // mode. With -2004, the words after its rows are the program's,
         // and must not show.
-        for (0..frame.pixels) |i| try cpu.write(case.base + @as(u32, @intCast(i)), 0xFFFF_FF20);
+        for (0..frame.hires_words) |i| try cpu.write(case.base + @as(u32, @intCast(i)), 0xFFFF_FF22);
         var w: Window = undefined;
         try w.open(testing.allocator, false, case.size, null);
         defer w.close(testing.allocator);
@@ -603,10 +603,11 @@ test "the window is as high as its rows, and shows no word after them (DEVICES Â
         var lh: c_int = 0;
         try testing.expect(c.SDL_GetRenderLogicalPresentation(w.renderer, &lw, &lh, null));
         try testing.expectEqual([2]c_int{ 1280, case.lines }, [2]c_int{ lw, lh });
-        // In the bitmap mode, the bytes of those words are white too.
-        try cpu.write(cpu_.palette + 0x20, 0xFF_FFFF);
-        try cpu.write(cpu_.palette + 0xFF, 0xFF_FFFF);
-        for ([_]u32{ 0, cpu_.mode_chunky, cpu_.mode_bitmap }) |mode| {
+        // In the bitmap mode, the bytes of those words are white too, and
+        // so are the 4 bits of the high-resolution mode. Color 0, of the
+        // frame after the rows, stays black.
+        for ([_]u32{ 0x22, 0xFF, 0x2, 0xF }) |v| try cpu.write(cpu_.palette + v, 0xFF_FFFF);
+        for ([_]u32{ 0, cpu_.mode_chunky, cpu_.mode_bitmap, cpu_.mode_hires }) |mode| {
             try cpu.write(cpu_.screen_mode, mode);
             w.redraw(&cpu, case.base, true);
             // The frame is black after the rows of the size.
@@ -627,7 +628,7 @@ test "the window is as high as its rows, and shows no word after them (DEVICES Â
         for (0..128) |i| try cpu.write(cpu_.sprite_bitmaps + @as(u32, @intCast(i)), 0x1111_1111);
         try cpu.write(cpu_.sprite_palettes + 1, 0xFF_0000);
         try cpu.write(cpu_.sprites + 1, cpu_.sprite_show);
-        for ([_]u32{ 0, cpu_.mode_chunky, cpu_.mode_bitmap }) |mode| {
+        for ([_]u32{ 0, cpu_.mode_chunky, cpu_.mode_bitmap, cpu_.mode_hires }) |mode| {
             for ([_]bool{ true, false }) |on| {
                 try cpu.write(cpu_.screen_mode, mode | if (on) cpu_.mode_sprites else 0);
                 w.redraw(&cpu, case.base, true);

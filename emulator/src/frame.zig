@@ -1,8 +1,9 @@
 //! The frame of the window (doc/DEVICES.md §1): the character screen drawn
 //! with the font that the font base selects, in the colors of its words,
-//! with the cursor, the 160×128 pixels of the chunky mode (§1.10), or the
-//! 320×256 of the bitmap mode (§1.12), and the sprites over it (§13). It
-//! needs no SDL, so its tests run in every build.
+//! with the cursor, the 160×128 pixels of the chunky mode (§1.10), the
+//! 320×256 of the bitmap mode (§1.12), or the 640×512 of the
+//! high-resolution mode (§1.13), and the sprites over it (§13). It needs
+//! no SDL, so its tests run in every build.
 
 const std = @import("std");
 const font = @import("font.zig");
@@ -31,32 +32,46 @@ pub const bitmap_cols = 320;
 pub const bitmap_rows = 256;
 pub const bitmap_row_words = bitmap_cols / 4;
 pub const bitmap_block = width / bitmap_cols;
+
+/// The high-resolution mode (doc/DEVICES.md §1.13): 640×512 pixels of 4
+/// bits, 8 to a word, row by row, the leftmost in bits 3..0, each a block
+/// of 2×2 pixels of the frame. A row has as many words as the bitmap
+/// mode's.
+pub const hires_cols = 640;
+pub const hires_rows = 512;
+pub const hires_row_words = hires_cols / 8;
+pub const hires_words = hires_row_words * hires_rows;
+pub const hires_block = width / hires_cols;
 comptime {
     std.debug.assert(block * pixel_cols == width and block * pixel_rows == height);
     std.debug.assert(block * size_2004.pixel_rows == size_2004.height());
     std.debug.assert(bitmap_block * bitmap_cols == width and bitmap_block * bitmap_rows == height);
     std.debug.assert(bitmap_block * size_2004.bitmap_rows == size_2004.height());
     std.debug.assert(bitmap_row_words * bitmap_rows == pixels);
+    std.debug.assert(bitmap_row_words == hires_row_words);
+    std.debug.assert(hires_block * hires_cols == width and hires_block * hires_rows == height);
+    std.debug.assert(hires_block * size_2004.hires_rows == size_2004.height());
 }
 
 /// The rows of the screen that a run shows, of text and of pixels: all of
 /// them, or with `-2004` the 25 rows of text of the 2004 emulator, whose
 /// screen at 0x400 cannot grow into the code after it (doc/DEVICES.md
-/// §1.1), and the 100 rows of the chunky mode and the 200 of the bitmap
-/// that cover them. The frame and the words of the rows after these are
-/// not shown.
+/// §1.1), and the 100 rows of the chunky mode, the 200 of the bitmap mode,
+/// and the 400 of the high-resolution mode that cover them. The frame and
+/// the words of the rows after these are not shown.
 pub const Size = struct {
     rows: usize,
     pixel_rows: usize,
     bitmap_rows: usize,
+    hires_rows: usize,
 
     /// The lines of the frame that it shows.
     pub fn height(self: Size) usize {
         return self.rows * font.height;
     }
 };
-pub const size_full: Size = .{ .rows = rows, .pixel_rows = pixel_rows, .bitmap_rows = bitmap_rows };
-pub const size_2004: Size = .{ .rows = 25, .pixel_rows = 100, .bitmap_rows = 200 };
+pub const size_full: Size = .{ .rows = rows, .pixel_rows = pixel_rows, .bitmap_rows = bitmap_rows, .hires_rows = hires_rows };
+pub const size_2004: Size = .{ .rows = 25, .pixel_rows = 100, .bitmap_rows = 200, .hires_rows = 400 };
 
 /// The sprites (doc/DEVICES.md §13): 32×32 pixels each, each pixel a
 /// block of 2×2 pixels of the frame, at positions on a grid of 640 by the
@@ -176,6 +191,13 @@ pub fn bitmapColor(row: []const u32, x: usize, pal: *const [256]u32) Rgb {
     return paletteColor(pal[b]);
 }
 
+/// The color of pixel `x` of a row of the high-resolution mode, whose
+/// words are `row`, from the first 16 colors of the palette `pal`.
+pub fn hiresColor(row: []const u32, x: usize, pal: *const [256]u32) Rgb {
+    const v: u4 = @truncate(row[x / 8] >> @intCast(4 * (x % 8)));
+    return paletteColor(pal[v]);
+}
+
 /// The cursor's registers (doc/DEVICES.md §1): the state, the column, and
 /// the row, from `cursor_base`.
 pub const cursor_base: u32 = 0xFFFF_FF80;
@@ -230,15 +252,15 @@ const Look = enum(u2) { none, full, small };
 const Style = packed struct(u2) { attrs: bool, hidden: bool };
 
 /// What the frame shows: nothing yet, or a mode of the mode word.
-const Shown = enum { none, text, chunky, bitmap };
+const Shown = enum { none, text, chunky, bitmap, hires };
 
 pub const Frame = struct {
     /// The pixels of the window, `width` per line, the top line first.
     pixels: []u32,
     /// Whether each of `pixels` is foreground, which hides a sprite with
     /// the bit behind (doc/DEVICES.md §13.2): a pixel of a glyph in the
-    /// text, and a pixel whose color or byte is not 0 in the chunky and
-    /// the bitmap mode.
+    /// text, and a pixel whose color, byte, or 4 bits are not 0 in the
+    /// chunky, the bitmap, and the high-resolution mode.
     fg: []bool,
     /// Invert the foreground, as `--invert-fg` does.
     invert: bool,
@@ -252,10 +274,11 @@ pub const Frame = struct {
     glyphs: Glyphs,
     /// In the chunky mode, the color of each pixel, bits 31..20 of its
     /// word, shifted down, and all ones before its first draw. In the
-    /// bitmap mode, each word that it shows.
-    shown_pixels: [pixels]u32,
-    /// The palette of the last draw of the bitmap mode. A change draws
-    /// every pixel.
+    /// bitmap and the high-resolution mode, each word that it shows.
+    shown_pixels: [hires_words]u32,
+    /// The colors of the palette that the last draw of the bitmap mode, all
+    /// 256, or of the high-resolution mode, the first 16, used. A change of
+    /// one draws every pixel.
     shown_palette: [256]u32,
     /// The frame with the sprites over it, while any is shown.
     composed: []u32,
@@ -303,7 +326,7 @@ pub const Frame = struct {
 
     /// Draw the screen at `base` in the memory of `cpu` as the window shows
     /// it: the cells or the pixels that changed, as the mode word selects
-    /// (doc/DEVICES.md §1.10, §1.12), with the font that the font base
+    /// (doc/DEVICES.md §1.10, §1.12, §1.13), with the font that the font base
     /// selects and the cursor in text, and the sprites over them when its
     /// bit 8 is set (§13). Only the rows of `size` are read; the frame after
     /// them stays black. Returns whether the pixels shown changed.
@@ -334,6 +357,13 @@ pub const Frame = struct {
             var pal: [cpu_.palette_words]u32 = undefined;
             cpu.mem.peekWords(cpu_.palette, &pal);
             return self.drawBitmap(&px, &pal);
+        }
+        if (mode == cpu_.mode_hires) {
+            var px: [hires_words]u32 = @splat(0);
+            cpu.mem.peekWords(base, px[0 .. size.hires_rows * hires_row_words]);
+            var pal: [cpu_.palette_words]u32 = undefined;
+            cpu.mem.peekWords(cpu_.palette, &pal);
+            return self.drawHires(&px, &pal);
         }
         var glyphs: Glyphs = undefined;
         var words: [cells]u32 = @splat(0);
@@ -441,7 +471,7 @@ pub const Frame = struct {
             self.shown_pixels = @splat(std.math.maxInt(u32));
         }
         var changed = false;
-        for (words, &self.shown_pixels, 0..) |w, *shown, i| {
+        for (words, self.shown_pixels[0..pixels], 0..) |w, *shown, i| {
             const color = w >> 20;
             if (color == shown.*) continue;
             shown.* = color;
@@ -462,21 +492,40 @@ pub const Frame = struct {
     /// palette `pal`, and return whether any had. Each byte of a word is a
     /// pixel, the leftmost in bits 7..0, in the color of its palette entry.
     pub fn drawBitmap(self: *Frame, words: *const [pixels]u32, pal: *const [256]u32) bool {
-        const all = self.mode != .bitmap or !std.mem.eql(u32, pal, &self.shown_palette);
-        self.mode = .bitmap;
+        return self.drawPacked(.bitmap, u8, words, pal);
+    }
+
+    /// Draw the words of the high-resolution mode as `drawBitmap` does,
+    /// with a pixel in each 4 bits, the leftmost in bits 3..0, in one of
+    /// the first 16 colors of the palette. A change of the others, which a
+    /// program may use for its sprites, draws nothing.
+    pub fn drawHires(self: *Frame, words: *const [hires_words]u32, pal: *const [256]u32) bool {
+        return self.drawPacked(.hires, u4, words, pal);
+    }
+
+    /// Draw the changed `words` of `mode`, whose pixels are each a `Value`,
+    /// the number of a color of `pal`, packed from bit 0 up.
+    fn drawPacked(self: *Frame, mode: Shown, comptime Value: type, words: []const u32, pal: *const [256]u32) bool {
+        const bits = @bitSizeOf(Value);
+        const per_word = 32 / bits;
+        const row_words = hires_row_words;
+        const size = width / (row_words * per_word);
+        const colors = 1 << bits;
+        const all = self.mode != mode or !std.mem.eql(u32, pal[0..colors], self.shown_palette[0..colors]);
+        self.mode = mode;
         self.shown_palette = pal.*;
         var changed = false;
-        for (words, &self.shown_pixels, 0..) |w, *shown, i| {
+        for (words, self.shown_pixels[0..words.len], 0..) |w, *shown, i| {
             if (!all and w == shown.*) continue;
             shown.* = w;
-            const y0 = i / bitmap_row_words * bitmap_block;
-            for (0..4) |b| {
-                const v: u8 = @truncate(w >> @intCast(8 * b));
+            const y0 = i / row_words * size;
+            for (0..per_word) |k| {
+                const v: Value = @truncate(w >> @intCast(bits * k));
                 const p = pixel(paletteColor(pal[v]));
-                const x0 = (i % bitmap_row_words * 4 + b) * bitmap_block;
-                for (0..bitmap_block) |y| {
-                    @memset(self.pixels[(y0 + y) * width + x0 ..][0..bitmap_block], p);
-                    @memset(self.fg[(y0 + y) * width + x0 ..][0..bitmap_block], v != 0);
+                const x0 = (i % row_words * per_word + k) * size;
+                for (0..size) |y| {
+                    @memset(self.pixels[(y0 + y) * width + x0 ..][0..size], p);
+                    @memset(self.fg[(y0 + y) * width + x0 ..][0..size], v != 0);
                 }
             }
             changed = true;
@@ -849,6 +898,13 @@ test "a change of the mode draws the whole frame again" {
     try testing.expectEqual(white, at(&f, 4, 6));
     try testing.expect(f.draw(&words, &font.glyphs, .{}, true, false));
     try testing.expect(f.drawBitmap(&px, &pal));
+    // From the bitmap to the high-resolution mode, with the same words and
+    // palette, and back.
+    const hpx: [hires_words]u32 = @splat(0xFFF0_0000);
+    try testing.expect(f.drawHires(&hpx, &pal));
+    try testing.expect(!f.drawHires(&hpx, &pal));
+    try testing.expect(f.drawBitmap(&px, &pal));
+    try testing.expect(!f.drawBitmap(&px, &pal));
 }
 
 test "the bitmap mode draws each byte as a block of 4x4 in its palette color (DEVICES §1.12)" {
@@ -903,6 +959,69 @@ test "bitmapColor reads the pixel's byte and its palette entry" {
     try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, bitmapColor(&row, 3, &pal));
     try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, bitmapColor(&row, 4, &pal));
     try testing.expectEqual(Rgb{ 0, 0, 0 }, bitmapColor(&row, 2, &pal));
+}
+
+test "the high-resolution mode draws each 4 bits as a block of 2x2 in its palette color (DEVICES §1.13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    var words: [hires_words]u32 = @splat(0);
+    var pal: [256]u32 = @splat(0);
+    pal[1] = 0x00FF_0000;
+    pal[2] = 0x00FF_FFFF;
+    // Bits 31..24 of an entry are ignored.
+    pal[0xB] = 0xFF00_FF00;
+    // Pixel 0 of row 0 is bits 3..0 of word 0, red, and pixel 2 bits
+    // 11..8, white. Pixel 7 of row 1 is bits 31..28 of word 80, green. The
+    // last pixel, (639, 511), is bits 31..28 of the last word, white.
+    words[0] = 0x0000_0201;
+    words[hires_row_words] = 0xB000_0000;
+    words[hires_words - 1] = 0x2000_0000;
+    try testing.expect(f.drawHires(&words, &pal));
+    try testing.expectEqual(red, at(&f, 0, 0));
+    try testing.expectEqual(red, at(&f, 1, 1));
+    try testing.expectEqual(black, at(&f, 2, 0));
+    try testing.expectEqual(black, at(&f, 3, 1));
+    try testing.expectEqual(white, at(&f, 4, 0));
+    try testing.expectEqual(white, at(&f, 5, 1));
+    try testing.expectEqual(black, at(&f, 6, 0));
+    try testing.expectEqual(black, at(&f, 0, 2));
+    try testing.expectEqual(black, at(&f, 13, 2));
+    try testing.expectEqual(0xFF00_FF00, at(&f, 14, 2));
+    try testing.expectEqual(0xFF00_FF00, at(&f, 15, 3));
+    try testing.expectEqual(black, at(&f, 16, 2));
+    try testing.expectEqual(black, at(&f, 14, 4));
+    try testing.expectEqual(black, at(&f, width - 3, height - 1));
+    try testing.expectEqual(black, at(&f, width - 1, height - 3));
+    try testing.expectEqual(white, at(&f, width - 2, height - 2));
+    try testing.expectEqual(white, at(&f, width - 1, height - 1));
+    // Only a changed word draws: word 1, pixels 8 to 15 at x = 16 to 31.
+    try testing.expect(!f.drawHires(&words, &pal));
+    f.pixels[0] = 0x1234_5678;
+    words[1] = 0x1000_0000;
+    try testing.expect(f.drawHires(&words, &pal));
+    try testing.expectEqual(0x1234_5678, f.pixels[0]);
+    try testing.expectEqual(black, at(&f, 29, 0));
+    try testing.expectEqual(red, at(&f, 30, 1));
+    // A change of the palette from color 16 on draws nothing, and one of
+    // the first 16 colors every pixel.
+    pal[16] = 0x0000_00FF;
+    pal[255] = 0x0000_00FF;
+    try testing.expect(!f.drawHires(&words, &pal));
+    pal[1] = 0x0000_00FF;
+    try testing.expect(f.drawHires(&words, &pal));
+    try testing.expectEqual(0xFF00_00FF, f.pixels[0]);
+    try testing.expectEqual(0xFF00_00FF, at(&f, 31, 1));
+    pal[15] = 0x0000_00FF;
+    try testing.expect(f.drawHires(&words, &pal));
+}
+
+test "hiresColor reads the pixel's 4 bits and their palette entry" {
+    var pal: [256]u32 = @splat(0);
+    pal[0xC] = 0x0010_2030;
+    const row = [_]u32{ 0xC000_0000, 0x0000_000C };
+    try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, hiresColor(&row, 7, &pal));
+    try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, hiresColor(&row, 8, &pal));
+    try testing.expectEqual(Rgb{ 0, 0, 0 }, hiresColor(&row, 6, &pal));
 }
 
 fn shownAt(f: *const Frame, x: usize, y: usize) u32 {
@@ -1231,7 +1350,7 @@ test "a sprite behind is hidden by the text's glyphs, also under the cursor (DEV
     try testing.expectEqual(magenta, shownAt(&f, 53, 5));
 }
 
-test "a sprite behind is hidden by the pixels of the chunky and the bitmap mode that are not 0 (DEVICES §13.2)" {
+test "a sprite behind is hidden by the pixels of each mode of pixels that are not 0 (DEVICES §13.2)" {
     var f = try Frame.init(testing.allocator, false);
     defer f.deinit(testing.allocator);
     const sp = try testing.allocator.create(Sprites);
@@ -1262,6 +1381,17 @@ test "a sprite behind is hidden by the pixels of the chunky and the bitmap mode 
     try testing.expectEqual(red, shownAt(&f, 7, 3));
     try testing.expectEqual(magenta, shownAt(&f, 8, 0));
     try testing.expectEqual(magenta, shownAt(&f, 4, 4));
+    // The high-resolution mode, with the same palette: pixel 1, of value
+    // 1, red, is at x = 2..3.
+    var hpx: [hires_words]u32 = @splat(0);
+    hpx[0] = 0x0000_0010;
+    try testing.expect(f.drawHires(&hpx, &pal));
+    try testing.expect(f.drawSprites(true, sp, height));
+    try testing.expectEqual(magenta, shownAt(&f, 1, 1));
+    try testing.expectEqual(red, shownAt(&f, 2, 0));
+    try testing.expectEqual(red, shownAt(&f, 3, 1));
+    try testing.expectEqual(magenta, shownAt(&f, 4, 0));
+    try testing.expectEqual(magenta, shownAt(&f, 2, 2));
 }
 
 /// An image of 8 bits a pixel in bitmaps 4 and 5 of `sp`: in row 0, pixels
@@ -1402,15 +1532,16 @@ test "a sprite of 8 bits a pixel in each mode, and a write to the palette alone 
     // Sprite 0 at (0, 0), behind, with 8 bits a pixel and bitmap 0, every
     // byte of it 7, and color 7 red. The first word of the screen is
     // foreground in part in each mode: an A, white on black, whose line 6
-    // has pixels 4 to 11 set, a chunky pixel, white, 8x8, and a pixel of
-    // the bitmap mode with the byte 9, white, at x = 4..7.
+    // has pixels 4 to 11 set, a chunky pixel, white, 8x8, a pixel of the
+    // bitmap mode with the byte 9, white, at x = 4..7, and one of the
+    // high-resolution mode with the value 9 at x = 4..5.
     try cpu.write(cpu_.sprites + 1, cpu_.sprite_show | cpu_.sprite_8bit | cpu_.sprite_behind);
     for (0..256) |i| try cpu.write(cpu_.sprite_bitmaps + @as(u32, @intCast(i)), 0x0707_0707);
     try cpu.write(cpu_.palette + 7, 0x00FF_0000);
     try cpu.write(cpu_.palette + 9, 0x00FF_FFFF);
-    const modes = [_]u32{ cpu_.mode_text, cpu_.mode_chunky, cpu_.mode_bitmap };
-    const words = [_]u32{ 0x000F_FF41, 0xFFF0_0000, 0x0000_0900 };
-    const lines = [_]usize{ 6, 0, 0 };
+    const modes = [_]u32{ cpu_.mode_text, cpu_.mode_chunky, cpu_.mode_bitmap, cpu_.mode_hires };
+    const words = [_]u32{ 0x000F_FF41, 0xFFF0_0000, 0x0000_0900, 0x0000_0900 };
+    const lines = [_]usize{ 6, 0, 0, 0 };
     for (modes, words, lines) |mode, word, y| {
         try cpu.write(cpu_.palette + 7, 0x00FF_0000);
         try cpu.write(screen, word);

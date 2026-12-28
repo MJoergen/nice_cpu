@@ -1,6 +1,6 @@
 ; The attributes of the text (doc/DEVICES.md §1.1, §1.10). The mode word
 ; keeps bit 9 with a mode and the sprites, and writes 0 for a value that is
-; no mode: R1 = 0x200, R2 = 0 for 0x203, R3 = 0x302, R4 = 0 for 0x400, and
+; no mode: R1 = 0x200, R2 = 0 for 0x204, R3 = 0x302, R4 = 0 for 0x400, and
 ; R5 = 0x300. The last write, 0x200, turns the attributes on, and --color
 ; prints each escape with a reset, then 4 for bit 8 and 5 for bit 20, and
 ; the blue of each color as its top 3 bits b made 4 bits, b<<1 | b>>2:
@@ -13,7 +13,7 @@ SCREEN          .EQU    0xFFFF0000
 MODE            .EQU    0xFFFFFF87
                 MOVE    @MODE, 0x200
                 MOVE    R1, @MODE       ; 0x200
-                MOVE    @MODE, 0x203
+                MOVE    @MODE, 0x204
                 MOVE    R2, @MODE       ; 0
                 MOVE    @MODE, 0x302
                 MOVE    R3, @MODE       ; 0x302

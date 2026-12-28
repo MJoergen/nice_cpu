@@ -49,8 +49,9 @@ pub const font_words: u32 = font.glyphs.len * font.height;
 pub const font_base: u32 = 0xFFFF_FF86;
 
 /// The screen's mode word (doc/DEVICES.md §1.10): 0 for the text of §1.1,
-/// 1 for 160×128 pixels, or 160×100 with `-2004`, and 2 for the bitmap of
-/// 320×256 pixels, or 320×200 (§1.12). Bit 8 shows the sprites (§13) in
+/// 1 for 160×128 pixels, or 160×100 with `-2004`, 2 for the bitmap of
+/// 320×256 pixels, or 320×200 (§1.12), and 3 for the high-resolution mode
+/// of 640×512, or 640×400 (§1.13). Bit 8 shows the sprites (§13) in
 /// each of them, and bit 9 turns on the attributes of the text, underline
 /// and blink (§1.1). A write of another value writes 0, so that a program
 /// finds out which modes there are by reading back what it wrote.
@@ -58,6 +59,7 @@ pub const screen_mode: u32 = 0xFFFF_FF87;
 pub const mode_text: u32 = 0;
 pub const mode_chunky: u32 = 1;
 pub const mode_bitmap: u32 = 2;
+pub const mode_hires: u32 = 3;
 pub const mode_sprites: u32 = 0x100;
 pub const mode_attrs: u32 = 0x200;
 
@@ -65,7 +67,7 @@ pub const mode_attrs: u32 = 0x200;
 /// without the sprites and the attributes. With `--no-screen-mode` the
 /// word may hold any value.
 fn isMode(word: u32) bool {
-    return word & ~(mode_sprites | mode_attrs) <= mode_bitmap;
+    return word & ~(mode_sprites | mode_attrs) <= mode_hires;
 }
 
 /// The mode of a mode word, bits 7..0, or the text for a word that is no
@@ -86,7 +88,8 @@ pub fn attrsShown(word: u32) bool {
 }
 
 /// The palette of the bitmap mode (doc/DEVICES.md §1.12): 256 colors of
-/// 24 bits, 0x00RRGGBB. A write keeps bits 23..0.
+/// 24 bits, 0x00RRGGBB, of which the high-resolution mode has the first 16
+/// (§1.13). A write keeps bits 23..0.
 pub const palette: u32 = 0xFFFD_2000;
 pub const palette_words: u32 = 256;
 
@@ -3500,8 +3503,10 @@ test "the mode word keeps the modes there are, and writes 0 for others (DEVICES 
     try testing.expectEqual(mode_chunky, cpu.read(screen_mode));
     try cpu.write(screen_mode, mode_bitmap);
     try testing.expectEqual(mode_bitmap, cpu.read(screen_mode));
+    try cpu.write(screen_mode, mode_hires);
+    try testing.expectEqual(mode_hires, cpu.read(screen_mode));
     // Bit 8 shows the sprites in each mode (§13).
-    for ([_]u32{ mode_text, mode_chunky, mode_bitmap }) |m| {
+    for ([_]u32{ mode_text, mode_chunky, mode_bitmap, mode_hires }) |m| {
         try cpu.write(screen_mode, mode_sprites | m);
         try testing.expectEqual(mode_sprites | m, cpu.read(screen_mode));
         try testing.expectEqual(m, modeOf(cpu.read(screen_mode)));
@@ -3511,7 +3516,7 @@ test "the mode word keeps the modes there are, and writes 0 for others (DEVICES 
     }
     // Bit 9 is kept with each mode and with the sprites, and turns on the
     // attributes in the text alone (§1.1).
-    for ([_]u32{ mode_text, mode_chunky, mode_bitmap }) |m| {
+    for ([_]u32{ mode_text, mode_chunky, mode_bitmap, mode_hires }) |m| {
         for ([_]u32{ 0, mode_sprites }) |sp| {
             const v = mode_attrs | sp | m;
             try cpu.write(screen_mode, v);
@@ -3527,7 +3532,7 @@ test "the mode word keeps the modes there are, and writes 0 for others (DEVICES 
     try testing.expect(!spritesShown(0x1_0101));
     try testing.expect(!attrsShown(0x1_0200));
     try testing.expect(!attrsShown(0x203));
-    for ([_]u32{ 3, 0x103, 0x203, 0x303, 0x400, 0x401, 0x1_0100, 0x1_0200, 0xFFFF_FFFF }) |v| {
+    for ([_]u32{ 4, 0x104, 0x204, 0x304, 0xFF, 0x400, 0x401, 0x1_0100, 0x1_0200, 0xFFFF_FFFF }) |v| {
         try cpu.write(screen_mode, mode_chunky);
         try cpu.write(screen_mode, v);
         try testing.expectEqual(mode_text, cpu.read(screen_mode));
@@ -3614,7 +3619,7 @@ test "without the fonts, their words are memory (--no-font)" {
     try testing.expectEqual(0x1234_5678, cpu.read(a + 6));
     try cpu.write(font_ram, 0xFFFF_8001);
     try testing.expectEqual(0xFFFF_8001, cpu.read(font_ram));
-    try cpu.write(screen_mode, 3);
+    try cpu.write(screen_mode, 4);
     try testing.expectEqual(mode_text, cpu.read(screen_mode));
     var words: [2]u32 = undefined;
     cpu.mem.peekWords(font_rom + 32 * 0x41 + 5, &words);

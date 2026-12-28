@@ -9,6 +9,7 @@ const sector_bytes = @import("cpu.zig").sector_bytes;
 const screen_mode = @import("cpu.zig").screen_mode;
 const mode_chunky = @import("cpu.zig").mode_chunky;
 const mode_bitmap = @import("cpu.zig").mode_bitmap;
+const mode_hires = @import("cpu.zig").mode_hires;
 const modeOf = @import("cpu.zig").modeOf;
 const attrsShown = @import("cpu.zig").attrsShown;
 const palette = @import("cpu.zig").palette;
@@ -45,8 +46,8 @@ const usage =
     \\  -t, --trace          Print one line per instruction.
     \\  -s, --screen         Print the 80x32 character screen at 0xFFFF0000.
     \\      --color          Like --screen, with the colors as ANSI escapes,
-    \\                       and the pixels of the 160x128 and 320x256 modes,
-    \\                       without the sprites.
+    \\                       and the pixels of the 160x128, 320x256, and
+    \\                       640x512 modes, without the sprites.
     \\      --invert-fg      With --color, invert the foreground, as the 2004 IDE does,
     \\                       and the same with --snap.
     \\      --snap FILE      After the halt or the step limit, write the frame
@@ -1576,6 +1577,7 @@ fn printScreen(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size
     switch (modeOf(mode_word)) {
         mode_chunky => return printChunky(out, cpu, base, size, color),
         mode_bitmap => return printBitmap(out, cpu, base, size, color),
+        mode_hires => return printHires(out, cpu, base, size, color),
         else => {},
     }
     var words: [frame.rows][frame.cols]u32 = undefined;
@@ -1652,6 +1654,23 @@ fn printBitmap(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size
     try printPixels(out, cols, size.bitmap_rows, colors[0..n], color);
 }
 
+/// Print the screen of the high-resolution mode (doc/DEVICES.md §1.13) as
+/// `printPixels` does: each pixel's color is its palette entry.
+fn printHires(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool) !void {
+    const cols = frame.hires_cols;
+    const n = size.hires_rows * cols;
+    var px: [frame.hires_words]u32 = undefined;
+    cpu.mem.peekWords(base, px[0 .. size.hires_rows * frame.hires_row_words]);
+    var pal: [palette_words]u32 = undefined;
+    cpu.mem.peekWords(palette, &pal);
+    var colors: [frame.hires_cols * frame.hires_rows]frame.Rgb = undefined;
+    for (0..size.hires_rows) |y| {
+        const row = px[y * frame.hires_row_words ..][0..frame.hires_row_words];
+        for (0..cols) |x| colors[y * cols + x] = frame.hiresColor(row, x, &pal);
+    }
+    try printPixels(out, cols, size.hires_rows, colors[0..n], color);
+}
+
 /// Print a screen of pixels of `cols` by `rows`, their `colors` row by
 /// row: its size, and with `color` its pixels, two rows to a line, as
 /// upper half blocks with the top pixel's color in the foreground and the
@@ -1663,7 +1682,7 @@ fn printPixels(out: *std.Io.Writer, cols: usize, rows: usize, colors: []const fr
     try out.print("Screen: {d}x{d} pixels\n", .{ cols, rows });
     if (!color) return;
     const black: frame.Rgb = .{ 0, 0, 0 };
-    var lens: [frame.bitmap_rows / 2]usize = @splat(0);
+    var lens: [frame.hires_rows / 2]usize = @splat(0);
     var last: usize = 0;
     for (lens[0 .. rows / 2], 0..) |*n, l| {
         for (0..cols) |x| {

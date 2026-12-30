@@ -24,15 +24,15 @@ The machine was shared with two other sessions, so nothing was timed. Nothing ne
 
 **The rest is small**: the release's own steps, with a table of board tags that lacks three (§1.3), a routine whose write of color 0 no test sees (§2.1), and what four documents lack (§3).
 
-**The findings are fixed**, on 2026-12-30, each in a commit of its own on `dev-V4.1` after the review's, eight in all, with a paragraph "**Resolved.**" under each. The one that is not is the trial build of §1.1, which is the board's. Nothing is pushed, and no issue is filed.
+**The findings are fixed**, on 2026-12-30, each in a commit of its own on `dev-V4.1` after the review's, eight in all, with a paragraph "**Resolved.**" under each. The trial build of §1.1 is the board's, and was done on the same day: the R3 and the R6 meet 100 MHz with the mode, and the mode runs on an R6, so no fallback is needed. The branch is pushed, and CI passes on ab4fe5e, its head with the fixes.
 
 What the fixes added beside sentences. CI's two downloads retry after a reset, which `--retry` alone does not do (§1.2). `hires.nasm` and the C test `nice` see whether `nice_palette_hires` writes color 0, and the three mutants that passed fail (§2.1). A unit test of `frame.zig`, which every build runs, checks that the text and each mode of pixels show no word after the rows of `-2004`, and six mutants of those rows fail it (§2.2). `errors.py` runs the mode with `--no-screen-mode` (§3.1).
 
-What the fixes cost, and what they left. `hires` takes 46150 steps, where 46149. §1.1 is open: no board has built the mode, and the tag makes 512 rows and 16 colors a released mode. The failed run on `main` stays until it is run again, or until the release's push of `main` replaces it (§1.2). decisions.md leaves out the two fallbacks of #259 until that build, and the split of two modes at a row has no issue (§3.2).
+What the fixes cost, and what they left. `hires` takes 46150 steps, where 46149. The failed run on `main` was run again, and passes, so the badge says "passing" (§1.2). decisions.md leaves out the two fallbacks of #259, which the board's build did not need (§1.1, §3.2), and the split of two modes at a row is #261. On a board, the sprites in the mode and the R3 are not tried (§1.1).
 
 On the result `make all` passes, with 1981 lines of `PASS`, every `make typecheck`, `make -C hdl lint`, and `make -C doc/intro pdfcheck`, and so does `make wasmcheck`, with the C test's `.wasm` file built again. The unit tests of the window's build pass, 159 where 158. Not run again: `make slow`, as the fixes change nothing that it runs, `make formal` and `make timing`, as they change no VHDL, and the rest of `make -C emulator window-test`.
 
-What is left is the release's: the decision of §1.1, the push of `dev-V4.1`, a green CI run on the new head, `release.py check`, the sentence of the notes on the timing, and the date of the section at the tag.
+What is left is the release's: `release.py check`, the sentence of the notes on the timing, and the date of the section at the tag.
 
 ## 1. The release
 
@@ -46,13 +46,15 @@ The tag makes 512 rows and 16 colors a released mode. Both fallbacks of #259, 64
 
 **Fix:** the trial build first, as the issue decided. Or the tag without it, with a sentence in the notes that no board has built the mode, and that the issue's condition was dropped.
 
+**Resolved.** The trial build is done, on 2026-12-30, and no fallback is needed: the mode stays at 640×512 pixels with 16 colors. The board built the R3 and the R6, each with the mode and without it, from its branch `issue-255-hires` at 0e0ef19, and a comment on #259 has the result. All four builds meet 100 MHz. With the mode the R6 has 0.085 ns of setup slack and the R3 0.074 ns, and without it they have 0.048 ns and 0.130 ns. The differences go both ways, so they look like placement, and the worst path with the mode goes from the ROM to the core's WRITE stage, not through the mode's logic. The mode takes 8 block RAMs: 318.5 of 365, where 310.5. The builds have the core of `V4.0`, and `hdl/` at the head differs from it in `hdl/README.md` alone. The mode runs on an R6 too, as a comment on MJoergen/NiceMonMEGA65#255 has it: the mode word keeps 3, 9 pictures have the hashes that a PC gets, the screen's 40960 words are right after each of 3 runs, and 600 frames at 60 a second miss none. Not tried on a board: the sprites in this mode, and the R3, which is built and not run. This review ran none of it. It changes no file here but this one.
+
 ### 1.2 The README's CI badge says "failing" since `V4.0`
 
 README.md line 3 shows the badge of `ci.yml`, which is that of the default branch. The last run on `main`, 50019972031 of 2026-12-17 on 452024b, the commit of `V4.0`, failed in its job `formal`: the download of the OSS CAD Suite, `.github/workflows/ci.yml` line 242, ended with `curl: (56) Recv failure: Connection reset by peer`. The runs of `dev-V4.0` and of the tag passed on the same commit, so the release was right to go on. The badge read "failing" on 2026-12-30, 13 days later.
 
 **Fix:** run the failed job again, `gh run rerun 50019972031 --failed`, which GitHub allows for 30 days, or let the release's push of `main` replace the run. And give the two downloads of `ci.yml`, lines 225 and 242, `--retry 3 --retry-all-errors`, so that a reset costs no run.
 
-**Resolved.** The two downloads of `ci.yml` have `--retry 3 --retry-all-errors`. A server that resets the first connection in the middle of the body gives the same `curl: (56)` and exit 56 without them, and with `--retry 3` alone, and with both the file comes whole at the second try, with its digest right. The run on `main` stays failed until it is run again, or until the release's push of `main` replaces it.
+**Resolved.** The two downloads of `ci.yml` have `--retry 3 --retry-all-errors`. A server that resets the first connection in the middle of the body gives the same `curl: (56)` and exit 56 without them, and with `--retry 3` alone, and with both the file comes whole at the second try, with its digest right. The run on `main` was run again on 2026-12-30, and passes, so the badge says "passing".
 
 ### 1.3 The steps of RELEASE.md that are open
 
@@ -112,7 +114,7 @@ emulator/README.md line 136: "The window shows the chunky mode while the word is
 
 **Fix:** an entry "Other forms of the high-resolution mode" (#259) with the first three points and the two fallbacks. For the split, an issue with the label `idea`, or a fourth point.
 
-**Resolved.** decisions.md has the entry "Other forms of the high-resolution mode" (#259), with the first three points. The two fallbacks are not in it: #259 chooses between them if the board's trial build misses 100 MHz (§1.1), so nothing is decided against them until that build. The split at a row is not in it either, as #259 does not decide against it. It is an idea, and has no issue yet.
+**Resolved.** decisions.md has the entry "Other forms of the high-resolution mode" (#259), with the first three points. The two fallbacks are not in it: #259 chooses between them if the board's trial build misses 100 MHz, and the build meets it (§1.1), so neither was taken up. The split at a row is not in it either, as #259 does not decide against it. It is an idea, #261.
 
 ### 3.3 The notes leave out #258
 

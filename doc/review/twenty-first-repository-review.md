@@ -112,6 +112,8 @@ The section of `V4.1` names #259 alone. The milestone holds #258 too, closed as 
 
 **Fix:** a line under "Specification and documents": decisions.md has why a stand-in monitor with the file entries of NiceMonMEGA65 (#258) is not planned.
 
+**Resolved.** The notes of `V4.1` have the line, under "Specification and documents": "decisions.md has what #259 decided against, and why #258, a stand-in monitor with the file entries of NiceMonMEGA65, is not done." It names the entry of §3.2 too.
+
 ### 3.4 Older and small
 
 - **`-2004` has "100 rows of pixels"**: emulator/README.md line 116, and the usage text, `main.zig` lines 62 and 63. They are the rows of the chunky mode, from `V2.5`. The bitmap mode has had 200 since `V3.2`, and the new mode has 400. Say "and the rows of pixels that cover them", as the README's lines 219 and 220 do with the three counts.

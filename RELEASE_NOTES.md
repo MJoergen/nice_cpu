@@ -75,6 +75,8 @@ debug link, version `0x10`, are unchanged.
 - A program that shows the mode has 24320 words of stack above its
   picture, from `0xFFFFA000` to `0xFFFFFEFF`, and nothing detects a
   stack that grows into it (DEVICES.md §1.13).
+- decisions.md has what #259 decided against, and why #258, a stand-in
+  monitor with the file entries of NiceMonMEGA65, is not done.
 
 **Emulator (`niceemu`)**
 

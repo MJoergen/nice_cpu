@@ -86,6 +86,8 @@ With `px[0..]` in `drawMode`, which reads all 512 rows of the mode also with `-2
 
 **Fix**, optional: a unit test in `frame.zig`, which every build runs, that draws each mode of a `Cpu` with `size_2004` and checks that the frame after its rows is black.
 
+**Resolved.** `frame.zig` has the test "each mode shows the rows of its size, and no word after them": the text and the three modes of pixels, white in every word of the full screen, drawn with the size of `-2004` and with the full one, where the frame is white in the lines of the size and black after them. With `px[0..]` in `drawMode` it fails for the chunky, the bitmap, and the high-resolution mode, each alone, and so it does for the text with all 32 rows read, and for a row too few. The window's test stays, for the window's own height.
+
 ## 3. The documents
 
 ### 3.1 `--no-screen-mode` shows the new mode, and its row names two

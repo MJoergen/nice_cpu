@@ -1024,6 +1024,38 @@ test "hiresColor reads the pixel's 4 bits and their palette entry" {
     try testing.expectEqual(Rgb{ 0, 0, 0 }, hiresColor(&row, 6, &pal));
 }
 
+/// Whether the first `lines` lines of the frame are all white, and those
+/// after them all black.
+fn whiteLines(f: *const Frame, lines: usize) bool {
+    for (f.pixels, 0..) |p, i| {
+        if (p != if (i / width < lines) white else black) return false;
+    }
+    return true;
+}
+
+test "each mode shows the rows of its size, and no word after them (DEVICES §1.3)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    // White on white in all the words of the full screen, at 0x400 as with
+    // -2004: the colors of the text and of the chunky mode. The bytes of
+    // those words are white in the bitmap mode too, and so are their 4
+    // bits in the high-resolution mode. With -2004, the words after its
+    // rows are the program's, and must not show: the frame after the rows
+    // is color 0, black.
+    const base: u32 = 0x400;
+    for (0..hires_words) |i| try cpu.write(base + @as(u32, @intCast(i)), 0xFFFF_FF22);
+    for ([_]u32{ 0x22, 0xFF, 0x2, 0xF }) |v| try cpu.write(cpu_.palette + v, 0x00FF_FFFF);
+    for ([_]Size{ size_2004, size_full }, [_]usize{ 800, 1024 }) |size, lines| {
+        var f = try Frame.init(testing.allocator, false);
+        defer f.deinit(testing.allocator);
+        for ([_]u32{ cpu_.mode_text, cpu_.mode_chunky, cpu_.mode_bitmap, cpu_.mode_hires }) |mode| {
+            try cpu.write(cpu_.screen_mode, mode);
+            try testing.expect(f.drawScreen(&cpu, base, size, true));
+            try testing.expect(whiteLines(&f, lines));
+        }
+    }
+}
+
 fn shownAt(f: *const Frame, x: usize, y: usize) u32 {
     return f.shownPixels()[y * width + x];
 }

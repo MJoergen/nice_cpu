@@ -298,6 +298,11 @@ ASM_RUNS: List[Tuple[str, List[str], int, List[str]]] = [
     (HIRES_2004, ["-2004", "--color"], 0,
      ["Screen: 640x400 pixels",
       f"|{ESC}[38;2;0;0;0;48;2;0;0;0m{BLOCK}{ESC}[38;2;255;0;0;48;2;0;0;0m{BLOCK}{ESC}[0m", f"!|{ESC}[0m"]),
+    # With --no-screen-mode the word and the palette are memory, which keep
+    # 3 and the red, so the mode shows the same.
+    (HIRES_2004, ["-2004", "--color", "--no-screen-mode"], 0,
+     ["Screen: 640x400 pixels",
+      f"|{ESC}[38;2;0;0;0;48;2;0;0;0m{BLOCK}{ESC}[38;2;255;0;0;48;2;0;0;0m{BLOCK}{ESC}[0m", f"!|{ESC}[0m"]),
 ]
 
 # The name of each trap code of translator/WASM.md, as the trap report of

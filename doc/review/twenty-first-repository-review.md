@@ -96,6 +96,8 @@ emulator/README.md line 136: "The window shows the chunky mode while the word is
 
 **Fix:** "and the high-resolution mode while it is 3".
 
+**Resolved.** The row names the three modes, "the chunky mode while the word is 1, the bitmap mode while it is 2, and the high-resolution mode while it is 3", and DEVICES.md §1.13 beside the other sections. `errors.py` runs its program of the mode with `--no-screen-mode` too, and checks the same size and pixels.
+
 ### 3.2 decisions.md has nothing of what #259 left out
 
 #259, "Considered and left out", has four points: the leftmost pixel in bits 31..28, no mode with `-2004`, 640×400 pixels with black bars, and two modes in one frame, split at a row. It also names two fallbacks, 640×512 with 4 colors and 640×256 with 16. decisions.md has such an entry for the screen's issues before it, "Other bits and kinds of sprites" (#232), "Other ways to the attributes of the text" (#245), and "Other forms of a sprite of 8 bits a pixel" (#248), and none for #259. The split at a row "can be an issue of its own", and no issue has it.

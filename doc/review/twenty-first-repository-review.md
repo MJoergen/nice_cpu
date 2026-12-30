@@ -1,0 +1,122 @@
+# Twenty-first review of the repository, at commit 2c09a53
+
+Reviewed on 2026-12-30: the four commits between `V4.0` and the head of `dev-V4.1`, commit 2c09a53 ("doc: the release notes of V4.1, so far"), before the release `V4.1`. The screen has a third mode of pixels, the high-resolution mode of 640×512 pixels with 16 colors (#259): mode 3 of the mode word in the emulator, two routines and the mode's names in the runtime, and DEVICES.md §1.13. A stand-in monitor with file entries (#258) was closed as not planned. No source of a core, of the assembler, of the translator, or of the debugger changed. This review looks at all of the release: the code, its tests, the documents, and the steps of RELEASE.md.
+
+**How it was checked.** I read the whole diff, 1045 lines added and 165 removed in 50 files, against the text of #259 and against DEVICES.md, and searched the unchanged documents for each sentence that names the other modes of pixels, the end of the screen's words, or the room of the stack. No agent took part.
+
+- **The suites.** On the tree, `make all` passes with 1981 lines of `PASS`, and so do `make slow` in nvc, `release.py figures`, and `make wasmcheck`. `make -C bench words` and `make -C bench mathsteps` print what they print at `V4.0`, line for line. CI's run on 2c09a53 is green in its 16 jobs, among them `make programs` on both cores and `make window-test`.
+- **Mutants.** 22 of the emulator's new code in `cpu.zig`, `frame.zig`, and `main.zig`, and 15 of the runtime's in `lib.nasm`, `nice.c`, and `nice.h`, one at a time in scratch copies, each against the unit tests, the probes, `errors.py`, `snap.py`, and `link.py`, or against `colors.py` and the tests of `runtime/` (§2).
+- **The probe's expected output.** A script of my own draws the 256 lines of `emulator/test/hires.expected` from the memory that the probe leaves, by §1.13, and they are equal.
+- **The two ways to draw of §1.13**, each as a C program built with `nicebuild.py`: the picture of `--snap` looked at, and the frames of `--frames` decoded.
+- **The board.** The tags of NiceMonMEGA65, its issue MJoergen/NiceMonMEGA65#255, the state of every board issue that the documents cite, and its `scr_regs.vhd`.
+- **`release.py preflight`**, for its warnings.
+
+The machine was shared with two other sessions, so nothing was timed. Nothing needed to be: `cpu.zig` differs by one constant of `isMode`, comments, and tests, so no code on the path of a step changed.
+
+## Summary
+
+**The mode is right.** I found no error in the emulator's code or in the runtime's routines. DEVICES.md §1.13, the READMEs, and the headers agree with them: the addresses, the counts, the order of the pixels, the 16 colors, the steps of the two routines, and what `-2004` shows. The example of §1.13 that draws in place runs as written. `make test` catches 32 of the 37 mutants. Of the other five, `make window-test` catches one, one changes nothing that shows, and three are in the tests of one routine (§2.1).
+
+**Two things are for a decision before the tag.**
+
+- **The trial build of the board is not done.** #259 puts it before the tag, as the count of rows is hard to change after a release (§1.1).
+- **The README's CI badge says "failing"**, and has since the tag of `V4.0`: a download failed in the last run on `main` (§1.2).
+
+**The rest is small**: the release's own steps, with a table of board tags that lacks three (§1.3), a routine whose write of color 0 no test sees (§2.1), and what four documents lack (§3).
+
+Nothing is fixed, and no issue is filed.
+
+## 1. The release
+
+### 1.1 The trial build of the board, which #259 puts before the tag, is not done
+
+#259, "The board": "No release here waits for the board (CONTRIBUTING.md), but the count of rows is hard to change after a release. So a trial build of the board with the new memory comes before the tag of V4.1. If it does not meet 100 MHz, the fallback is chosen then." The mode costs the board 8192 words of new memory, and its last R3 build met 100 MHz by 0.012 ns.
+
+The board's issue, MJoergen/NiceMonMEGA65#255, has the build as its stage 1: the R3 and the R6, each with the mode and without it, with a result that "goes to nice_cpu#259". It says "Nothing has been built." No result is recorded: #259 has no comment, the one comment of the board's issue is of 2026-12-26, and the board repository has no branch but `main`, whose head is its `V4.0.2` of 2026-12-29.
+
+The tag makes 512 rows and 16 colors a released mode. Both fallbacks of #259, 640×512 pixels with 4 colors and 640×256 with 16, would then change it.
+
+**Fix:** the trial build first, as the issue decided. Or the tag without it, with a sentence in the notes that no board has built the mode, and that the issue's condition was dropped.
+
+### 1.2 The README's CI badge says "failing" since `V4.0`
+
+README.md line 3 shows the badge of `ci.yml`, which is that of the default branch. The last run on `main`, 50019972031 of 2026-12-17 on 452024b, the commit of `V4.0`, failed in its job `formal`: the download of the OSS CAD Suite, `.github/workflows/ci.yml` line 242, ended with `curl: (56) Recv failure: Connection reset by peer`. The runs of `dev-V4.0` and of the tag passed on the same commit, so the release was right to go on. The badge read "failing" on 2026-12-30, 13 days later.
+
+**Fix:** run the failed job again, `gh run rerun 50019972031 --failed`, which GitHub allows for 30 days, or let the release's push of `main` replace the run. And give the two downloads of `ci.yml`, lines 225 and 242, `--retry 3 --retry-all-errors`, so that a reset costs no run.
+
+### 1.3 The steps of RELEASE.md that are open
+
+- **The version** (step 2.9): `emulator/build.zig.zon` says `4.0.0`, emulator/README.md names the files of `V4.0` in lines 14, 18, 19, 28, and 29, and the notes have no line "The version is 4.1.0."
+- **The table of board tags** (steps 2.2 and 2.8): the row of `V4.0` says "none yet". NiceMonMEGA65 has `V4.0` of 2026-12-17, `V4.0.1` of 2026-12-19, and `V4.0.2` of 2026-12-29, each with its submodule at 452024b, the commit of `V4.0` here. `release.py preflight` warns of the three.
+- **The notes** (step 2.8) lack the sentence on the timing, which those of `V4.0` have for the FPU's slack, and which `release.py check` gives. No VHDL changed: the diff of `hdl/` is one word of hdl/README.md. The date of the section, 2026-12-28, is to be that of the tag.
+- **`release.py check`** has not run on this branch: there is no stamp. CI is green on 2c09a53, and the commit to tag is a later one.
+
+The milestone `V4.1` has no open issue (step 1.2): #259 is closed, and #258 closed as not planned.
+
+## 2. The tests
+
+| Mutants | Count | Caught by `make test` | Not caught |
+|---|---|---|---|
+| The emulator: the mode word, `drawPacked`, `hiresColor`, `drawMode`, `printHires`, `printPixels` | 22 | 20 | 2: the rows after those of `-2004` in the frame (§2.2), and a read of those rows in `printHires`, which prints none of them |
+| The runtime: `_nice_hires_copy`, `_nice_palette_hires`, the two tables of colors, `nice.c`, `nice.h` | 15 | 12 | 3 (§2.1) |
+
+The unit tests of `frame.zig` alone catch the mutants of what a draw skips: a palette compared in 15 or in 256 colors, and a change between the bitmap mode and this one with the same words. The unit tests and `snap.py` catch the order of the pixels in a word and the foreground, and the unit tests, the probe `hires`, and `errors.py` the order for `--color`. `colors.py` catches a wrong color in either table, and a wrong value of a name in `nice.h`.
+
+### 2.1 No test sees whether `nice_palette_hires` writes color 0
+
+Color 0 of the 16 is black, and every test calls the routine with a palette whose word 0 is 0: `runtime/test/hires.nasm` at the start of a run, and `libc/test/nice.c`, `nicezig.zig`, and `nicers.rs` after `nice_palette_default`, whose color 0 is black too. So a routine that leaves word 0 alone passes.
+
+- **In assembly**: with `?!Z` before the `MOVE` of the loop in `lib.nasm`, which skips the store of word 0, `make -C runtime test` passes, with its 115 lines of `PASS`.
+- **In C**: with the loop of `nice.c` from `v = 1`, the test `nice` passes.
+- **The first word after the 16**, in C alone: with the loop to `v < 17`, which writes word 16, the test `nice` passes. It checks that color `0x6D` stays. `hires.nasm` does check word 16.
+
+A program that calls the routine after it showed the bitmap mode with another color 0 needs the write.
+
+**Fix:** `hires.nasm` writes a word that is not 0 to `0xFFFD2000` before the call, and `nice.c` to `NICE_PALETTE`, and checks 0 after it, and that word 16 stays.
+
+### 2.2 The rows after those of `-2004` in the frame are checked by the window's test alone
+
+With `px[0..]` in `drawMode`, which reads all 512 rows of the mode also with `-2004`, every test of `make test` passes. The unit test of `window.zig`, "the window is as high as its rows, and shows no word after them", fails on it: 157 of 160 pass, where 158 pass without the mutant, and 2 are skipped. So `make window-test` is the gate, which CI runs and `make test` does not. This is not new: the same mutant of the bitmap mode and of the chunky mode passes `make test` too. The PNG of `--snap -2004` ends at the last row, so `snap.py` cannot see it.
+
+**Fix**, optional: a unit test in `frame.zig`, which every build runs, that draws each mode of a `Cpu` with `size_2004` and checks that the frame after its rows is black.
+
+## 3. The documents
+
+### 3.1 `--no-screen-mode` shows the new mode, and its row names two
+
+emulator/README.md line 136: "The window shows the chunky mode while the word is 1, and the bitmap mode while it is 2, the sprites with bit 8 set, and the attributes of the text with bit 9 set." With the option, a program that writes 3 reads 3, and `--color` prints `Screen: 640x512 pixels` and its pixels, where the emulator of `V4.0` prints the text.
+
+**Fix:** "and the high-resolution mode while it is 3".
+
+### 3.2 decisions.md has nothing of what #259 left out
+
+#259, "Considered and left out", has four points: the leftmost pixel in bits 31..28, no mode with `-2004`, 640×400 pixels with black bars, and two modes in one frame, split at a row. It also names two fallbacks, 640×512 with 4 colors and 640×256 with 16. decisions.md has such an entry for the screen's issues before it, "Other bits and kinds of sprites" (#232), "Other ways to the attributes of the text" (#245), and "Other forms of a sprite of 8 bits a pixel" (#248), and none for #259. The split at a row "can be an issue of its own", and no issue has it.
+
+**Fix:** an entry "Other forms of the high-resolution mode" (#259) with the first three points and the two fallbacks. For the split, an issue with the label `idea`, or a fourth point.
+
+### 3.3 The notes leave out #258
+
+The section of `V4.1` names #259 alone. The milestone holds #258 too, closed as not planned, with its entry in decisions.md (49be00c). The notes of `V3.5` say such a thing: "decisions.md has what #248 decided against, and why #247, collision detection of the sprites, and #253, `make test` without git, are not done."
+
+**Fix:** a line under "Specification and documents": decisions.md has why a stand-in monitor with the file entries of NiceMonMEGA65 (#258) is not planned.
+
+### 3.4 Older and small
+
+- **`-2004` has "100 rows of pixels"**: emulator/README.md line 116, and the usage text, `main.zig` lines 62 and 63. They are the rows of the chunky mode, from `V2.5`. The bitmap mode has had 200 since `V3.2`, and the new mode has 400. Say "and the rows of pixels that cover them", as the README's lines 219 and 220 do with the three counts.
+- **doc/HISTORY.md line 1031** is 96 columns wide, in a paragraph wrapped at 72.
+
+## 4. What is correct
+
+- **The addresses and the counts**, worked out again: 40960 words to `0xFFFF9FFF`, 24320 words of stack from `0xFFFFA000` to `0xFFFFFEFF`, 20480 more from `0xFFFF5000` in the other modes, 32000 words to `0x80FF` and 256000 pixels with `-2004`, 327680 pixels, and some 1.7 ms for the copy at 4.1 cycles a word.
+- **The mode word**: 3, `0x103`, `0x203`, and `0x303` are kept, and 4 writes 0, in a run and over the debug link. Every test that used 3 as a value with no mode uses 4 now.
+- **The frame**: the pixels of `snap.py`'s own drawing, with the sprites in front and behind, with `-2004`, and with bit 9. A change of a color from 16 on draws no pixel of the picture. By reading, it still draws a sprite of 8 bits a pixel again, as the sprites carry the whole palette.
+- **`--color`** of a whole picture: 256 lines, the longest 641 columns, as emulator/README.md says.
+- **The steps**: 46084 for `_nice_hires_copy`, 50 for `_nice_palette_hires`, and the 46149 of `runtime/test/hires.expected` by the count in its header.
+- **The 16 colors**: the tables of `lib.nasm` and `nice.c` are the 15 of `colors.nasm` in their order, which is that of `nice.h`, `nice.zig`, and `nice.rs` too, and orange.
+- **Drawing in place** (§1.13): a C program with the formula as written draws 16 bars in the colors of `nice_palette_hires`, a diagonal, and the corners, and the PNG shows them. A frame at each count: a C program with `nice_frame_wait` and `nice_hires_copy` writes three frames, which `--frames` shows in turn. A frame as a static array needs more than the default memory, with `nicebuild.py --memory`, and the linker's message says so: "initial memory too small, 168064 bytes needed".
+- **DEVICES.md §8** on the board: its `scr_regs.vhd` keeps only the modes that it has, so a write of 3 reads 0, and its screen has 32768 words. Of the 48 board issues that the documents cite, MJoergen/NiceMonMEGA65#255 alone is open, as §8 says with its "yet".
+- **The sizes and the steps** of `make words` and `make mathsteps` are those of `V4.0`, and `release.py figures` passes after `make slow`.
+- **The checked-in `.wasm` files** are current: `make wasmcheck` passes on its 60 files.
+- **The 2004 example `.bin` files** are unchanged.
+
+Not run here: `make formal` and `make timing`, as no VHDL changed; `make programs` on a core, and `make window-test` but for its unit tests, for which CI's run stands; and `make -C emulator dist` and `make ymfmcheck`. Not checked: the board's side of the mode, which is §1.1.

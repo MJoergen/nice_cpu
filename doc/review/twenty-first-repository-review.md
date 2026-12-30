@@ -55,6 +55,8 @@ README.md line 3 shows the badge of `ci.yml`, which is that of the default branc
 
 The milestone `V4.1` has no open issue (step 1.2): #259 is closed, and #258 closed as not planned.
 
+**Resolved.** `emulator/build.zig.zon` and the files that emulator/README.md names are of `V4.1`, the notes say "The version is 4.1.0.", and the row of `V4.0` in the table of board tags has the board's three, after which `release.py preflight` warns of none. The sentence on the timing, the date of the section, and `release.py check` are the release's, as step 2 of RELEASE.md has them.
+
 ## 2. The tests
 
 | Mutants | Count | Caught by `make test` | Not caught |

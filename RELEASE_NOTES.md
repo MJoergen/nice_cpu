@@ -15,7 +15,7 @@ pin each are:
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
 | `V4.1` | none yet |
-| `V4.0` | none yet |
+| `V4.0` | `V4.0`, `V4.0.1`, `V4.0.2` |
 | `V3.5` | `V3.5` |
 | `V3.4` | `V3.4` |
 | `V3.3` | `V3.3`, `V3.3.1` |
@@ -78,6 +78,7 @@ debug link, version `0x10`, are unchanged.
 
 **Emulator (`niceemu`)**
 
+- The version is 4.1.0.
 - The window, `--snap`, and `--frames` show the high-resolution mode,
   and `--screen` and `--color` print its size and its pixels, up to 640
   columns on 256 lines (#259).

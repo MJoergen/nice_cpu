@@ -49,12 +49,15 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V4.1 (2026-12-28)
+## V4.1 (2026-12-30)
 
 The screen has a third mode of pixels, the high-resolution mode of
 640×512 pixels with 16 colors (#259), beside the chunky mode and the
 bitmap mode. The ISA, the cores, the assembler, the translator, and the
 debug link, version `0x10`, are unchanged.
+The FPU leaves 0.969 ns on its own paths on 2026-12-30, as in `V4.0`,
+where its budget is 1.0 ns, a miss by less than one run varies, and
+still meets 100 MHz.
 
 **Upgrade notes.**
 

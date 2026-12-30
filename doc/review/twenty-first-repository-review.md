@@ -24,7 +24,15 @@ The machine was shared with two other sessions, so nothing was timed. Nothing ne
 
 **The rest is small**: the release's own steps, with a table of board tags that lacks three (§1.3), a routine whose write of color 0 no test sees (§2.1), and what four documents lack (§3).
 
-Nothing is fixed, and no issue is filed.
+**The findings are fixed**, on 2026-12-30, each in a commit of its own on `dev-V4.1` after the review's, eight in all, with a paragraph "**Resolved.**" under each. The one that is not is the trial build of §1.1, which is the board's. Nothing is pushed, and no issue is filed.
+
+What the fixes added beside sentences. CI's two downloads retry after a reset, which `--retry` alone does not do (§1.2). `hires.nasm` and the C test `nice` see whether `nice_palette_hires` writes color 0, and the three mutants that passed fail (§2.1). A unit test of `frame.zig`, which every build runs, checks that the text and each mode of pixels show no word after the rows of `-2004`, and six mutants of those rows fail it (§2.2). `errors.py` runs the mode with `--no-screen-mode` (§3.1).
+
+What the fixes cost, and what they left. `hires` takes 46150 steps, where 46149. §1.1 is open: no board has built the mode, and the tag makes 512 rows and 16 colors a released mode. The failed run on `main` stays until it is run again, or until the release's push of `main` replaces it (§1.2). decisions.md leaves out the two fallbacks of #259 until that build, and the split of two modes at a row has no issue (§3.2).
+
+On the result `make all` passes, with 1981 lines of `PASS`, every `make typecheck`, `make -C hdl lint`, and `make -C doc/intro pdfcheck`, and so does `make wasmcheck`, with the C test's `.wasm` file built again. The unit tests of the window's build pass, 159 where 158. Not run again: `make slow`, as the fixes change nothing that it runs, `make formal` and `make timing`, as they change no VHDL, and the rest of `make -C emulator window-test`.
+
+What is left is the release's: the decision of §1.1, the push of `dev-V4.1`, a green CI run on the new head, `release.py check`, the sentence of the notes on the timing, and the date of the section at the tag.
 
 ## 1. The release
 

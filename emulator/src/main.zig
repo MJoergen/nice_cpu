@@ -60,7 +60,8 @@ const usage =
     \\                       N + 1. Makes DIR if it is missing, and replaces
     \\                       the frames in it. Not with --link or --window.
     \\  -2004                Put the screen at 0x400, as the 2004 emulator does,
-    \\                       with 25 rows, and 100 rows of pixels.
+    \\                       with 25 rows, and the 100, 200, or 400 rows of
+    \\                       pixels that cover them.
     \\  -d, --dump ADDR:N    Print N memory words from ADDR. May be repeated.
     \\  -n, --max-steps N    Stop after N steps (default: no limit).
     \\  -i, --input FILE     Read the console input from FILE, or stdin for -.

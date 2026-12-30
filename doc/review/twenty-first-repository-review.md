@@ -119,6 +119,8 @@ The section of `V4.1` names #259 alone. The milestone holds #258 too, closed as 
 - **`-2004` has "100 rows of pixels"**: emulator/README.md line 116, and the usage text, `main.zig` lines 62 and 63. They are the rows of the chunky mode, from `V2.5`. The bitmap mode has had 200 since `V3.2`, and the new mode has 400. Say "and the rows of pixels that cover them", as the README's lines 219 and 220 do with the three counts.
 - **doc/HISTORY.md line 1031** is 96 columns wide, in a paragraph wrapped at 72.
 
+**Resolved.** The row of `-2004` in emulator/README.md and the usage text say "with 25 rows, and the 100, 200, or 400 rows of pixels that cover them", and the paragraph of doc/HISTORY.md is wrapped.
+
 ## 4. What is correct
 
 - **The addresses and the counts**, worked out again: 40960 words to `0xFFFF9FFF`, 24320 words of stack from `0xFFFFA000` to `0xFFFFFEFF`, 20480 more from `0xFFFF5000` in the other modes, 32000 words to `0x80FF` and 256000 pixels with `-2004`, 327680 pixels, and some 1.7 ms for the copy at 4.1 cycles a word.

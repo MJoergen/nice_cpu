@@ -1028,9 +1028,9 @@ bitmap of the keys held down and its signature in the first 9 (#233).
 
 Until 2026-12-28, the screen's mode word had three modes, and a write of
 3 wrote 0, the text. The screen's words ended at `0xFFFF4FFF`, and
-`0xFFFF5000`–`0xFFFF9FFF` were ordinary memory below the runtime's stack. Then mode 3 became the
-high-resolution mode of 640×512 pixels with 16 colors, whose picture
-ends there (#259).
+`0xFFFF5000`–`0xFFFF9FFF` were ordinary memory below the runtime's
+stack. Then mode 3 became the high-resolution mode of 640×512 pixels
+with 16 colors, whose picture ends there (#259).
 
 ## The codes 0x80 to 0x9F of the character ROM
 

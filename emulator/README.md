@@ -113,7 +113,7 @@ goes through these steps on a small program, and a
 | `--invert-fg` | Like `--color`, with the foreground inverted, as in the 2004 IDE, and the same in the frame of `--snap`. |
 | `--snap FILE` | After the halt or the step limit, write the frame that the window would show to FILE as a PNG, with the font, the cursor, and the sprites (see Snapshots and video below). An error with `--link` or `--window`. |
 | `--frames DIR` | Write every frame of a run with `--step-time` to `DIR/NNNNNN.png`, as `--snap` writes one, and make DIR if it is missing. The frames in DIR are replaced (see Snapshots and video below). An error without `--step-time`, and with `--link` or `--window`. |
-| `-2004` | Put the screen at `0x400`, as the 2004 emulator does, with 25 rows, and 100 rows of pixels. The window of `--window` is then 1280×800. |
+| `-2004` | Put the screen at `0x400`, as the 2004 emulator does, with 25 rows, and the 100, 200, or 400 rows of pixels that cover them. The window of `--window` is then 1280×800. |
 | `-d`, `--dump ADDR:N` | After halting, print N memory words from ADDR. May be repeated. |
 | `-n`, `--max-steps N` | Stop after N steps. There is no limit by default, so a program that never halts runs until it is killed. |
 | `-i`, `--input FILE` | Read the console's input from FILE instead of stdin; `-` is stdin. A directory is an error. With `--link`, each run reads FILE from its start, in place of the host's bytes (see Debug link below), and `-` is an error, as is `--window` beside the two. |

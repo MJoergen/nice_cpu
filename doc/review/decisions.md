@@ -814,3 +814,18 @@ proposed again. The open items are the
   - The board's ROM runs in niceemu with a card as it is: its own tests
     call the file entries from a program at `0x40000` that way. A
     program's tests run it too (MJoergen/NiceMonMEGA65#252).
+- **Other forms of the high-resolution mode** (#259), than 640×512
+  pixels of 4 bits, the leftmost pixel of a word in bits 3..0, and
+  640×400 with `-2004`:
+  - The leftmost pixel in bits 31..28 of a word, as in a sprite's bitmap
+    of 4 bits a pixel. The bytes of a word would be in the reverse order
+    of the byte windows (DEVICES.md §9), so an array of bytes with two
+    pixels a byte would not copy to the screen word by word.
+  - No mode with `-2004`. The rule of a write to the mode word would
+    depend on an option. The chunky and the bitmap mode reach `0x427F`
+    there already, and the rule that the screen of 2004 does not grow
+    (#203) is for the text, which shows without a program asking for it.
+  - 640×400 pixels with black bars, which fit the 32768 words of the
+    MEGA65's screen (MJoergen/NiceMonMEGA65#255). It would be the only
+    mode that does not fill the display, which #203 decided against for
+    the chunky mode.

@@ -104,6 +104,8 @@ emulator/README.md line 136: "The window shows the chunky mode while the word is
 
 **Fix:** an entry "Other forms of the high-resolution mode" (#259) with the first three points and the two fallbacks. For the split, an issue with the label `idea`, or a fourth point.
 
+**Resolved.** decisions.md has the entry "Other forms of the high-resolution mode" (#259), with the first three points. The two fallbacks are not in it: #259 chooses between them if the board's trial build misses 100 MHz (§1.1), so nothing is decided against them until that build. The split at a row is not in it either, as #259 does not decide against it. It is an idea, and has no issue yet.
+
 ### 3.3 The notes leave out #258
 
 The section of `V4.1` names #259 alone. The milestone holds #258 too, closed as not planned, with its entry in decisions.md (49be00c). The notes of `V3.5` say such a thing: "decisions.md has what #248 decided against, and why #247, collision detection of the sprites, and #253, `make test` without git, are not done."

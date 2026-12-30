@@ -44,6 +44,8 @@ README.md line 3 shows the badge of `ci.yml`, which is that of the default branc
 
 **Fix:** run the failed job again, `gh run rerun 50019972031 --failed`, which GitHub allows for 30 days, or let the release's push of `main` replace the run. And give the two downloads of `ci.yml`, lines 225 and 242, `--retry 3 --retry-all-errors`, so that a reset costs no run.
 
+**Resolved.** The two downloads of `ci.yml` have `--retry 3 --retry-all-errors`. A server that resets the first connection in the middle of the body gives the same `curl: (56)` and exit 56 without them, and with `--retry 3` alone, and with both the file comes whole at the second try, with its digest right. The run on `main` stays failed until it is run again, or until the release's push of `main` replaces it.
+
 ### 1.3 The steps of RELEASE.md that are open
 
 - **The version** (step 2.9): `emulator/build.zig.zon` says `4.0.0`, emulator/README.md names the files of `V4.0` in lines 14, 18, 19, 28, and 29, and the notes have no line "The version is 4.1.0."

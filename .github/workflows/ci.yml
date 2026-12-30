@@ -222,7 +222,7 @@ jobs:
         with:
           version: 0.17.0
       - run: |
-          curl -sSLo "$RUNNER_TEMP/nvc.deb" https://github.com/nickg/nvc/releases/download/r1.23.0/nvc_1.23.0-1_amd64_ubuntu-24.04.deb
+          curl -sSLo "$RUNNER_TEMP/nvc.deb" --retry 3 --retry-all-errors https://github.com/nickg/nvc/releases/download/r1.23.0/nvc_1.23.0-1_amd64_ubuntu-24.04.deb
           echo "33d65eafb83d83352716895e44c116002f94d8a198a9486a3cee6df3e4fdfb89  $RUNNER_TEMP/nvc.deb" | sha256sum -c
           sudo apt-get update && sudo apt-get install -y "$RUNNER_TEMP/nvc.deb"
       - run: make programs CORE=${{ matrix.core }} SIM=nvc
@@ -239,7 +239,7 @@ jobs:
       # Boolector. Its programs set up their own environment. The digest is
       # the one GitHub gives for the release asset.
       - run: |
-          curl -sSLo "$RUNNER_TEMP/oss-cad-suite.tgz" https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-09-30/oss-cad-suite-linux-x64-20260930.tgz
+          curl -sSLo "$RUNNER_TEMP/oss-cad-suite.tgz" --retry 3 --retry-all-errors https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-09-30/oss-cad-suite-linux-x64-20260930.tgz
           echo "9e50078dd84062bb78b19cc27a2185b9d37f8cd3d80c03242ec6d85044895fc1  $RUNNER_TEMP/oss-cad-suite.tgz" | sha256sum -c
           tar xzf "$RUNNER_TEMP/oss-cad-suite.tgz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/oss-cad-suite/bin" >> "$GITHUB_PATH"

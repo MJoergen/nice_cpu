@@ -78,6 +78,8 @@ A program that calls the routine after it showed the bitmap mode with another co
 
 **Fix:** `hires.nasm` writes a word that is not 0 to `0xFFFD2000` before the call, and `nice.c` to `NICE_PALETTE`, and checks 0 after it, and that word 16 stays.
 
+**Resolved.** `hires.nasm` writes `0x00ABCDEF` to `0xFFFD2000` before the call, and its dump shows 0 there after it, in 46150 steps, one more. `libc/test/nice.c` writes words 0 and 16 of the palette before the call, and checks that word 0 is 0 and that word 16 stays. The three mutants fail now: the skipped store of word 0 in `lib.nasm` fails `hires`, and the loop of `nice.c` from 1 and its loop to 17 fail `nice`. The Zig and the Rust module call the routine of `lib.nasm`, so `hires.nasm` is their test of it.
+
 ### 2.2 The rows after those of `-2004` in the frame are checked by the window's test alone
 
 With `px[0..]` in `drawMode`, which reads all 512 rows of the mode also with `-2004`, every test of `make test` passes. The unit test of `window.zig`, "the window is as high as its rows, and shows no word after them", fails on it: 157 of 160 pass, where 158 pass without the mutant, and 2 are skipped. So `make window-test` is the gate, which CI runs and `make test` does not. This is not new: the same mutant of the bitmap mode and of the chunky mode passes `make test` too. The PNG of `--snap -2004` ends at the last row, so `snap.py` cannot see it.

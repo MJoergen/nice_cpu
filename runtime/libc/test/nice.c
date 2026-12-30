@@ -63,13 +63,18 @@ int main(void)
     fails += nice_peek(NICE_SCREEN + NICE_BITMAP_WORDS - 1) != 0xDD000000;
     free(frame);
 
-    // The high-resolution mode (DEVICES.md §1.13): the default palette's
-    // first 16 colors change to those of the mode, red and orange among
-    // them, and the others stay. And a frame, whose pixels (0, 0), (7, 0),
-    // and (639, 511) are in the first and the last word on the screen.
+    // The high-resolution mode (DEVICES.md §1.13): the palette's first 16
+    // colors change to those of the mode, black, red, and orange among
+    // them, and the others stay, the one after them too. And a frame, whose
+    // pixels (0, 0), (7, 0), and (639, 511) are in the first and the last
+    // word on the screen.
+    nice_poke(NICE_PALETTE, 0xABCDEF);
+    nice_poke(NICE_PALETTE + 16, 0x123456);
     nice_palette_hires();
+    fails += nice_peek(NICE_PALETTE) != 0;
     fails += nice_peek(NICE_PALETTE + 1) != 0xFF0000;
     fails += nice_peek(NICE_PALETTE + 15) != 0xFF8800;
+    fails += nice_peek(NICE_PALETTE + 16) != 0x123456;
     fails += nice_peek(NICE_PALETTE + 0x6D) != 0x6D6D55;
     unsigned *hires = malloc(NICE_HIRES_WORDS * sizeof *hires);
     if (!hires)

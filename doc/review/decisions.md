@@ -829,3 +829,12 @@ proposed again. The open items are the
     MEGA65's screen (MJoergen/NiceMonMEGA65#255). It would be the only
     mode that does not fill the display, which #203 decided against for
     the chunky mode.
+  - 640×512 pixels of 2 bits, with 4 colors, or 640×256 pixels of 4
+    bits, with 16 colors, each twice as high as it is wide. Both fit the
+    20480 words of the bitmap mode, with no new memory on any system,
+    and #259 kept them as fallbacks, in case the MEGA65 missed 100 MHz
+    with the mode's 8192 new words. Its R3 and R6 meet 100 MHz with the
+    mode (#259, in a comment), so neither is needed. 4 colors would not
+    help nice_car, a game that redraws the whole picture in every frame,
+    which would then stay at 320×256 (MJoergen/NiceMonMEGA65#255, in a
+    comment).

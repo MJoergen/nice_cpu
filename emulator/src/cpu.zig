@@ -1301,6 +1301,27 @@ pub const Cpu = struct {
         self.tod.tick(us);
     }
 
+    /// Count the cycle of a step, as `countMicros(1)` does. At a rate
+    /// above 10⁶ a cycle is at most one microsecond, so the count needs
+    /// no division, of 128 bits there, which is long beside a step.
+    inline fn countCycle(self: *Cpu) void {
+        if (self.step_rate == default_step_rate) {
+            self.perf.micros +%= 1;
+            self.tod.tick(1);
+        } else if (self.step_rate > default_step_rate) {
+            const part = self.perf.micros_part + std.time.us_per_s;
+            if (part >= self.step_rate) {
+                self.perf.micros_part = part - self.step_rate;
+                self.perf.micros +%= 1;
+                self.tod.tick(1);
+            } else {
+                self.perf.micros_part = part;
+            }
+        } else {
+            self.countMicros(1);
+        }
+    }
+
     /// The wait steps of a write of M to `TIME_SKIP`: those of M
     /// microseconds at `step_rate`, M·N / 10⁶, rounded up (DEVICES §3).
     /// M and N are below 2³², so M·N + 10⁶ is below 2⁶⁴.
@@ -1649,7 +1670,7 @@ pub const Cpu = struct {
                 if (self.halted()) c.stop();
                 self.tod.tick(1);
             } else {
-                self.countMicros(1);
+                self.countCycle();
             }
         }
         // The registers before the step, all of which only the trace needs.
@@ -3955,6 +3976,50 @@ test "the sound's FIFO fills, a sample takes a write, and a reset empties it" {
     cpu.reset();
     try testing.expectEqual(0x2151_0000, cpu.read(status));
     try testing.expectEqual(0, cpu.sound.opm.regs[0x0F]);
+}
+
+test "the cycle of a step counts the microseconds of countMicros(1), at every rate (DEVICES §3)" {
+    // Rates on both sides of 10⁶, that of a board, and the highest. Below
+    // 10⁶ a cycle is more than one microsecond: at 750000, every third
+    // cycle counts two. `a` counts each cycle with the division, and `b`
+    // as a step does.
+    for ([_]u32{ 1, 3, 500_000, 500_001, 750_000, 999_983, 999_999, 1_000_000, 1_000_001, 1_500_000, 1_999_999, 2_000_000, 57_142_857, 0xFFFF_FFFF }) |rate| {
+        var a = Cpu.init(testing.allocator);
+        defer a.deinit();
+        var b = Cpu.init(testing.allocator);
+        defer b.deinit();
+        a.step_rate = rate;
+        b.step_rate = rate;
+        // A part that a count of several cycles left, as a skip does. Then
+        // the largest parts, which the cycles reach only after many: at
+        // 999999, the one that counts two is the 999999th.
+        a.countMicros(7);
+        b.countMicros(7);
+        for ([_]usize{ 5000, 10 }) |cycles| {
+            for (0..cycles) |_| {
+                a.countMicros(1);
+                b.countCycle();
+                try testing.expectEqual(a.perf.micros, b.perf.micros);
+                try testing.expectEqual(a.perf.micros_part, b.perf.micros_part);
+                try testing.expectEqual(a.tod.us, b.tod.us);
+            }
+            if (cycles == 5000) {
+                // The microseconds of the 5007 cycles, rounded down.
+                try testing.expectEqual(5007 * @as(u64, std.time.us_per_s) / rate, b.perf.micros);
+                a.perf.micros_part = rate -| 3;
+                b.perf.micros_part = rate -| 3;
+            }
+        }
+    }
+    // At the highest rate, a microsecond takes 4295 cycles: the counter
+    // stays at 0 for 4294, and counts 1 with the next.
+    var c = Cpu.init(testing.allocator);
+    defer c.deinit();
+    c.step_rate = 0xFFFF_FFFF;
+    for (0..4294) |_| c.countCycle();
+    try testing.expectEqual(0, c.perf.micros);
+    c.countCycle();
+    try testing.expectEqual(1, c.perf.micros);
 }
 
 test "at a rate, the microseconds follow the cycles, and TIME_SKIP counts microseconds (DEVICES §3)" {

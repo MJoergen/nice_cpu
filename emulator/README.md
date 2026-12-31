@@ -1170,7 +1170,12 @@ one stop a frame at a write watchpoint, twice, and checks that the stops
 are at the same steps when the host waits at each. And it checks
 `--input FILE`: that each run reads the file and then the end, that no
 read waits, that the host's bytes are dropped, that a new connection
-changes nothing of it, and its errors. And it
+changes nothing of it, and its errors. With a file, or the window, no
+read stops a step, so niceemu makes the steps between two looks at the
+link in one call, unless a breakpoint, a watchpoint, or a single step
+is set. So it runs the tests of the step limit, the halts, the
+breakpoints, the watchpoints, the written registers, the skip, and the
+reserved registers a second time with an empty file. And it
 checks that a link read of `RANDOM` with `--step-time` returns the word
 that the program then reads, that a start does not repeat the words,
 that the host's words differ and are not 0, and that

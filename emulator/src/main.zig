@@ -1434,6 +1434,9 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
     } else {
         cpu.input = .fromReader(&link.reader);
     }
+    // Whether no console read waits, and so none stops a step (DEBUG.md
+    // §7): the window's keys and a file's bytes are there or are not.
+    const no_wait = windowed or input != null;
     var pacer: Pacer = .{ .speed = if (windowed) opts.speed else 0, .start_ns = nowNs(io) };
     const chunk: u64 = if (windowed) chunkSteps(opts.speed) else 4096;
     var idle: Idle = .{ .on = windowed and opts.speed == 0, .step_time = opts.step_time };
@@ -1496,6 +1499,21 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
                     link.after_go = false;
                     continue;
                 }
+            }
+            // With nothing for the link to do between two steps, the
+            // steps up to an idle read, or to the chunk's end, are one
+            // call, as in `run`: no read stops a step, and no breakpoint,
+            // watchpoint, or single step asks for a look after each. The
+            // host changes these only when the link is served, between
+            // two chunks.
+            if (no_wait and link.break_en == 0 and cpu.watch.en == 0 and !link.step_due) {
+                const k = try cpu.run(@min(chunk - n, opts.max_steps - steps));
+                steps += k;
+                n += k;
+                link.after_go = false;
+                wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);
+                if (wait_ms != 0) break;
+                continue;
             }
             const saved = cpu.save();
             link.taken = 0;

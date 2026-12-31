@@ -273,6 +273,11 @@ def assemble(tmp: str, name: str, text: str) -> List[int]:
     return [words.get(i, 0) for i in range(max(words) + 1)]
 
 
+# Options that every Emu gets after its own. main sets them for a second run
+# of the tests that send the program no console bytes.
+extra: List[str] = []
+
+
 class Emu:
     """A niceemu --link 0, or on `addr`, and a host connected to it, at
     `host` if that is not the address to connect to."""
@@ -280,7 +285,7 @@ class Emu:
     def __init__(self, args: List[str] = [], addr: str = "127.0.0.1", host: Optional[str] = None) -> None:
         self.addr = host or addr
         link = "0" if addr == "127.0.0.1" else f"{addr}:0"
-        self.proc = subprocess.Popen([NICEEMU, "--link", link] + args, stdin=subprocess.DEVNULL,
+        self.proc = subprocess.Popen([NICEEMU, "--link", link] + args + extra, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         assert self.proc.stderr is not None
         line = self.proc.stderr.readline().decode()
@@ -1892,6 +1897,24 @@ def main() -> None:
         ]
         for t in tests:
             t()
+        # With a file for the console, no read waits, so niceemu makes the
+        # steps between two looks at the link in one call, unless a
+        # breakpoint, a watchpoint, or a single step asks for each by
+        # itself. The stops must be where they are without the file.
+        empty = os.path.join(tmp, "empty")
+        open(empty, "w").close()
+        extra.extend(["--input", empty])
+        with_file: List[Callable[[], None]] = [
+            lambda: test_step_limit(spin), lambda: test_halts(reserved, cmd2, cmd1, spin),
+            lambda: test_break(at10, load, count, skip, stop),
+            lambda: test_watch(watch, write200),
+            lambda: test_write_regs(regs, at20, count),
+            lambda: test_time_skip(skipper), lambda: test_reserved_regs(count),
+        ]
+        for t in with_file:
+            t()
+        extra.clear()
+        tests += with_file
     for f in failures:
         print("FAIL " + f)
     print(f"PASS link ({len(tests)} tests)" if not failures else f"FAIL link ({len(failures)} checks)")

@@ -54,8 +54,9 @@ The others pin the tagged commit.
 
 The emulator makes about twice the steps a second, enough to run a
 program in its window at the rate of a board, and the window says when
-a host does not keep the rate of `--speed` (#263). The ISA, the devices,
-the cores, the assembler, the translator, and the debug link, version
+a host does not keep the rate of `--speed` (#263). Translated code with
+`--byte-windows --no-bounds-checks` is smaller and faster (#264). The
+ISA, the devices, the cores, the assembler, and the debug link, version
 `0x10`, are unchanged, and so are the emulator's report and its trace.
 
 **Upgrade notes.**
@@ -95,6 +96,17 @@ the cores, the assembler, the translator, and the debug link, version
   --speed` on stderr (#263).
 - The report, the trace, the counters, and the steps of every run are
   as they were.
+
+**Translator (`nicewasm`)**
+
+- With `--byte-windows --no-bounds-checks`, a constant that an `i32.add`
+  adds to the address of an access folds into its operand (#264). So
+  `p[-9]` takes one instruction, as `p[9]` does, and `table[i]` of a
+  global array has no `ADD`. With `--trust-alignment` too, `bench.c`
+  takes 9% fewer instructions and 7.6% fewer cycles, by
+  `pipecycles.py`, and 3% fewer words, `ray.c` 14% fewer instructions,
+  and [nice_chess](https://github.com/MJoergen/nice_chess) 4.8% fewer.
+  The code of the other options is the same as before.
 
 ## V4.1 (2026-12-30)
 

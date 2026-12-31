@@ -1738,3 +1738,13 @@ for a baseline CPU.
 The window's title was always `niceemu`. Since `V4.2` it says what a
 run keeps of `--speed` in each second in which the pacer gave up
 catching up, and a line on stderr says it for the whole run.
+
+## Constants in the operand of a byte window
+
+With `--byte-windows --no-bounds-checks`, nicewasm folded only the
+offset of an access into the window's operand, so an access at a
+negative constant from a pointer, or in a global array, took an `ADD`
+first. Since `V4.2` the constant of that `i32.add` folds too (#264). With
+`--trust-alignment` as well, the six phases of `bench.c` went from
+1803062 cycles to 1665374, by `pipecycles.py`, and the program from 4587
+words to 4443.

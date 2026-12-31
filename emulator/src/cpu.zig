@@ -192,16 +192,21 @@ pub const Memory = struct {
 
     pub fn write(self: *Memory, addr: u32, word: u32) error{OutOfMemory}!void {
         var value = word;
-        const f = addr -% font_ram;
-        if (self.fonts and f < 2 * font_words) {
-            if (f >= font_words) return;
-            value &= 0xFFFF;
-        }
-        if (self.screen_mode_word) {
-            if (addr == screen_mode and !isMode(value)) value = mode_text;
-            if (addr -% palette < palette_words) value &= 0x00FF_FFFF;
-            if (addr -% sprites < sprite_regs_words and addr & 1 == 1) value &= sprite_ctl_mask;
-            if (addr -% sprite_palettes < sprite_palette_words) value &= 0x00FF_FFFF;
+        // The words that keep only some bits of a write, or none, are the
+        // mode word and those from the sprites to the character ROM: no
+        // other write is tested for each of them.
+        if (addr == screen_mode or addr -% sprites < font_rom + font_words - sprites) {
+            const f = addr -% font_ram;
+            if (self.fonts and f < 2 * font_words) {
+                if (f >= font_words) return;
+                value &= 0xFFFF;
+            }
+            if (self.screen_mode_word) {
+                if (addr == screen_mode and !isMode(value)) value = mode_text;
+                if (addr -% palette < palette_words) value &= 0x00FF_FFFF;
+                if (addr -% sprites < sprite_regs_words and addr & 1 == 1) value &= sprite_ctl_mask;
+                if (addr -% sprite_palettes < sprite_palette_words) value &= 0x00FF_FFFF;
+            }
         }
         const n: u20 = @truncate(addr >> page_bits);
         if (self.lookup(n)) |page| {
@@ -236,6 +241,26 @@ pub const Error = std.Io.Writer.Error || error{OutOfMemory};
 /// one, lies above them. `read`, `write`, and `fetch` test it first, as
 /// nearly every access is below it.
 const plain_end: u32 = 0x1000_0000;
+
+comptime {
+    // What `Cpu.read`, `Cpu.write`, and `Memory.write` take for granted:
+    // the two blocks of devices lie below the I/O range, every other
+    // device lies in it, and the words that a write masks lie from the
+    // sprites to the end of the character ROM, but for the mode word.
+    std.debug.assert(sd_block < keys_base and keys_base + key_words < io_base);
+    for ([_]u32{ console_addr, counter_addr, frame_addr, mpu_base, perf_base, fpu_base, sd_base, net_base, eth_zig.base, opm_zig.base }) |a| {
+        std.debug.assert(a >= io_base);
+    }
+    const masked_end = font_rom + font_words;
+    for ([_][2]u32{
+        .{ sprites, sprite_regs_words },
+        .{ sprite_palettes, sprite_palette_words },
+        .{ palette, palette_words },
+        .{ font_ram, 2 * font_words },
+    }) |r| {
+        std.debug.assert(r[0] >= sprites and r[0] + r[1] <= masked_end);
+    }
+}
 
 /// The byte windows of DEVICES §9: the top four bits of a data address,
 /// 1 to 5, if it is in one.
@@ -1361,9 +1386,22 @@ pub const Cpu = struct {
         }
     }
 
-    /// A data read by the processor (§8.2).
+    /// A data read by the processor (§8.2). The tests are in the order of
+    /// how often a program reads there: the memory below the byte windows,
+    /// a byte window, and the memory below the I/O range, where the screen
+    /// is, and in it the two blocks of the devices.
     pub fn read(self: *Cpu, addr: u32) u32 {
         if (addr < plain_end) return self.mem.read(addr);
+        if (window(addr)) |n| return windowRead(n, addr, self.mem.read(windowWord(addr)));
+        if (addr >= io_base) return self.readIo(addr);
+        if (sdBlockWord(addr)) |i| return self.sd.buf[i];
+        if (self.keysDevice(addr)) |i| return self.keysRead(i);
+        return self.mem.read(addr);
+    }
+
+    /// A data read of the I/O range (§8.3): of a device, or of a word
+    /// that is memory.
+    fn readIo(self: *Cpu, addr: u32) u32 {
         if (addr == console_addr) {
             if (self.input) |in| {
                 // Show a prompt before waiting for the input that answers it.
@@ -1405,11 +1443,8 @@ pub const Cpu = struct {
             return self.perf.read(i);
         }
         if (sdWord(addr)) |i| return self.sd.read(i);
-        if (sdBlockWord(addr)) |i| return self.sd.buf[i];
         if (netWord(addr)) |i| return self.net.read(i);
         if (ethWord(addr)) |i| return self.eth.read(i);
-        if (self.keysDevice(addr)) |i| return self.keysRead(i);
-        if (window(addr)) |n| return windowRead(n, addr, self.mem.read(windowWord(addr)));
         return self.mem.read(addr);
     }
 
@@ -1501,14 +1536,29 @@ pub const Cpu = struct {
         return self.mem.read(addr);
     }
 
-    /// A memory write by the processor (§8.2).
+    /// A memory write by the processor (§8.2), with the tests in the order
+    /// of `read`.
     pub fn write(self: *Cpu, addr: u32, value: u32) Error!void {
         if (self.stopped) return;
         if (addr < plain_end) {
             try self.mem.write(addr, value);
-            self.last_write = .{ .addr = addr, .value = value };
-            return;
+        } else if (window(addr)) |n| {
+            const w = windowWord(addr);
+            try self.mem.write(w, windowWrite(n, addr, self.mem.read(w), value));
+        } else if (addr >= io_base) {
+            try self.writeIo(addr, value);
+        } else if (sdBlockWord(addr)) |i| {
+            self.sd.buf[i] = value;
+        } else if (self.keysDevice(addr) == null) {
+            // A program cannot write the keys or their signature.
+            try self.mem.write(addr, value);
         }
+        self.last_write = .{ .addr = addr, .value = value };
+    }
+
+    /// A write to the I/O range (§8.3): to a device, or to a word that is
+    /// memory.
+    fn writeIo(self: *Cpu, addr: u32, value: u32) Error!void {
         if (addr == console_addr) {
             if (self.console) |w| {
                 try w.writeByte(@truncate(value));
@@ -1545,21 +1595,13 @@ pub const Cpu = struct {
             if (i == time_skip_word and self.clock == null) self.time_skip = self.skipSteps(value);
         } else if (sdWord(addr)) |i| {
             self.sd.write(i, value);
-        } else if (sdBlockWord(addr)) |i| {
-            self.sd.buf[i] = value;
         } else if (netWord(addr)) |i| {
             self.net.write(i, value);
         } else if (ethWord(addr)) |i| {
             self.eth.write(i, value, self.station());
-        } else if (self.keysDevice(addr) != null) {
-            // A program cannot write the keys or their signature.
-        } else if (window(addr)) |n| {
-            const w = windowWord(addr);
-            try self.mem.write(w, windowWrite(n, addr, self.mem.read(w), value));
         } else if (addr != console_addr or self.console == null) {
             try self.mem.write(addr, value);
         }
-        self.last_write = .{ .addr = addr, .value = value };
     }
 
     fn flag(self: *const Cpu, bit: u5) u1 {

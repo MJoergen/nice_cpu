@@ -123,6 +123,8 @@ fn romRow(i: u32) u32 {
 
 /// The full 2³² words of memory (§1.1), held sparsely: a page is allocated
 /// on its first write of a nonzero word, and a word never written reads 0.
+/// A page is found by its number in a table of two levels, with no search,
+/// as every access of a program looks for one.
 /// The character ROM is part of it: a write there is dropped, so its pages
 /// are never allocated, and a read of an unallocated page looks there.
 /// Without `fonts` (`--no-font`), the font RAM and the character ROM are
@@ -133,9 +135,18 @@ pub const Memory = struct {
     const Page = [1 << page_bits]u32;
     const offset_mask: u32 = (1 << page_bits) - 1;
 
+    /// A directory holds the pages of one value of the high 10 bits of
+    /// their number, by its low 10.
+    const dir_bits = 10;
+    const Dir = [1 << dir_bits]?*Page;
+    const dir_mask: u20 = (1 << dir_bits) - 1;
+
     gpa: std.mem.Allocator,
-    pages: std.AutoHashMapUnmanaged(u20, *Page) = .empty,
-    last: ?struct { n: u20, page: *Page } = null,
+    /// The directories, by the high 10 bits of a page's number. One is
+    /// allocated with its first page.
+    dirs: [1 << dir_bits]?*Dir = @splat(null),
+    /// The pages allocated.
+    count: usize = 0,
     fonts: bool = true,
     screen_mode_word: bool = true,
 
@@ -144,23 +155,18 @@ pub const Memory = struct {
     }
 
     pub fn deinit(self: *Memory) void {
-        var it = self.pages.valueIterator();
-        while (it.next()) |page| self.gpa.destroy(page.*);
-        self.pages.deinit(self.gpa);
+        for (self.dirs) |dir| if (dir) |d| {
+            for (d) |page| if (page) |pg| self.gpa.destroy(pg);
+            self.gpa.destroy(d);
+        };
     }
 
-    pub fn read(self: *Memory, addr: u32) u32 {
+    pub inline fn read(self: *const Memory, addr: u32) u32 {
         const page = self.lookup(@truncate(addr >> page_bits)) orelse return self.unallocated(addr);
         return page[addr & offset_mask];
     }
 
-    /// `read` without updating the cache, for a `*const Memory`.
-    pub fn peek(self: *const Memory, addr: u32) u32 {
-        const page = self.pages.get(@truncate(addr >> page_bits)) orelse return self.unallocated(addr);
-        return page[addr & offset_mask];
-    }
-
-    /// `out.len` words from `addr` on, as `peek` reads them, a page at a
+    /// `out.len` words from `addr` on, as `read` reads them, a page at a
     /// time.
     pub fn peekWords(self: *const Memory, addr: u32, out: []u32) void {
         var i: usize = 0;
@@ -168,7 +174,7 @@ pub const Memory = struct {
             const a = addr +% @as(u32, @intCast(i));
             const off = a & offset_mask;
             const n = @min(out.len - i, (1 << page_bits) - off);
-            if (self.pages.get(@truncate(a >> page_bits))) |page| {
+            if (self.lookup(@truncate(a >> page_bits))) |page| {
                 @memcpy(out[i..][0..n], page[off..][0..n]);
             } else {
                 for (out[i..][0..n], 0..) |*w, j| w.* = self.unallocated(a +% @as(u32, @intCast(j)));
@@ -201,23 +207,25 @@ pub const Memory = struct {
         if (self.lookup(n)) |page| {
             page[addr & offset_mask] = value;
         } else if (value != 0) {
+            // A directory whose page cannot be allocated stays, empty.
+            const slot = &self.dirs[n >> dir_bits];
+            if (slot.* == null) {
+                const dir = try self.gpa.create(Dir);
+                dir.* = @splat(null);
+                slot.* = dir;
+            }
             const page = try self.gpa.create(Page);
-            errdefer self.gpa.destroy(page);
-            try self.pages.put(self.gpa, n, page);
             page.* = @splat(0);
             page[addr & offset_mask] = value;
+            slot.*.?[n & dir_mask] = page;
+            self.count += 1;
         }
     }
 
-    /// The page `n`, if it is allocated. Most accesses are to the page of
-    /// the one before, so that page is remembered.
-    fn lookup(self: *Memory, n: u20) ?*Page {
-        if (self.last) |last| {
-            if (last.n == n) return last.page;
-        }
-        const page = self.pages.get(n) orelse return null;
-        self.last = .{ .n = n, .page = page };
-        return page;
+    /// The page `n`, if it is allocated: two loads, and no search.
+    inline fn lookup(self: *const Memory, n: u20) ?*Page {
+        const dir = self.dirs[n >> dir_bits] orelse return null;
+        return dir[n & dir_mask];
     }
 };
 
@@ -1489,8 +1497,8 @@ pub const Cpu = struct {
         if (netWord(addr)) |i| return self.net.read(i);
         if (ethWord(addr)) |i| return self.eth.read(i);
         if (self.keysDevice(addr)) |i| return self.keysRead(i);
-        if (window(addr)) |n| return windowRead(n, addr, self.mem.peek(windowWord(addr)));
-        return self.mem.peek(addr);
+        if (window(addr)) |n| return windowRead(n, addr, self.mem.read(windowWord(addr)));
+        return self.mem.read(addr);
     }
 
     /// A memory write by the processor (§8.2).
@@ -2528,7 +2536,7 @@ test "the whole address space exists and wraps (§1.1)" {
     try testing.expectEqual(4, cpu.regs[15]);
     // Writing 0 to an untouched page allocates nothing.
     try cpu.mem.write(0x8000_0000, 0);
-    try testing.expectEqual(2, cpu.mem.pages.count());
+    try testing.expectEqual(2, cpu.mem.count);
 }
 
 test "the console takes the low byte of a write, and memory keeps nothing" {
@@ -2547,7 +2555,7 @@ test "the console takes the low byte of a write, and memory keeps nothing" {
     try runToHalt(&cpu);
     try testing.expectEqualStrings("Hi", w.buffered());
     try testing.expectEqual(0, cpu.regs[1]);
-    try testing.expectEqual(1, cpu.mem.pages.count()); // only the program's page
+    try testing.expectEqual(1, cpu.mem.count); // only the program's page
 }
 
 test "with input, a console read returns the next byte, then the end" {
@@ -2675,7 +2683,7 @@ test "the keys held down are read-only, with their signature (DEVICES §14)" {
     try cpu.write(keys_base + 8, 0);
     try testing.expectEqual(0x10000, cpu.read(keys_base + 2));
     try testing.expectEqual(0x4B455953, cpu.read(keys_base + 8));
-    try testing.expectEqual(0, cpu.mem.peek(keys_base + 8));
+    try testing.expectEqual(0, cpu.mem.read(keys_base + 8));
     // An instruction fetch reads them as a data read does.
     cpu.regs[15] = keys_base + 8;
     try testing.expectEqual(0x4B455953, cpu.fetch());
@@ -2717,7 +2725,7 @@ test "the frame counter counts frames of the microsecond counter, or of the wind
     // A write is ignored.
     try cpu.write(frame_addr, 0x55);
     try testing.expectEqual(2, cpu.read(frame_addr));
-    try testing.expectEqual(0, cpu.mem.peek(frame_addr));
+    try testing.expectEqual(0, cpu.mem.read(frame_addr));
     // With the window's frames, it reads those.
     cpu.window_frames = true;
     cpu.frames = 7;
@@ -2857,7 +2865,7 @@ test "the math unit takes writes to A and B only, and memory keeps nothing" {
     try runToHalt(&cpu);
     try testing.expectEqual(42, cpu.regs[1]);
     try testing.expectEqual(42, cpu.peek(mpu_base + 4));
-    try testing.expectEqual(1, cpu.mem.pages.count()); // only the program's page
+    try testing.expectEqual(1, cpu.mem.count); // only the program's page
     cpu.reset();
     try testing.expectEqual(0, cpu.peek(mpu_base));
 }
@@ -3300,7 +3308,7 @@ test "trace: console output comes before the line of the instruction that wrote 
         w.buffered(),
     );
     try testing.expectEqual(0, cpu.peek(console_addr));
-    try testing.expectEqual(1, cpu.mem.pages.count()); // only the program's page
+    try testing.expectEqual(1, cpu.mem.count); // only the program's page
 }
 
 /// An image in memory for the tests of the SD card controller, whose
@@ -3415,7 +3423,7 @@ test "SD card: the processor's accesses, and a write while stopped" {
     try cpu.write(sd_base, 1);
     try testing.expectEqual(0x5A, cpu.read(sd_base + 8));
     try testing.expectEqual(0x5A, cpu.peek(sd_base + 8));
-    try testing.expectEqual(0, cpu.mem.pages.count());
+    try testing.expectEqual(0, cpu.mem.count);
     cpu.stopped = true;
     try cpu.write(sd_base + 1, 1);
     try testing.expectEqual(0, cpu.read(sd_base + 1));
@@ -3445,12 +3453,12 @@ test "SD card: the block of the buffer (DEVICES §5)" {
     try cpu.write(sd_base + 8 + 7, 0x600D_F00D);
     try testing.expectEqual(0x600D_F00D, cpu.read(sd_block + 47));
     try testing.expectEqual(5, cpu.read(sd_base + 2)); // SD_CHUNK as it was
-    try testing.expectEqual(0, cpu.mem.pages.count()); // nothing reached memory
+    try testing.expectEqual(0, cpu.mem.count); // nothing reached memory
     // The reserved words, and the word below, are memory.
     try cpu.write(sd_block + 128, 0x66);
     try cpu.write(sd_block -% 1, 0x77);
-    try testing.expectEqual(0x66, cpu.mem.peek(sd_block + 128));
-    try testing.expectEqual(0x77, cpu.mem.peek(sd_block -% 1));
+    try testing.expectEqual(0x66, cpu.mem.read(sd_block + 128));
+    try testing.expectEqual(0x77, cpu.mem.read(sd_block -% 1));
     // A fetch from the block reads 0, whatever the memory holds there.
     try cpu.mem.write(sd_block + 9, 0x0C00_0000);
     cpu.regs[15] = sd_block + 9;
@@ -3477,7 +3485,7 @@ test "the character ROM reads Spleen's rows and drops a write (DEVICES §1.8)" {
     try testing.expectEqual(0x0FF0, cpu.read(a + 6));
     try testing.expectEqual(0, cpu.peek(a));
     try testing.expectEqual(0x3FF0, cpu.mem.read(font_rom + font_words - 1));
-    try testing.expectEqual(0, cpu.mem.pages.count());
+    try testing.expectEqual(0, cpu.mem.count);
     // The words on either side are memory.
     try cpu.write(font_rom + font_words, 0xABCD_0123);
     try testing.expectEqual(0xABCD_0123, cpu.read(font_rom + font_words));
@@ -3656,7 +3664,7 @@ test "network station: the registers, their reset values, and a start (DEVICES �
     try testing.expectEqual(0xFFFF, cpu.read(net_base + 1)); // bits 31..16 are dropped
     try testing.expectEqual(0xFFFF_FFFF, cpu.peek(net_base + 2));
     for (3..16) |i| try testing.expectEqual(0, cpu.read(net_base + @as(u32, @intCast(i))));
-    try testing.expectEqual(0, cpu.mem.pages.count()); // no word is memory
+    try testing.expectEqual(0, cpu.mem.count); // no word is memory
     cpu.net.status = Net.connected | 4510;
     try testing.expectEqual(0x8000_119E, cpu.read(net_base + 6));
     cpu.reset(); // a start keeps the station
@@ -3674,7 +3682,7 @@ test "Ethernet frames: the port's words, a start, and the station's registers (D
     try cpu.write(base + 8, 0x1234);
     try testing.expectEqual(1, cpu.read(base));
     try testing.expectEqual(0x1234, cpu.peek(base + 8));
-    try testing.expectEqual(0, cpu.mem.pages.count()); // no word is memory
+    try testing.expectEqual(0, cpu.mem.count); // no word is memory
     // A frame to the station's MAC address, which a write of NET_MAC_LO changes.
     var f = [_]u8{ 0x02, 0x4E, 0x49, 0x43, 0x45, 0x00, 2, 0, 0, 0, 0, 1, 0x88, 0xB5 };
     cpu.receiveFrame(&f);
@@ -3702,14 +3710,14 @@ test "the byte windows: reads, writes, and fetches (DEVICES §9)" {
     try std.testing.expectEqual(@as(u32, 0x80FF_7F01), cpu.read(0x1000_0403));
     try std.testing.expectEqual(@as(u32, 0xFFFF_80FF), cpu.peek(0x5000_0403));
     try cpu.write(0x3000_0401, 0x1234_56AA);
-    try std.testing.expectEqual(@as(u32, 0x80FF_AA01), cpu.mem.peek(0x100));
+    try std.testing.expectEqual(@as(u32, 0x80FF_AA01), cpu.mem.read(0x100));
     try cpu.write(0x4000_0402, 0xBEEF);
-    try std.testing.expectEqual(@as(u32, 0xBEEF_AA01), cpu.mem.peek(0x100));
+    try std.testing.expectEqual(@as(u32, 0xBEEF_AA01), cpu.mem.read(0x100));
     try cpu.write(0x1000_0400, 7);
-    try std.testing.expectEqual(@as(u32, 7), cpu.mem.peek(0x100));
+    try std.testing.expectEqual(@as(u32, 7), cpu.mem.read(0x100));
     // The last word a window reaches, and no window above 0x5FFFFFFF.
     try cpu.write(0x1FFF_FFFF, 9);
-    try std.testing.expectEqual(@as(u32, 9), cpu.mem.peek(0x03FF_FFFF));
+    try std.testing.expectEqual(@as(u32, 9), cpu.mem.read(0x03FF_FFFF));
     try std.testing.expectEqual(@as(?u3, null), window(0x6000_0000));
     try std.testing.expectEqual(@as(?u3, null), window(0x0FFF_FFFF));
     // A fetch from a window reads 0, whatever the memory holds there.
@@ -3719,12 +3727,12 @@ test "the byte windows: reads, writes, and fetches (DEVICES §9)" {
     // The last address below the windows is memory to a write, a read, and
     // a fetch, and the next one is window 1 to them, which reaches word 0.
     try cpu.write(0x0FFF_FFFF, 0x0C00_0000);
-    try std.testing.expectEqual(@as(u32, 0x0C00_0000), cpu.mem.peek(0x0FFF_FFFF));
+    try std.testing.expectEqual(@as(u32, 0x0C00_0000), cpu.mem.read(0x0FFF_FFFF));
     try std.testing.expectEqual(@as(u32, 0x0FFF_FFFF), cpu.last_write.?.addr);
     try std.testing.expectEqual(@as(u32, 0x0C00_0000), cpu.read(0x0FFF_FFFF));
     try cpu.mem.write(0x1000_0000, 0x0C00_0000);
     try cpu.write(0x1000_0000, 5);
-    try std.testing.expectEqual(@as(u32, 5), cpu.mem.peek(0));
+    try std.testing.expectEqual(@as(u32, 5), cpu.mem.read(0));
     try std.testing.expectEqual(@as(u32, 5), cpu.read(0x1000_0000));
     cpu.regs[15] = 0x0FFF_FFFF;
     try std.testing.expectEqual(@as(u32, 0x0C00_0000), cpu.fetch());
@@ -3744,7 +3752,7 @@ test "the FPU: a program pushes, adds, and reads, and reset empties it" {
     try runToHalt(&cpu);
     try testing.expectEqual(5, cpu.regs[1]);
     try testing.expectEqual(0x4014_0000, cpu.peek(fpu_base + 1)); // 5.0
-    try testing.expectEqual(1, cpu.mem.pages.count()); // only the program's page
+    try testing.expectEqual(1, cpu.mem.count); // only the program's page
     cpu.reset();
     try testing.expectEqual(0x0008_0000, cpu.peek(fpu_base + 5)); // empty: depth 0, a NaN
 }

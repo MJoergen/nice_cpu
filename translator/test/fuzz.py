@@ -95,7 +95,11 @@ traps stay. With --trust, nicewasm is run with --trust-alignment and
 whose address it knows to be a multiple of 4 the alignment hint 4; the
 other accesses keep the hint 0. With --windows, nicewasm is run with
 --byte-windows and --trust-alignment, with the bounds checks, and the
-hints are as with --trust. With --keep DIR, each program is copied to
+hints are as with --trust. With --windows and --unchecked, nicewasm folds
+the constant of an i32.add into an access's operand, and the modules also
+have accesses at the sum of a local and a constant, whose local may be
+written, or whose add a jump may pass, before the access (gen_sum). With
+--keep DIR, each program is copied to
 DIR/fuzzSEED.bin, with _nompu, _unchecked, _grow, _unchecked_trust,
 _trust_windows, or _inlinefpu added for the mode, for
 hdl/test/programs.py.
@@ -110,7 +114,7 @@ which also checks a trap's R2. It is cheap to run on many seeds, and it
 found three bugs while it was written, all three in the model. make test
 runs 40 seeds with the math unit, 40 with --no-mpu, and 40 with
 --inline-fpu, and 20 each with --unchecked, --grow, --trust, and
---windows. Each run prints how many of its modules trap."""
+--windows, and 40 with --windows --unchecked. Each run prints how many of its modules trap."""
 
 from __future__ import annotations
 
@@ -525,12 +529,14 @@ class Ctx:
     statements that may trap, and with bounds, among them accesses out of
     bounds. With trust, an access of 4 or 8 bytes at an address known to
     be a multiple of 4 gets the alignment hint 4 (hint). With floats, it
-    makes float values and instructions too."""
+    makes float values and instructions too. With sums, it makes accesses
+    at the sum of a local and a constant (gen_sum)."""
 
     def __init__(self, rng: random.Random, fn: Func, fidx: int, fns: List[Func], risky: bool = False,
-                 bounds: bool = True, trust: bool = False, floats: bool = False) -> None:
+                 bounds: bool = True, trust: bool = False, floats: bool = False, sums: bool = False) -> None:
         self.rng, self.fn, self.fidx, self.fns = rng, fn, fidx, fns
         self.risky, self.bounds, self.trust, self.floats = risky, bounds, trust, floats
+        self.sums = sums
         self.globals = module_globals(floats)
         self.labels: List[Tuple[str, List[int]]] = [("func", [fn.result])]
         self.loop_depth = 0
@@ -1016,6 +1022,77 @@ def gen_group(ctx: Ctx, depth: int) -> Stmt:
                 st.mem[addr:addr + n] = (x & ((1 << (8 * n)) - 1)).to_bytes(n, "little")
             steps.append(Stmt(local_get(base) + v.code + mem(op, offset, ctx.hint(a, offset, n)), store))
     ctx.usable.insert(k, base)
+
+    def run(st: State) -> None:
+        for step in steps:
+            step.run(st)
+    return Stmt(b"".join(step.code for step in steps), run)
+
+
+def gen_sum(ctx: Ctx) -> Stmt:
+    """An address x = y + c in an i32 local, with y in another and c a
+    constant, or two added in turn, then one to three accesses at x. With
+    byte windows and no bounds checks, nicewasm folds c into the operands
+    of the accesses while y holds its value (DESIGN.md). So half the time
+    y is written between the add and the accesses. And sometimes an if
+    sets both locals again, so that the accesses are after a label that a
+    jump past the second add reaches. A store may also be at the sum
+    itself, not in a local, and write y with its value, after the add."""
+    if len(ctx.locals_of(I32)) < 3:
+        return gen_set(ctx, 0)
+    x, y = ctx.rng.sample(ctx.locals_of(I32), 2)
+    k = ctx.usable.index(x)
+    del ctx.usable[k]  # nothing between changes the address
+    at = get(I32, x)
+    at.aligned = True
+
+    def set_sum() -> List[Stmt]:
+        """Sets y to an address less c, and x to y + c, and sometimes stores
+        at y + c."""
+        a = gen_address(ctx, 0)
+        at.aligned = at.aligned and a.aligned
+        cs = [ctx.rng.choice([ctx.rng.randrange(-64, 64) * 4, ctx.rng.randrange(-0x2000, 0x2000),
+                              ctx.rng.getrandbits(32)]) for _ in range(ctx.rng.choice([1, 1, 2]))]
+        e = get(I32, y)
+        for c in cs:
+            e = binop("add", I32, e, konst(I32, c))
+        out = [set_local(y, binop("sub", I32, a, konst(I32, sum(cs)))), set_local(x, e)]
+        if ctx.rng.random() < 0.3:
+            op = ctx.rng.choice([o for o, (t, _) in STORES.items() if t == I32])
+            v = gen_expr(ctx, I32, 0)
+
+            def tee(st: State) -> int:
+                st.locals[y] = v.ev(st)
+                return st.locals[y]
+            out.append(store(op, 0, e, Expr(I32, v.code + local_tee(y), tee), ctx.hint(a, 0, STORES[op][1])))
+        return out
+    steps = set_sum()
+    if ctx.rng.random() < 0.4:
+        c = gen_cmp(ctx, I32, 0)
+        again = set_sum()
+
+        def run_if(st: State) -> None:
+            if c.ev(st):
+                for step in again:
+                    step.run(st)
+        steps.append(Stmt(c.code + if_() + b"".join(step.code for step in again) + END, run_if))
+    if ctx.rng.random() < 0.5:
+        steps.append(set_local(y, gen_expr(ctx, I32, 0)))
+    for _ in range(ctx.rng.randrange(1, 4)):
+        if ctx.rng.random() < 0.3:
+            steps.append(gen_set(ctx, 0))
+        if ctx.rng.random() < 0.5:
+            op = ctx.rng.choice(list(LOADS))
+            t, n, _ = LOADS[op]
+            offset = ctx.rng.choice([0, 0, 1, 4, 8, 13])
+            v = load(op, offset, at, ctx.hint(at, offset, n))
+            steps.append(set_local(ctx.rng.choice(ctx.locals_of(t)), v))
+        else:
+            op = ctx.rng.choice(list(STORES))
+            t, n = STORES[op]
+            offset = ctx.rng.choice([0, 0, 2, 4, 9])
+            steps.append(store(op, offset, at, gen_expr(ctx, t, 0), ctx.hint(at, offset, n)))
+    ctx.usable.insert(k, x)
 
     def run(st: State) -> None:
         for step in steps:
@@ -1888,6 +1965,8 @@ def gen_stmt(ctx: Ctx, depth: int) -> Stmt:
         return gen_trap(ctx, max(depth, 1))
     if ctx.floats and ctx.rng.random() < 0.25:
         return gen_fstmt(ctx, depth)
+    if ctx.sums and ctx.rng.random() < 0.15:
+        return gen_sum(ctx)
     r = ctx.rng.random()
     if depth <= 0:
         # Only statements that nest nothing.
@@ -1983,14 +2062,15 @@ def checksum(fn: Func, globals_: List[Tuple[int, bool, int]]) -> Expr:
     return Expr(I32, code, ev)
 
 
-def build(seed: int, bounds: bool = True, tails: bool = True, trust: bool = False, floats: bool = False
-          ) -> Tuple[List[Func], bytes]:
+def build(seed: int, bounds: bool = True, tails: bool = True, trust: bool = False, floats: bool = False,
+          sums: bool = False) -> Tuple[List[Func], bytes]:
     """The four functions, with random bodies, and the data segment. In 40%
     of the modules, the bodies have statements and divisions that may trap,
     and with bounds, among them accesses out of bounds. With tails, a
     function may end in a tail call. With trust, the accesses have
     alignment hints (Ctx). With floats, each function has f32 and f64
-    locals too, before the loop counters, and the bodies use floats."""
+    locals too, before the loop counters, and the bodies use floats. With
+    sums, they have the accesses of gen_sum."""
     rng = random.Random(seed)
     risky = rng.random() < 0.4
     more = ([F64, F32, F64, F32, F64], [F64, F32, F32]) if floats else ([], [])
@@ -2001,7 +2081,7 @@ def build(seed: int, bounds: bool = True, tails: bool = True, trust: bool = Fals
            Func(2, [I64, I32], I64, [I64, I32] + [I32] * 2 + [I64] * 2 + more[1] + last),
            Func(3, [I32, I32], I32, [I32, I32] + [I32] * 6 + [I64] + more[1] + last)]
     for idx, fn in enumerate(fns):
-        ctx = Ctx(rng, fn, idx, fns, risky, bounds, trust, floats)
+        ctx = Ctx(rng, fn, idx, fns, risky, bounds, trust, floats, sums)
         count = rng.randrange(8, 20) if idx == 0 else rng.randrange(3, 10)
         # Half of the other functions start with a br_if out of the
         # function, an early exit before the prologue (DESIGN.md).
@@ -2135,7 +2215,9 @@ def make(seed: int, opts: List[str]) -> Tuple[List[Func], bytes, bool]:
     """The functions and the data segment of the seed in the mode of opts,
     and whether they have floats."""
     floats = has_floats(seed, opts)
-    fns, segment = build(seed, "--no-bounds-checks" not in opts, trust="--trust-alignment" in opts, floats=floats)
+    bounds = "--no-bounds-checks" not in opts
+    fns, segment = build(seed, bounds, trust="--trust-alignment" in opts, floats=floats,
+                         sums="--byte-windows" in opts and not bounds)
     return fns, segment, floats
 
 

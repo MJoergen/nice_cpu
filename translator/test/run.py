@@ -575,6 +575,83 @@ def narrow_checks() -> List[bytes]:
         ld_dyn(I32_LOAD8_U, 0, 0)]
 
 
+def sum_ld(op: int, y: int, c: int, want: int, align: int = 0, offset: int = 0) -> bytes:
+    """ld at y + c + offset, with y in local 1 and the sum y + c made by an
+    i32.add of the constant c, and with the alignment hint align."""
+    return (i32_const(y) + local_set(1) + local_get(1) + i32_const(c) + ADD
+            + ld_al(op, 0, want, align, offset)[len(i32_const(0) + i32_const(0) + SUB):])
+
+
+def sum_st(op: int, y: int, c: int, value: int, align: int = 0, offset: int = 0) -> bytes:
+    """st with the address as in sum_ld."""
+    return (i32_const(y) + local_set(1) + local_get(1) + i32_const(c) + ADD
+            + st_al(op, 0, value, align, offset)[len(i32_const(0) + i32_const(0) + SUB):])
+
+
+def sum_checks() -> List[bytes]:
+    """Accesses at x = y + c, with y in local 1, x in local 2 or on the
+    operand stack, and c a constant. Bytes 8, 12, and 92 are 0x11, 0x33,
+    and 0x22, and the accesses of 2, 4, and 8 bytes use 32 to 95. Each
+    check is one bit, and the last one fails."""
+    def is_byte(want: int) -> bytes:
+        return mem(I32_LOAD8_U) + i32_const(want) + EQ
+
+    def sum_to(x: int, y: int, c: int) -> bytes:
+        """local x = local y + c"""
+        return local_get(y) + i32_const(c) + ADD + local_set(x)
+
+    def set_(i: int, v: int) -> bytes:
+        return i32_const(v) + local_set(i)
+    return [
+        st(I32_STORE8, 8, 0x11) + st(I32_STORE8, 92, 0x22) + st(I32_STORE8, 12, 0x33)
+        # y is written between the add and the access: x is 16 - 8 = 8, not 100 - 8.
+        + set_(1, 16) + sum_to(2, 1, -8) + set_(1, 100) + local_get(2) + is_byte(0x11),
+        # A jump passes the add and reaches the label before the access: x is 12, not 100 - 8.
+        set_(2, 12) + set_(1, 100) + block() + local_get(2) + br_if(0) + set_(1, 16) + sum_to(2, 1, -8) + END
+        + local_get(2) + is_byte(0x33),
+        # The jump is not taken: x is 20 - 8 = 12.
+        set_(2, 0) + set_(1, 100) + block() + local_get(2) + br_if(0) + set_(1, 20) + sum_to(2, 1, -8) + END
+        + local_get(2) + is_byte(0x33),
+        # Adds that write their own base: 16 - 4 = 12, then 12 - 4 = 8.
+        set_(1, 16) + local_get(1) + i32_const(-4) + ADD + local_tee(1) + is_byte(0x33),
+        local_get(1) + i32_const(-4) + ADD + local_tee(1) + is_byte(0x11),
+        local_get(1) + i32_const(8) + EQ,
+        # Constants that chain: 100 - 200 = -100, and + 112 = 12, and x itself is still -100.
+        set_(1, 100) + sum_to(2, 1, -200) + local_get(2) + i32_const(112) + ADD + is_byte(0x33),
+        local_get(2) + i32_const(-100) + EQ,
+        # A chain that writes its middle register: x = 100 - 10 = 90, and then x + 2 = 92.
+        sum_to(2, 1, -10) + sum_to(2, 2, 2) + local_get(2) + is_byte(0x22),
+        # A chain that writes its first register: x = 100 - 96 = 4, y = x + 8 = 12, and then x + 4 = 8.
+        sum_to(2, 1, -96) + sum_to(1, 2, 8) + local_get(1) + is_byte(0x33),
+        local_get(2) + i32_const(4) + ADD + is_byte(0x11),
+        # The value of a store writes y after the add: 0x44 goes to 20 - 4 = 16, not to 0x44 - 4.
+        set_(1, 20) + local_get(1) + i32_const(-4) + ADD + i32_const(0x44) + local_tee(1) + mem(I32_STORE8)
+        + ld(I32_LOAD8_U, 16, 0x44),
+        # The constant is the first operand of the add.
+        set_(1, 20) + i32_const(-8) + local_get(1) + ADD + is_byte(0x33),
+        # Each width, with a negative and a positive constant, stores and then loads, with an offset too.
+        sum_st(I32_STORE8, 50, -18, 0x81) + ld(I32_LOAD, 32, 0x81),
+        sum_ld(I32_LOAD8_S, 20, 12, 0x81 - 0x100),
+        sum_ld(I32_LOAD8_U, 50, -19, 0x81, offset=1),
+        sum_st(I32_STORE16, 20, 18, 0xF234, 1) + ld(I32_LOAD, 36, 0xF2340000 - 2**32),
+        sum_ld(I32_LOAD16_U, 60, -22, 0xF234, 1),
+        sum_ld(I32_LOAD16_S, 20, 16, 0xF234 - 0x10000, 1, offset=2),
+        sum_st(I32_STORE, 100, -60, 0x11223344, 2) + ld(I32_LOAD, 40, 0x11223344),
+        sum_ld(I32_LOAD, 20, 20, 0x11223344, 2),
+        sum_ld(I32_LOAD, 100, -64, 0x11223344, 2, offset=4),
+        sum_st(I64_STORE, 100, -52, 0x0102030405060708, 2) + ld(I32_LOAD, 48, 0x05060708),
+        ld(I32_LOAD, 52, 0x01020304),
+        sum_ld(I64_LOAD, 20, 28, 0x0102030405060708, 3),
+        sum_st(I64_STORE, 20, 36, 0x1112131415161718, 3, offset=4) + ld(I32_LOAD, 64, 0x11121314),
+        sum_ld(I64_LOAD, 100, -44, 0x1112131415161718, 2, offset=4),
+        # y is -36, so the add wraps modulo 2^32, to 56 and with the offset 60.
+        sum_ld(I32_LOAD, -36, 92, 0x15161718, 2, offset=4),
+        # The constant cancels the offset: the operand is that of y, 60.
+        sum_ld(I64_LOAD, 60, -4, 0x1112131415161718, 2, offset=4),
+        set_(1, 12) + sum_to(2, 1, 0) + local_get(2) + is_byte(0x33),       # c = 0
+        i32_const(0)]
+
+
 def trust_checks() -> List[bytes]:
     """Accesses of 4 and 8 bytes with the alignment hints 4 and 8, at
     multiples of 4 that nicewasm cannot see (ld_al). With
@@ -3840,6 +3917,50 @@ CASES += [
      " MOVE R15, @R13++\n", 57),
 ]
 
+# Accesses at the sum of a local and a constant (sum_checks), whose
+# constant nicewasm folds into the operand of a byte window without bounds
+# checks (sumform_win).
+CASES += [
+    ("sumform", module(
+        types(MAIN_TYPE),
+        funcs(0),
+        memory(1),
+        exports(("main", 0, 0)),
+        code((3, bits(0, *sum_checks())))), "", (1 << len(sum_checks())) - 2),
+]
+OPTIONS["sumform"] = ["--no-bounds-checks", "--trust-alignment"]
+# And that the constants are folded, and leave no ADD. back(p) = p[-9] +
+# p[-11] on words, and back(100) reads the 40 at 64 and the 2 at 56.
+# get(i) = table[i] + table[i + 1], with the table at 4096 and the 4 of
+# i + 1 as the offset, and get(3) reads the 30 at 4108 and the 12 at 4112.
+SUM_OPTIONS = ["--no-bounds-checks", "--trust-alignment", "--byte-windows"]
+CASES += [
+    ("sumneg_win", module(
+        types(MAIN_TYPE, ([I32], [I32])),
+        funcs(0, 1),
+        memory(1),
+        exports(("main", 0, 0)),
+        code((0, st(I32_STORE, 64, 40) + st(I32_STORE, 56, 2) + i32_const(100) + call(1)),
+             (0, local_get(0) + i32_const(-36) + ADD + mem(I32_LOAD, 0, 2)
+              + local_get(0) + i32_const(-44) + ADD + mem(I32_LOAD, 0, 2) + ADD))), "", 42),
+    ("sumpos_win", module(
+        types(MAIN_TYPE, ([I32], [I32])),
+        funcs(0, 1),
+        memory(1),
+        exports(("main", 0, 0)),
+        code((0, st(I32_STORE, 4108, 30) + st(I32_STORE, 4112, 12) + i32_const(3) + call(1)),
+             (0, local_get(0) + i32_const(2) + SHL + i32_const(4096) + ADD + local_tee(0) + mem(I32_LOAD, 0, 2)
+              + local_get(0) + mem(I32_LOAD, 4, 2) + ADD))), "", 42),
+]
+OPTIONS["sumneg_win"] = OPTIONS["sumpos_win"] = SUM_OPTIONS
+# In a pattern, the label of an access may stand between the two.
+SHAPES["sumneg_win"] = (r"\A(?!(?:.*\n)* +ADD +R\d+, R\d+, -)(?:.*\n)*"
+                        r" +MOVE +R\d+, @0x10000000\+4\*___wasm_memory-36\[(R\d+)\]\n(?:W\S+\n)?"
+                        r" +MOVE +R\d+, @0x10000000\+4\*___wasm_memory-44\[\1\]$", True)
+SHAPES["sumpos_win"] = (r"\A(?!(?:.*\n)* +ADD +R\d+, R\d+, 4096)(?:.*\n)*"
+                        r" +MOVE +R\d+, @0x10000000\+4\*___wasm_memory\+4096\[(R\d+)\]\n(?:W\S+\n)?"
+                        r" +MOVE +R\d+, @0x10000000\+4\*___wasm_memory\+4100\[\1\]$", True)
+
 # The memory cases again through the byte windows of DEVICES.md §9
 # (--byte-windows), each with its own options: bytes always go through a
 # window, halfwords with --trust-alignment, and words when trusted or
@@ -3847,7 +3968,7 @@ CASES += [
 # results are those without the windows.
 WINDOW_CASES = ("memory", "memory_dyn", "memend", "narrow", "narrow_trust", "trust",
                 "trust_checked", "trust_misaligned", "memory_dyn_trust", "bulk", "data_c",
-                "memory_c", "hoistagen")
+                "memory_c", "hoistagen", "sumform")
 for _name in WINDOW_CASES:
     OPTIONS[_name + "_win"] = OPTIONS.get(_name, []) + ["--byte-windows"]
     if "--no-bounds-checks" not in OPTIONS[_name + "_win"]:

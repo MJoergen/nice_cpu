@@ -184,7 +184,7 @@ emulator, is smaller and faster with `--trust-alignment --byte-windows`.
 On `bench/bench.c` the translated code then takes 18% fewer words, and
 the phases 13% fewer cycles on the pipelined core, by `pipecycles.py`.
 With `--no-bounds-checks` as well, which gives up the traps of an access
-out of bounds, it takes 42% fewer words and 22% fewer cycles
+out of bounds, it takes 44% fewer words and 28% fewer cycles
 ([bench/README.md](../bench/README.md#the-cycle-estimate) has the
 commands).
 A C program that prints no floats saves another 2108 words with
@@ -757,10 +757,14 @@ of bounds, `--grow` for `--memory-pages 2`, and `--trust` for
 alignment hint 4 to each access of 4 or 8 bytes at an address known to
 be a multiple of 4, and `--windows` for `--byte-windows` with
 `--trust-alignment` and the bounds checks, with the hints of `--trust`,
-and `--inline-fpu`, whose modules all have floats.
+and `--inline-fpu`, whose modules all have floats. With `--windows
+--unchecked`, where nicewasm folds the constant of an `i32.add` into an
+operand (DESIGN.md), the modules also have accesses at the sum of a local
+and a constant, with a write of that local, or a jump past the add,
+between the add and the access.
 `make test` runs 40 seeds with the math unit, 40
-with `--no-mpu`, 40 with `--inline-fpu`, and 20 each with `--unchecked`, `--grow`, `--trust`,
-and `--windows`, and says how many of them trap;
+with `--no-mpu`, 40 with `--inline-fpu`, 20 each with `--unchecked`, `--grow`, `--trust`,
+and `--windows`, and 40 with `--windows --unchecked`, and says how many of them trap;
 `test/fuzz.py 1 1000` runs more, and `test/fuzz.py --reduce SEED 1`
 shrinks a failing module and writes it with its translation. With `--keep DIR`, `fuzz.py` copies each program to
 `DIR/fuzzSEED.bin`, with the mode added to the name, for `make programs` in `hdl/`.

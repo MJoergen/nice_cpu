@@ -237,9 +237,9 @@ others'. `make core` does not run it.
 
 Such a compiler was decided against (#66,
 [doc/review/decisions.md](../doc/review/decisions.md)). nicewasm with
-`--trust-alignment --byte-windows --no-bounds-checks` takes 1803062
+`--trust-alignment --byte-windows --no-bounds-checks` takes 1665374
 cycles in the six phases of `bench.c`, by `pipecycles.py`,
-which is within the plan's estimate of 1.75 to 1.9 million for a whole
+which is 5% below the plan's estimate of 1.75 to 1.9 million for a whole
 simple compiler. `simple.nasm` itself takes fewer, 1438804, as its other
 four phases are those of `hand.nasm`.
 
@@ -375,7 +375,7 @@ so that the files of `make test` stay as they are:
     make cycles BUILD=build/fast NICEWASM="python3 ../translator/nicewasm.py --trust-alignment --byte-windows"
 
 The six phases of `bench.c` then take 2009186 cycles, 13% fewer, and
-1803062, 22% fewer, with `--no-bounds-checks` too, which
+1665374, 28% fewer, with `--no-bounds-checks` too, which
 [translator/README.md](../translator/README.md) quotes.
 
 The bubbles are the core's. A jump that WRITE resolves leaves WRITE in
@@ -528,7 +528,7 @@ quotes for `test/safe.zig`. `make words` prints it for `bench.wasm`,
 and 20353 words. `words.py --options` gives nicewasm options of its
 own, and `make words` prints the benchmark with
 `--trust-alignment --byte-windows` too, 6469 words, 18% fewer, and with
-`--no-bounds-checks` as well, 4587, 42% fewer. 2108 of the benchmark's
+`--no-bounds-checks` as well, 4443, 44% fewer. 2108 of the benchmark's
 words are the
 float conversions of `printf`, which every program that calls it gets,
 and `iprintf` leaves out (runtime/README.md). A `.nasm` file is counted

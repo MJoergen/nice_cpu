@@ -158,6 +158,25 @@ compute the address, and shares its compare. In bench.c that saves
 105K steps, most in its heapsort. Without bounds checks there is no
 compare to share, and the window is one instruction as well.
 
+Without bounds checks, a constant that an `i32.add` adds to the address
+folds into the operand too. Clang makes such an add for a negative
+constant, since the offset of an access is unsigned, and for the address
+of a global array whose index is not a constant. So `p[-9]` on words is
+`MOVE R1, @0x10000000+4*___wasm_memory-36[R1]`. `sums` remembers for the
+result x of an `i32.add` of a register y and a constant c that
+x = y + c modulo 2^32, and an access at x takes y as its base and adds c
+to its offset. The word is the same for every y, as the address of an
+operand wraps modulo 2^32 too (ISA.md §10). `sums` is about straight-line
+code, as word_index is: an instruction that writes x or y drops the sum,
+and a label that a jump may reach drops every sum. If y is a sum itself,
+x is one of that sum's register, so constants chain. The `ADD` is emitted
+as ever, and the allocator removes it if nothing else uses x. An add that
+writes its own base, as the `local.tee` of the pointer in `*--p` does, is
+no sum: its `ADD` stays, whatever the access does, and a copy of the old
+base would only be a `MOVE` more. With bounds checks nothing folds here,
+since y + c may wrap to an address in the memory that a compare of y
+refuses.
+
 The windows reach words 0 to `0x03FFFFFF` only, and where the assembler
 puts the memory is not known here. So a memory of more than 4096 pages,
 which fits nowhere, is refused, and `___wasm_start` tests the memory's
@@ -399,7 +418,10 @@ In the Helix MP3 decoder of #217, 269 of the 275 products that called
 `__mul64` are of such words, and so are 71 by constants. A frame of
 128 kbit/s stereo at 44.1 kHz takes 1.62 M cycles where it took
 3.14 M, by the cycle estimate of `bench/`, and 1.34 M where 2.92 M with
-`--trust-alignment --byte-windows --no-bounds-checks`.
+`--trust-alignment --byte-windows --no-bounds-checks`. Folding
+the constant of an `i32.add` into the operand of a byte window (above)
+takes 3.5% off the latter: 1.33 M to 1.28 M on another
+clip of the same format.
 
 ## Register allocation
 

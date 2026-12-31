@@ -3615,6 +3615,9 @@ class FunctionTranslator:
         # registers, until one of the registers involved is written or a
         # label that a jump may reach comes: a byte address -> WordIndex.
         self.word_index: Dict[str, WordIndex] = {}
+        # And the sums of a register and a constant, for window_access: x
+        # -> (y, c) says that x = y + c modulo 2^32.
+        self.sums: Dict[str, Tuple[str, int]] = {}
         # And an upper bound on the unsigned i32 that some virtual
         # registers hold, below 2^32 - 1, for the same straight-line code.
         self.bound: Dict[str, int] = {}
@@ -3714,7 +3717,7 @@ class FunctionTranslator:
             self.body.append(ins)
             copy = ins.op == "MOVE" and not ins.cond and len(ins.ops) == 2
             b = self.bound_of(ins.ops[1]) if copy else MASK32
-            if self.word_index or self.bound:
+            if self.word_index or self.bound or self.sums:
                 self.forget(ins)
             if copy:
                 self.set_bound(ins.ops[0], b)  # a copy keeps the bound
@@ -3733,12 +3736,15 @@ class FunctionTranslator:
         return defs
 
     def forget(self, ins: Ins) -> None:
-        """Drops what word_index and bound know of the virtual registers
-        that an instruction writes. If only its i is written, t still
-        holds."""
+        """Drops what word_index, bound, and sums know of the virtual
+        registers that an instruction writes. If only the i of a word index
+        is written, its t still holds. A sum goes with either register."""
         defs = self.written(ins)
         for d in defs:
             self.bound.pop(d, None)
+        for x, (y, _) in list(self.sums.items()):
+            if x in defs or y in defs:
+                del self.sums[x]
         for x, w in list(self.word_index.items()):
             if x in defs or w.t in defs:
                 del self.word_index[x]
@@ -3795,13 +3801,15 @@ class FunctionTranslator:
 
     def label(self, name: str, stub: bool = False, keep: bool = False) -> None:
         """Adds a label. One that a jump may reach, unless keep says that
-        none does, ends the straight-line code that word_index is about."""
+        none does, ends the straight-line code that word_index, bound,
+        and sums are about."""
         (self.stubs if stub else self.body).append(Label(name))
         if not stub:
             self.flag_val = None
             if not keep:
                 self.word_index.clear()
                 self.bound.clear()
+                self.sums.clear()
 
     def move(self, dest: List[str], src: List[str], stub: bool = False) -> None:
         for d, s in zip(dest, src):
@@ -4212,6 +4220,24 @@ class FunctionTranslator:
         self.set_bound(t, bt)
         return WordIndex(t, True, w.i, (w.c + c // 4) & 0xFFFFFFFF if w.i else 0)
 
+    def sum_of(self, d: str, a: str, b: str, ca: Optional[int], cb: Optional[int]
+               ) -> Optional[Tuple[str, int]]:
+        """For an i32.add of a and b to the register d, the constants ca and
+        cb if they are ones: what sums is to know of d once the add is
+        emitted, or None. It is only for window_access without bounds
+        checks. If the register is a sum itself, d is one of that sum's
+        register, so constants chain. An add that writes its own base, as a
+        local.tee of it does, is no sum to know: d holds the address
+        already, so the add stays, and a copy of the old base for the access
+        would only be a MOVE more."""
+        y, c = (a, cb) if cb is not None else (b, ca)
+        if c is None or not self.t.windows or self.t.checks or not VREG_RE.fullmatch(y):
+            return None
+        root, c0 = self.sums.get(y, (y, 0))
+        if root != d:
+            return root, (c + c0) & MASK32
+        return (y, c & MASK32) if y != d else None
+
     def aligned(self, x: str) -> bool:
         """Whether word_index knows the address x to be at a multiple of 4."""
         w = self.word_index.get(x)
@@ -4239,6 +4265,10 @@ class FunctionTranslator:
         through the byte window at kind (DEVICES.md §9): WIN_WORD and the
         like."""
         k &= 0xFFFFFFFF
+        if index and k >= 1 << 31:
+            # A negative constant that window_access folded. As a signed
+            # number it is the same word (ISA.md §10).
+            return f"@0x{kind:08X}+4*{self.t.mem}-{(1 << 32) - k}[{index}]"
         return (f"@0x{kind:08X}+4*{self.t.mem}" + (f"+{k}" if k else "")
                 + (f"[{index}]" if index else ""))
 
@@ -4273,7 +4303,14 @@ class FunctionTranslator:
                       kind: int) -> Callable[[int], str]:
         """The bounds check of an access of n bytes at base + offset
         (address), and the operands of its words through the window at
-        kind: word(j) is the word at byte j * 4 past the address."""
+        kind: word(j) is the word at byte j * 4 past the address. Without
+        bounds checks, the constant of a base that sums knows as y + c joins
+        the offset, and y is the base: the operand's address wraps modulo
+        2^32 as the i32.add does, so the word is the same. If nothing else
+        uses the base, the allocator removes its add."""
+        if const is None and not self.t.checks and base in self.sums:
+            base, c = self.sums[base]
+            offset = (offset + c) & MASK32
         addr, a, k = self.address(base, offset, n, const, fold_bytes=True)
         if addr is not None:
             return lambda j: self.window(kind, addr + 4 * j)
@@ -5614,7 +5651,10 @@ class FunctionTranslator:
                     self.emit("MOVE", i2, sw.i)
                     sw = WordIndex(sw.t, True, i2, sw.c)
                 ba, bb = self.bound_of(a[0]), self.bound_of(b[0])
+                known = self.sum_of(d, a[0], b[0], *consts) if op == 0x6A else None
                 ins = self.emit(ALU_OPS[op], d, a[0], b[0])
+                if known is not None:
+                    self.sums[d] = known
                 if op == 0x71:    # and
                     self.set_bound(d, min(ba, bb))
                 elif op == 0x6A:  # add

@@ -14,6 +14,7 @@ pin each are:
 
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
+| `V4.2` | none yet |
 | `V4.1` | none yet |
 | `V4.0` | `V4.0`, `V4.0.1`, `V4.0.2` |
 | `V3.5` | `V3.5` |
@@ -48,6 +49,52 @@ pin each are:
 
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
+
+## V4.2 (2026-12-31)
+
+The emulator makes about twice the steps a second, enough to run a
+program in its window at the rate of a board, and the window says when
+a host does not keep the rate of `--speed` (#263). The ISA, the devices,
+the cores, the assembler, the translator, and the debug link, version
+`0x10`, are unchanged, and so are the emulator's report and its trace.
+
+**Upgrade notes.**
+
+- **A run with `--window` and `--speed` may print a line on stderr** at
+  its end, after the report: `niceemu: the run kept P % of --speed`
+  (#263). A script that takes any text on stderr for an error meets it
+  on a host that is too slow for the speed, or busy.
+
+**Specification and documents**
+
+- ISA.md is unchanged.
+- DEVICES.md §1.6 says that a host too slow for `--speed N` runs what
+  it can, and that the window's title says how much of N that is.
+
+**Emulator (`niceemu`)**
+
+- niceemu is about twice as fast (#263). On one host, an i9-10850K, it
+  makes 78 million steps a second of `hires` of
+  [nice_car](https://github.com/MJoergen/nice_car), 300 frames with no
+  wait, where 35 million, and 78 million of CoreMark and of Dhrystone,
+  where 36 million. With `--step-rate 57142857`, the rate of that code
+  on a board, it makes 73 million of `hires`, where 32 million, as a
+  step no longer divides to count its microseconds at a rate above
+  1000000. Over the debug link with a file of `--input`, it makes
+  72 million, where 28 million, while no breakpoint or watchpoint is
+  set, and the window with `--link` runs its steps the same way.
+- So `--window --step-rate 57142857 --speed 57142857` runs `hires` in
+  real time on that host: its 300 frames take 5.2 s, the 5.0 s of a
+  board and the start of the window, where they took 9.1 s (#263).
+- With `--speed`, the window's title says when the host does not keep
+  the speed: once a second it becomes `niceemu: P % of --speed`, with
+  the percent of the speed that the run kept in that second, if the run
+  fell more than 100 ms behind in it, and `niceemu` again if not. At
+  the end of a run that fell behind so, and made less than 99 % of the
+  steps of its time, niceemu prints `niceemu: the run kept P % of
+  --speed` on stderr (#263).
+- The report, the trace, the counters, and the steps of every run are
+  as they were.
 
 ## V4.1 (2026-12-30)
 

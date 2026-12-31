@@ -1692,3 +1692,49 @@ met in six of the seven in the `default` flow and in all seven in the
 `timing` flow before, with every variant on the clock, and in five of the
 seven in either flow after, with two variants of the `default` flow 0.041
 and 0.038 ns short of the clock.
+
+## The emulator's speed
+
+Through `V4.1`, niceemu made some 35 million steps a second on an
+i9-10850K, 422 host instructions a step, and 32 million with
+`--step-rate` at a rate other than 1000000. A board runs the code of
+[nice_car](https://github.com/MJoergen/nice_car) at 57 million, so
+`--window --step-rate 57142857 --speed 57142857` ran its benchmarks at
+little more than half their speed, 300 frames of `hires` in 9.1 s for
+5.0 s, and nothing said so: the report was that of a host that keeps
+the rate (#263).
+
+A step paid for what few steps need. Memory found a page in a hash map,
+behind a cache of the last page found, which missed whenever the code
+and the data of a step were on different pages, 0.39 times a step in
+`hires`. A read above `0x10000000` was tested against each device in
+turn before it reached a byte window or the screen. Each step copied
+the 16 registers for the trace, decoded its instruction a second time
+for the jump counter, and returned to the loop of the run, which tested
+for the keys, the frames, a skip, and a wait loop between two steps. A
+shift ran a loop of a turn for each bit. And at a rate other than
+1000000, each step divided 128 bits by the rate for its microseconds,
+an eighth of its time.
+
+Since `V4.2` the pages are in a table of two levels, the tests of an
+address are in the order of how often a program gets there, the copy
+is made only with `--trace`, a step is inline in a loop of `Cpu.run`
+that returns only where the run has something to look at, a shift is a
+closed form, and a step at a rate above 1000000 adds and compares.
+`hires`, 300 frames with no wait, made 35 million steps a second
+before, and 43, 47, 61, and 78 million after the first four of these,
+216 host instructions a step at the end. CoreMark went from 36 to 78
+million, with 3 of them from the shifts, and Dhrystone from 36 to 78,
+with 8 from the shifts. At 57142857 steps a second, `hires` went from
+32 to 73 million. The loop of `--link` made 28 million of it, with a
+copy of the hidden state before each step, to undo one that a console
+read stops, and makes 72 million while no read can wait and no
+breakpoint, watchpoint, or single step is set. The 300 frames take
+5.2 s in the window at the board's rate, with 85% of a host core. A
+build with `ReleaseFast` gained 1 to 7% more when it was tried, and
+one for the host's own CPU nothing, so the release stays `ReleaseSafe`
+for a baseline CPU.
+
+The window's title was always `niceemu`. Since `V4.2` it says what a
+run keeps of `--speed` in each second in which the pacer gave up
+catching up, and a line on stderr says it for the whole run.

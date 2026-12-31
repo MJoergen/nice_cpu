@@ -1074,7 +1074,9 @@ every step takes one cycle:
   cycles of its microseconds, N / 10⁶ for each.
 - `-n` counts steps, so a run of T seconds takes N·T steps.
 - `--speed` stays apart: with the window, `--step-rate N --speed N` runs
-  in real time.
+  in real time, on a host that makes N steps a second and draws the
+  window beside them. The window's title says when a host does not
+  (Window above).
 - `--step-rate` implies `--step-time`, so every rule that names
   `--step-time` holds for it, and `--step-time` alone is
   `--step-rate 1000000`.

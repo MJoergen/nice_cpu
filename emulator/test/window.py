@@ -14,6 +14,7 @@ test_player."""
 from __future__ import annotations
 
 import os
+import re
 import resource
 import select
 import signal
@@ -241,6 +242,29 @@ def test_speed(tmp: str) -> None:
         stop(p)
     if times[0] < 0.3 or times[1] >= times[0]:
         fail(f"times {times[0]:.3f} s and {times[1]:.3f} s")
+
+
+def test_behind(tmp: str) -> None:
+    """A run that does not keep the speed of --speed says so on stderr at
+    its end, after the report: the percent of the speed that it kept. No
+    host makes 4000000000 steps a second: a chunk of that speed, 4000000
+    steps, is due in a millisecond and takes a host tens of them, so the
+    run is further behind than the pacer's slack of 100 ms within a few of
+    its 20 chunks. The percent is the host's: 1 on one that makes 70
+    million steps a second. A run that keeps its speed says nothing, which
+    the unit tests check, as a busy host may stall one here."""
+    count = assemble(tmp, "count", COUNT)
+    p = start(["--speed", "4000000000", "-n", "80000000", count])
+    expect("first line", read_lines(p, 1, 60.0)[0], "Stopped at the step limit after 80000000 steps, PC=00000000")
+    assert p.stderr is not None
+    if not select.select([p.stderr], [], [], 10.0)[0]:
+        fail("a run behind its speed: nothing on stderr")
+    line = p.stderr.readline().decode()
+    m = re.fullmatch(r"niceemu: the run kept (\d+) % of --speed\n", line)
+    if m is None or int(m.group(1)) >= 99:
+        fail(f"a run behind its speed: stderr {line!r}")
+    stop(p)
+    expect("stderr after the line", p.stderr.read(), b"")
 
 
 def test_signal(tmp: str) -> None:
@@ -591,6 +615,7 @@ def main() -> None:
         test_2004()
         test_poll(tmp)
         test_speed(tmp)
+        test_behind(tmp)
         test_signal(tmp)
         test_close(tmp)
         test_idle(tmp)
@@ -603,7 +628,7 @@ def main() -> None:
         test_close_link(tmp)
         test_sound(tmp)
         test_player(tmp)
-    print("PASS window (18 tests)")
+    print("PASS window (19 tests)")
 
 
 if __name__ == "__main__":

@@ -135,8 +135,10 @@ const usage =
     \\                       The window plays the sound. Needs a build with
     \\                       -Dwindow.
     \\      --speed N        With --window, run N steps a second: 1000000 is one
-    \\                       per microsecond. 0, the default, runs as fast as the
-    \\                       host can, and sleeps while the program polls the
+    \\                       per microsecond. A host too slow for N says so in
+    \\                       the window's title, and on stderr at the end of
+    \\                       the run. 0, the default, runs as fast as the host
+    \\                       can, and sleeps while the program polls the
     \\                       console, TIME_LO, or the frame counter.
     \\  -h, --help           Print this help.
     \\
@@ -1174,6 +1176,10 @@ const Pacer = struct {
     /// The time and the steps from which the pace counts.
     start_ns: i96,
     start_steps: u64 = 0,
+    /// How often the run fell further behind than the slack, so that the
+    /// pace started again: the host was too slow for the speed then, and
+    /// the steps not made in time are not made up.
+    behind: u64 = 0,
 
     /// A run that falls further behind than this starts the pace again
     /// rather than catch up in a burst.
@@ -1192,12 +1198,81 @@ const Pacer = struct {
         const elapsed = now_ns - self.start_ns;
         if (elapsed > due + slack_ns) {
             self.restart(steps, now_ns);
+            self.behind += 1;
             return 0;
         }
         if (due <= elapsed) return 0;
         return @intCast(@divFloor(due - elapsed, std.time.ns_per_ms));
     }
 };
+
+/// The share of `speed` steps a second that `steps` steps in `ns`
+/// nanoseconds are, in percent, rounded down, and 100 at most.
+fn percentKept(steps: u64, speed: u64, ns: u64) u8 {
+    const due = @as(u128, speed) * ns;
+    if (due == 0) return 100;
+    return @intCast(@min(100, @as(u128, steps) * 100 * std.time.ns_per_s / due));
+}
+
+/// What the window's title says of a run that the host is too slow for at
+/// the speed of --speed (emulator/README.md, Window). Once a second, it
+/// takes the share of the speed that the run kept in that second, in
+/// percent, if the pacer started the pace again in it, and nothing if
+/// not: a run that is behind by less than the pacer's slack catches up,
+/// and keeps its speed.
+const Kept = struct {
+    /// The time, the steps, and the pacer's count at the last look.
+    at_ns: i96,
+    at_steps: u64 = 0,
+    at_behind: u64 = 0,
+    /// The percent for the title, 99 at most, or null for none.
+    shown: ?u8 = null,
+
+    const period_ns = std.time.ns_per_s;
+
+    /// Look at the run after `steps` steps at `now_ns`, and return whether
+    /// `shown` changed.
+    fn look(self: *Kept, pacer: *const Pacer, steps: u64, now_ns: i96) bool {
+        if (pacer.speed == 0 or now_ns - self.at_ns < period_ns) return false;
+        const was = self.shown;
+        self.shown = if (pacer.behind == self.at_behind)
+            null
+        else
+            @min(99, percentKept(steps - self.at_steps, pacer.speed, @intCast(now_ns - self.at_ns)));
+        self.at_ns = now_ns;
+        self.at_steps = steps;
+        self.at_behind = pacer.behind;
+        return self.shown != was;
+    }
+
+    /// Start a second at `steps` and `now_ns`, with nothing for the title,
+    /// after a time without steps and at the end of the run. Returns
+    /// whether `shown` changed.
+    fn restart(self: *Kept, pacer: *const Pacer, steps: u64, now_ns: i96) bool {
+        const was = self.shown;
+        self.* = .{ .at_ns = now_ns, .at_steps = steps, .at_behind = pacer.behind };
+        return was != null;
+    }
+};
+
+/// What a run with the window says on stderr at its end, when it did not
+/// keep the speed of --speed: the percent of it that its `steps` steps in
+/// `ns` nanoseconds are, if the pacer started the pace again at least once
+/// and they are less than 99. Null for a run that kept its speed.
+fn keptOfRun(pacer: *const Pacer, steps: u64, ns: u64) ?u8 {
+    if (pacer.behind == 0) return null;
+    const percent = percentKept(steps, pacer.speed, ns);
+    return if (percent < 99) percent else null;
+}
+
+/// The ms to wait for the pace after `steps` steps at `now_ns`, with the
+/// window's title set to what the run keeps of its speed, when that
+/// changes.
+fn pace(win: *Window, pacer: *Pacer, kept: *Kept, steps: u64, now_ns: i96) u32 {
+    const wait_ms = pacer.wait(steps, now_ns);
+    if (kept.look(pacer, steps, now_ns)) win.setTitle(kept.shown);
+    return wait_ms;
+}
 
 fn nowNs(io: std.Io) i96 {
     return std.Io.Timestamp.now(io, .awake).toNanoseconds();
@@ -1298,7 +1373,9 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
     // (doc/DEVICES.md §1.11).
     cpu.window_frames = !opts.step_time;
     cpu.input = win.queue.input();
-    var pacer: Pacer = .{ .speed = opts.speed, .start_ns = nowNs(io) };
+    const began_ns = nowNs(io);
+    var pacer: Pacer = .{ .speed = opts.speed, .start_ns = began_ns };
+    var kept: Kept = .{ .at_ns = began_ns };
     const chunk = chunkSteps(opts.speed);
     var idle: Idle = .{ .on = opts.speed == 0, .step_time = opts.step_time };
     var steps: u64 = 0;
@@ -1328,7 +1405,7 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
         }
         // Show the console output with the screen.
         out.flush() catch {};
-        if (wait_ms == 0) wait_ms = pacer.wait(steps, nowNs(io));
+        if (wait_ms == 0) wait_ms = pace(&win, &pacer, &kept, steps, nowNs(io));
         if (!windowOpen(&win, cpu, opts, wait_ms, steps)) {
             // A close in the look that follows the halt or the step limit
             // comes after the run: the report is theirs.
@@ -1336,8 +1413,16 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
             break;
         }
     }
+    // The run is over, so the title says nothing of its speed now. What
+    // it kept of it, if not all, is a line on stderr, as the report on
+    // stdout is the same on every host.
+    const ended_ns = nowNs(io);
+    if (kept.restart(&pacer, steps, ended_ns)) win.setTitle(null);
     const status = try report(out, opts, syms, cpu, steps, if (closed) .closed else .ran);
     try out.flush();
+    if (keptOfRun(&pacer, steps, @intCast(ended_ns - began_ns))) |percent| {
+        std.debug.print("niceemu: the run kept {d} % of --speed\n", .{percent});
+    }
     while (!closed and windowOpen(&win, cpu, opts, 100, steps)) {
         const sig = stop_signal.load(.acquire);
         if (sig != 0) dieOfSignal(out, sig);
@@ -1438,6 +1523,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
     // §7): the window's keys and a file's bytes are there or are not.
     const no_wait = windowed or input != null;
     var pacer: Pacer = .{ .speed = if (windowed) opts.speed else 0, .start_ns = nowNs(io) };
+    var kept: Kept = .{ .at_ns = pacer.start_ns };
     const chunk: u64 = if (windowed) chunkSteps(opts.speed) else 4096;
     var idle: Idle = .{ .on = windowed and opts.speed == 0, .step_time = opts.step_time };
 
@@ -1452,6 +1538,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
             steps = 0;
             reported = false;
             pacer.restart(0, nowNs(io));
+            if (windowed and kept.restart(&pacer, 0, pacer.start_ns)) win.setTitle(null);
             idle.restart();
         }
         if (link.pauseDue(steps == opts.max_steps)) link.pause();
@@ -1466,7 +1553,10 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
             if (windowed) {
                 try link.service(0);
                 lookAtWindow(arena, &win, &link, cpu, opts, 10, steps);
+                // The time while the program does not run is none of the
+                // pace's, and the title says nothing of its speed then.
                 pacer.restart(steps, nowNs(io));
+                if (kept.restart(&pacer, steps, pacer.start_ns)) win.setTitle(null);
             } else {
                 try link.service(100);
             }
@@ -1546,7 +1636,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
         link.console_w.flush() catch {};
         try link.service(0);
         if (windowed) {
-            if (wait_ms == 0) wait_ms = pacer.wait(steps, nowNs(io));
+            if (wait_ms == 0) wait_ms = pace(&win, &pacer, &kept, steps, nowNs(io));
             lookAtWindow(arena, &win, &link, cpu, opts, wait_ms, steps);
         }
     }
@@ -1760,15 +1850,115 @@ test "the pacer waits until the steps are due at their speed" {
     try std.testing.expectEqual(3, p.wait(5000, 2 * ms));
     // Less than 1 ms ahead waits 0.
     try std.testing.expectEqual(0, p.wait(5000, 4 * ms + 1));
-    // 100 ms behind is within the slack; more starts the pace again.
+    // 100 ms behind is within the slack; more starts the pace again, and
+    // counts as a time that the run fell behind.
     try std.testing.expectEqual(0, p.wait(5000, 105 * ms));
     try std.testing.expectEqual(0, p.start_steps);
+    try std.testing.expectEqual(0, p.behind);
     try std.testing.expectEqual(0, p.wait(5000, 106 * ms));
     try std.testing.expectEqual(5000, p.start_steps);
+    try std.testing.expectEqual(1, p.behind);
     try std.testing.expectEqual(2, p.wait(7000, 106 * ms));
+    try std.testing.expectEqual(1, p.behind);
     // Without a speed, it never waits.
     var q: Pacer = .{ .speed = 0, .start_ns = 0 };
     try std.testing.expectEqual(0, q.wait(1_000_000, 0));
+}
+
+test "the percent of its speed that a run keeps is rounded down, and 100 at most" {
+    const expectEqual = std.testing.expectEqual;
+    const s = std.time.ns_per_s;
+    try expectEqual(50, percentKept(500, 1000, s));
+    try expectEqual(99, percentKept(999, 1000, s));
+    try expectEqual(98, percentKept(989, 1000, s));
+    try expectEqual(0, percentKept(9, 1000, s));
+    try expectEqual(0, percentKept(0, 1000, s));
+    try expectEqual(100, percentKept(1000, 1000, s));
+    try expectEqual(100, percentKept(5000, 1000, s));
+    // 53 hundredths of the steps of 5 minutes at a board's speed, which
+    // are 100 * 171428571.
+    try expectEqual(53, percentKept(53 * 171_428_571, 57_142_857, 300 * s));
+    try expectEqual(52, percentKept(53 * 171_428_571 - 1, 57_142_857, 300 * s));
+    // With no time, or no speed, no step was due.
+    try expectEqual(100, percentKept(0, 1000, 0));
+    try expectEqual(100, percentKept(7, 0, s));
+    // The largest values overflow nothing.
+    const most = std.math.maxInt(u64);
+    try expectEqual(100, percentKept(most, most, s));
+    try expectEqual(0, percentKept(1, most, most));
+}
+
+test "the title has what a run kept of its speed in a second in which it fell behind" {
+    const expect = std.testing.expect;
+    const expectEqual = std.testing.expectEqual;
+    const s = std.time.ns_per_s;
+    // 1000000 steps a second, so a step is due each microsecond.
+    var p: Pacer = .{ .speed = 1_000_000, .start_ns = 0 };
+    var k: Kept = .{ .at_ns = 0 };
+    // A second on the pace: no look counts before its end, and there is
+    // nothing to say at it.
+    _ = p.wait(500_000, s / 2);
+    try expect(!k.look(&p, 500_000, s / 2));
+    _ = p.wait(1_000_000, s);
+    try expect(!k.look(&p, 1_000_000, s));
+    try expectEqual(null, k.shown);
+    // A second of 530000 steps. At its half the run is 235 ms behind,
+    // more than the slack, so the pace starts again; the title has 53.
+    _ = p.wait(1_265_000, s + s / 2);
+    try expectEqual(1, p.behind);
+    try expect(!k.look(&p, 1_265_000, s + s / 2));
+    _ = p.wait(1_530_000, 2 * s);
+    try expect(k.look(&p, 1_530_000, 2 * s));
+    try expectEqual(53, k.shown);
+    // The same again changes nothing.
+    _ = p.wait(2_060_000, 3 * s);
+    try expectEqual(3, p.behind);
+    try expect(!k.look(&p, 2_060_000, 3 * s));
+    try expectEqual(53, k.shown);
+    // A second of 950000 steps is 50 ms behind, within the slack: the
+    // run can catch up, and the title says nothing.
+    _ = p.wait(3_010_000, 4 * s);
+    try expectEqual(3, p.behind);
+    try expect(k.look(&p, 3_010_000, 4 * s));
+    try expectEqual(null, k.shown);
+    // One of 940000 more is 110 ms behind in all: the pace starts again,
+    // and the title has the 94 of that second.
+    _ = p.wait(3_950_000, 5 * s);
+    try expectEqual(4, p.behind);
+    try expect(k.look(&p, 3_950_000, 5 * s));
+    try expectEqual(94, k.shown);
+    // A time without steps, as while the link pauses the program, starts
+    // a second with nothing in the title, and changes it once.
+    try expect(k.restart(&p, 3_950_000, 7 * s));
+    try expectEqual(null, k.shown);
+    try expect(!k.restart(&p, 3_950_000, 8 * s));
+    p.restart(3_950_000, 8 * s);
+    // No look counts before the end of the second that started there.
+    p.behind += 1;
+    try expect(!k.look(&p, 4_000_000, 9 * s - 1));
+    // A second with a fresh start of the pace and all of its steps: 99.
+    try expect(k.look(&p, 4_950_000, 9 * s));
+    try expectEqual(99, k.shown);
+    // Without a speed, there is none to keep.
+    var q: Pacer = .{ .speed = 0, .start_ns = 0, .behind = 1 };
+    var kq: Kept = .{ .at_ns = 0 };
+    try expect(!kq.look(&q, 5, 10 * s));
+    try expectEqual(null, kq.shown);
+}
+
+test "a run says what it kept of its speed if it fell behind and lost a hundredth or more" {
+    const expectEqual = std.testing.expectEqual;
+    const s = std.time.ns_per_s;
+    var p: Pacer = .{ .speed = 1000, .start_ns = 0 };
+    // Never further behind than the slack, as a short run can be: nothing.
+    try expectEqual(null, keptOfRun(&p, 50, s / 10));
+    p.behind = 1;
+    try expectEqual(50, keptOfRun(&p, 50, s / 10));
+    try expectEqual(53, keptOfRun(&p, 530, s));
+    try expectEqual(0, keptOfRun(&p, 0, s));
+    try expectEqual(98, keptOfRun(&p, 989, s));
+    try expectEqual(null, keptOfRun(&p, 990, s));
+    try expectEqual(null, keptOfRun(&p, 1000, s));
 }
 
 test "a chunk is a millisecond of steps, or 65536 without a pace" {

@@ -137,7 +137,7 @@ goes through these steps on a small program, and a
 | `--step-time` | Count one microsecond per step in the microsecond counter, and in the clock of the time of day from 0 with "set" 0, rather than the host's time, and one frame per 16667 steps in the frame counter, also with `--window`, so that a run counts the same each time, make a write of N to `TIME_SKIP`, `0xFFFFFF5F`, skip N wait steps, and make `RANDOM`, `0xFFFFFF52`, a function of the steps (see Performance counters, Random numbers, Frame counter, and Skipping time below). |
 | `--step-rate N` | Like `--step-time`, at N steps a second: the microsecond counter reads C·10⁶ / N after C steps, rounded down, and what follows it, the frame counter, the clock, and the sound's samples, follows the rate with it, and a write of M to `TIME_SKIP` skips the wait steps of M microseconds (see Step rate below). `--step-time` alone is `--step-rate 1000000`. N is from 1 to 4294967295. |
 | `--window` | Show the screen in a window while the program runs, and keep it after the halt until it is closed (see Window below). Needs a build with `-Dwindow`. |
-| `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
+| `--speed N` | With `--window`, run N steps a second, for a program that keeps time by counting steps; 1000000 is one step per microsecond. A host too slow for N says so in the window's title, and on stderr at the end of the run. 0, the default, runs as fast as the host can, and sleeps while the program waits for a key or a time (see Window below). |
 | `--link [ADDR:]PORT` | Serve the debug link on PORT of ADDR, `127.0.0.1` if no ADDR is given, instead of running the program once (see Debug link below). ADDR is an IPv4 address, or an IPv6 one in brackets, such as `[::1]`. With PORT 0, pick a free port and print `link: port N` on stderr. The program file is optional. |
 | `-h`, `--help` | Print the usage on stdout. |
 
@@ -275,6 +275,19 @@ rate goes on from there, rather than catch up in a burst. A skip of
 wait steps at once, but `--speed` runs them at its rate as any steps, a
 chunk at a time.
 
+A run that goes on from where it fell behind has lost the steps of that
+time: the host is too slow for the rate, or was busy. The window says
+so in its title. Once a second, if the run fell that far behind in the
+second, the title becomes `niceemu: P % of --speed`, with P the percent
+of the rate that the run kept in that second, rounded down and at most
+99. After a second in which it did not, and at the end of the run, the
+title is `niceemu` again. A run that is behind by less than the 100 ms
+catches up, and its title says nothing. At the end of a run that fell
+behind so at least once, and whose steps are less than 99 % of those of
+its time at the rate, niceemu prints one line on stderr, after the
+report: `niceemu: the run kept P % of --speed`. The report is the same
+as on a host that keeps the rate.
+
 At the halt, or at the step limit, niceemu prints the report as without
 the window, and the window stays, with the last screen, until it is
 closed. Then niceemu exits with the status of the halt. Closing the window
@@ -315,8 +328,10 @@ every run, and shows the screen also while the processor is held, halted,
 or paused. The console reads the link's input buffer, into which the keys
 go too, as DEVICES.md §1 says, and a read does not wait. So a pause or a
 step at a console read is never undone (DEBUG.md §7). The runs sleep in a
-wait loop, or keep the pace of `--speed`, as without the link. Closing the
-window ends niceemu with status 0, as a signal does.
+wait loop, or keep the pace of `--speed`, as without the link, and the
+title says what a run keeps of it, but no line on stderr does. The time
+while the processor is held, halted, or paused is none of the pace's.
+Closing the window ends niceemu with status 0, as a signal does.
 
 `test/window.py` runs niceemu with SDL's dummy video driver
 (`SDL_VIDEODRIVER=dummy`), which needs no display, but can type no key and
@@ -328,7 +343,8 @@ faster than `--speed 1000000`, that a program that polls the console
 sleeps, that one that reads `TIME_LO` between pieces of work does not,
 that the frame counter counts the redraws, and each 16667 steps with
 `--step-time`, and that a loop on it sleeps, that a long skip with
-`--speed` goes a chunk at a time, that
+`--speed` goes a chunk at a time, that a run at a speed that no host
+keeps says on stderr what it kept, that
 each of the three signals ends a run with no report, and what happens
 without a display. The close of the window, before the halt, after it, and
 with `--link`, it checks through a hook of niceemu for the test, as the

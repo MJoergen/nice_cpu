@@ -92,6 +92,9 @@ const Track = struct {
     }
 };
 
+/// The window's title, when it says nothing of the run's speed.
+const title = "niceemu";
+
 pub const Window = struct {
     window: *c.SDL_Window,
     renderer: *c.SDL_Renderer,
@@ -120,7 +123,7 @@ pub const Window = struct {
         errdefer c.SDL_Quit();
         var window: ?*c.SDL_Window = null;
         var renderer: ?*c.SDL_Renderer = null;
-        if (!c.SDL_CreateWindowAndRenderer("niceemu", frame.width, height, c.SDL_WINDOW_RESIZABLE, &window, &renderer))
+        if (!c.SDL_CreateWindowAndRenderer(title, frame.width, height, c.SDL_WINDOW_RESIZABLE, &window, &renderer))
             return sdlError("SDL_CreateWindowAndRenderer");
         errdefer c.SDL_DestroyWindow(window);
         errdefer c.SDL_DestroyRenderer(renderer);
@@ -215,6 +218,18 @@ pub const Window = struct {
         if (self.device == 0) return;
         cpu.syncSound();
         self.flush();
+    }
+
+    /// Say in the title that the run keeps `percent` percent of the speed
+    /// of `--speed`, or nothing of its speed with null (emulator/README.md,
+    /// Window).
+    pub fn setTitle(self: *Window, percent: ?u8) void {
+        var buf: [title.len + 24]u8 = undefined;
+        const text: [:0]const u8 = if (percent) |p|
+            std.mem.printSentinel(&buf, title ++ ": {d} % of --speed", .{p}, 0) catch unreachable
+        else
+            title;
+        _ = c.SDL_SetWindowTitle(self.window, text.ptr);
     }
 
     pub fn close(self: *Window, gpa: std.mem.Allocator) void {
@@ -570,6 +585,23 @@ test "a window too large for its room is scaled down, with its aspect (DEVICES �
     try testing.expectEqual([2]c_int{ 1000, 625 }, fitted(1280, 800, 1000, 2000));
     // No room at all still gives a window.
     try testing.expectEqual([2]c_int{ 1, 1 }, fitted(1280, 1024, 0, -5));
+}
+
+test "the title says what the run keeps of --speed, or nothing of its speed" {
+    _ = c.SDL_SetHintWithPriority(c.SDL_HINT_VIDEO_DRIVER, "dummy", c.SDL_HINT_OVERRIDE);
+    var w: Window = undefined;
+    try w.open(testing.allocator, false, frame.size_full, null);
+    defer w.close(testing.allocator);
+    try testing.expectEqualStrings("niceemu", std.mem.span(c.SDL_GetWindowTitle(w.window)));
+    w.setTitle(53);
+    try testing.expectEqualStrings("niceemu: 53 % of --speed", std.mem.span(c.SDL_GetWindowTitle(w.window)));
+    w.setTitle(0);
+    try testing.expectEqualStrings("niceemu: 0 % of --speed", std.mem.span(c.SDL_GetWindowTitle(w.window)));
+    // The longest text fits its buffer.
+    w.setTitle(255);
+    try testing.expectEqualStrings("niceemu: 255 % of --speed", std.mem.span(c.SDL_GetWindowTitle(w.window)));
+    w.setTitle(null);
+    try testing.expectEqualStrings("niceemu", std.mem.span(c.SDL_GetWindowTitle(w.window)));
 }
 
 test "the window is as high as its rows, and shows no word after them (DEVICES §1.1, §1.3)" {

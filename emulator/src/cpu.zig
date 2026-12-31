@@ -2,6 +2,7 @@
 //! to that document.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const font = @import("font.zig");
 const eth_zig = @import("eth.zig");
 const fpu_zig = @import("fpu.zig");
@@ -190,7 +191,7 @@ pub const Memory = struct {
         return if (self.fonts and i < font_words) romRow(i) else 0;
     }
 
-    pub fn write(self: *Memory, addr: u32, word: u32) error{OutOfMemory}!void {
+    pub inline fn write(self: *Memory, addr: u32, word: u32) error{OutOfMemory}!void {
         var value = word;
         // The words that keep only some bits of a write, or none, are the
         // mode word and those from the sprites to the character ROM: no
@@ -529,7 +530,11 @@ pub fn writesR15(iw: u32) bool {
 
 /// Whether a field of the ALU or SHIFT instruction `iw` writes R15, as
 /// writesR15 says.
-fn fieldsWriteR15(iw: u32) bool {
+inline fn fieldsWriteR15(iw: u32) bool {
+    // No field names R15, the usual case: each register number, with the
+    // bits above it clear, carries out of its four bits when 1 is added
+    // only if it is 15.
+    if (((iw & 0x0003_C78F) + 0x0000_4081) & 0x0004_0810 == 0) return false;
     for ([3]u5{ 14, 7, 0 }, 0..) |shift_by, i| {
         const f = (iw >> shift_by) & 0x7F;
         if (f & 0xF != 15) continue;
@@ -563,7 +568,7 @@ pub const Quick = struct { iw: u32, field: u2, c: u32 };
 
 /// The quick instruction in the word `iw`, or null if it is none: a control
 /// word with the command 8 to 13 or 16 to 20.
-pub fn quick(iw: u32) ?Quick {
+pub inline fn quick(iw: u32) ?Quick {
     if ((iw >> 26) & 0b11 != 0b11) return null;
     const cmd: u5 = @truncate(iw >> 21);
     const x = (iw >> 17) & 0xF;
@@ -1034,8 +1039,10 @@ pub const Watch = struct {
 };
 
 pub const Cpu = struct {
-    /// R0..R15. Read and write them through `getReg` and `setReg`, which
-    /// apply the rules for R0 and R14 (§4.3).
+    /// R0..R15. Write them through `setReg`, which applies the rules for R0
+    /// and R14 (§4.3), so that a read needs none: R0 holds 0, and bit 31
+    /// of R14 is 1. `reset` sets them so, and only R15 is written beside
+    /// `setReg`.
     regs: [16]u32,
     mem: Memory,
 
@@ -1370,15 +1377,11 @@ pub const Cpu = struct {
         return if (self.sound_enabled and addr -% opm_zig.base < 8) @truncate(addr -% opm_zig.base) else null;
     }
 
-    pub fn getReg(self: *const Cpu, r: u4) u32 {
-        return switch (r) {
-            0 => 0,
-            14 => self.regs[14] | one_bit,
-            else => self.regs[r],
-        };
+    pub inline fn getReg(self: *const Cpu, r: u4) u32 {
+        return self.regs[r];
     }
 
-    pub fn setReg(self: *Cpu, r: u4, value: u32) void {
+    pub inline fn setReg(self: *Cpu, r: u4, value: u32) void {
         switch (r) {
             0 => {},
             14 => self.regs[14] = value | one_bit,
@@ -1625,7 +1628,10 @@ pub const Cpu = struct {
                 self.countMicros(1);
             }
         }
-        const before = self.regs;
+        // The registers before the step, all of which only the trace needs.
+        var before: [16]u32 = undefined;
+        if (self.trace != null) before = self.regs;
+        const sp_before = self.regs[13];
         self.last_write = null;
         self.watch.hits = 0;
         self.watch.pc = self.regs[15];
@@ -1639,11 +1645,14 @@ pub const Cpu = struct {
         const pc = self.regs[15];
         const ex = try self.execute();
         if (self.stopped) return;
-        if (self.regs[13] != before[13]) self.noteSp(self.regs[13]);
+        if (self.regs[13] != sp_before) self.noteSp(self.regs[13]);
         self.perf.instrs +%= 1;
+        // The unit tests, built for debugging, check at each step that
+        // `execute` tells a jump as `writesR15` does.
+        if (builtin.mode == .debug) std.debug.assert(ex.jump == writesR15(ex.iw));
         if (!ex.executed) {
             self.perf.skips +%= 1;
-        } else if (writesR15(ex.iw) and !self.halted()) {
+        } else if (ex.jump and !self.halted()) {
             self.perf.jumps +%= 1;
         }
         if (self.trace) |w| try self.traceInstruction(w, pc, ex.iw, ex.executed, before);
@@ -1713,7 +1722,7 @@ pub const Cpu = struct {
 
     /// A data read of an instruction, which the data read counter counts
     /// once it has returned (DEVICES §3).
-    fn dataRead(self: *Cpu, addr: u32) u32 {
+    inline fn dataRead(self: *Cpu, addr: u32) u32 {
         const v = self.read(addr);
         self.perf.reads +%= 1;
         self.step_reads +%= 1;
@@ -1722,21 +1731,37 @@ pub const Cpu = struct {
     }
 
     /// A destination write, which the store counter counts (DEVICES §3).
-    fn dataWrite(self: *Cpu, addr: u32, value: u32) Error!void {
+    inline fn dataWrite(self: *Cpu, addr: u32, value: u32) Error!void {
         try self.write(addr, value);
         self.perf.stores +%= 1;
         self.watch.check(addr, true);
     }
 
     /// Fetch and run one instruction (§5). Returns the instruction word, so
-    /// that the trace need not read it a second time, and whether the
-    /// condition was true.
-    fn execute(self: *Cpu) Error!struct { iw: u32, executed: bool } {
+    /// that the trace need not read it a second time, whether the
+    /// condition was true, and whether the instruction writes R15 when it
+    /// runs, as `writesR15` says of the word.
+    inline fn execute(self: *Cpu) Error!struct { iw: u32, executed: bool, jump: bool } {
         // 1. Fetch. A quick instruction (§5.4) runs as the one it stands
         // for, `iw`, with its constant.
         const word = self.fetch();
-        const short = quick(word);
-        const iw = if (short) |q| q.iw else word;
+        var iw = word;
+        var control_word = false;
+
+        // 2. Constants, in the order dest, s0, s1.
+        var consts: [3]u32 = @splat(0);
+        if ((word >> 26) & 0b11 == 0b11) {
+            if (quick(word)) |q| {
+                iw = q.iw;
+                consts[q.field] = q.c;
+            } else {
+                control_word = true;
+            }
+        } else {
+            if ((word >> 14) & 0x30 == 0x30) consts[0] = self.fetch();
+            if ((word >> 7) & 0x30 == 0x30) consts[1] = self.fetch();
+            if (word & 0x30 == 0x30) consts[2] = self.fetch();
+        }
 
         const neg: u1 = @truncate(iw >> 31);
         const sel: u3 = @truncate(iw >> 28);
@@ -1744,24 +1769,15 @@ pub const Cpu = struct {
         const m = (iw >> 25) & 1 == 1;
         const op: u4 = @truncate(iw >> 21);
         const fields = [3]u7{ @truncate(iw >> 14), @truncate(iw >> 7), @truncate(iw) };
-
-        // 2. Constants, in the order dest, s0, s1.
-        var consts: [3]u32 = @splat(0);
-        if (short) |q| {
-            consts[q.field] = q.c;
-        } else if (class != 0b11) {
-            for (fields, &consts) |f, *c| {
-                if (f & 0x30 == 0x30) c.* = self.fetch();
-            }
-        }
+        const jump = if (control_word) isShort(iw) else fieldsWriteR15(iw);
 
         // 3. Condition, tested against SR as it was before the instruction.
-        if (self.flag(@as(u5, sr_one) + sel) ^ neg == 0) return .{ .iw = word, .executed = false };
+        if (self.flag(@as(u5, sr_one) + sel) ^ neg == 0) return .{ .iw = word, .executed = false, .jump = jump };
 
         // 4. Control.
-        if (class == 0b11) {
+        if (control_word) {
             try self.control(iw);
-            return .{ .iw = word, .executed = true };
+            return .{ .iw = word, .executed = true, .jump = jump };
         }
 
         // 5. Sources.
@@ -1789,14 +1805,14 @@ pub const Cpu = struct {
             sr |= @as(u32, res.v) << sr_v;
             self.setReg(14, sr);
         }
-        return .{ .iw = word, .executed = true };
+        return .{ .iw = word, .executed = true, .jump = jump };
     }
 
     /// An instruction fetch (§8.2). It never reaches the I/O range, where
     /// it reads 0 (§8.3), nor the byte windows or the block of the SD
     /// card's buffer, where it reads 0 too (DEVICES §9, §5). The keys are
     /// memory to it, as to a data read (DEVICES §14.1).
-    fn fetch(self: *Cpu) u32 {
+    inline fn fetch(self: *Cpu) u32 {
         const pc = self.regs[15];
         const word = if (pc < plain_end)
             self.mem.read(pc)
@@ -1811,7 +1827,7 @@ pub const Cpu = struct {
     }
 
     /// §4.1: evaluate a source operand, including its side effect.
-    fn source(self: *Cpu, field: u7, c: u32) u32 {
+    inline fn source(self: *Cpu, field: u7, c: u32) u32 {
         const r: u4 = @truncate(field);
         return switch (@as(u3, @truncate(field >> 4))) {
             0b000 => self.getReg(r),
@@ -1840,7 +1856,7 @@ pub const Cpu = struct {
     }
 
     /// §4.2: write the result to the destination and apply its side effect.
-    fn destination(self: *Cpu, field: u7, c: u32, res: u32) Error!void {
+    inline fn destination(self: *Cpu, field: u7, c: u32, res: u32) Error!void {
         const r: u4 = @truncate(field);
         switch (@as(u3, @truncate(field >> 4))) {
             0b000 => self.setReg(r, res),
@@ -1928,7 +1944,7 @@ fn sub(a: u32, b: u32, cin: u1) Result {
 }
 
 /// §5.1. `cin` is already 0 if the instruction's C bit is clear.
-fn alu(op: u4, s0: u32, s1: u32, cin: u1) Result {
+inline fn alu(op: u4, s0: u32, s1: u32, cin: u1) Result {
     return switch (op) {
         0b0000 => .{ .r = s0 },
         0b0001 => sub(s0, s1, cin),

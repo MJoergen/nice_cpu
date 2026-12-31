@@ -1617,6 +1617,30 @@ pub const Cpu = struct {
     /// the clock.
     pub fn step(self: *Cpu) Error!void {
         if (self.halted()) return;
+        try self.one();
+    }
+
+    /// Make up to `max` steps, each as `step` makes it, and return how
+    /// many. They are fewer when the processor halts, and where a run loop
+    /// looks at the processor between two steps: after a step that made
+    /// an idle read, as the window sleeps in a wait loop (DEVICES §1.6),
+    /// and after a step that leaves a wait step of a skip due, as a run
+    /// counts those at once (`skipWait`). Not for the debug link when a
+    /// console read may stop a step, which then does not count.
+    pub fn run(self: *Cpu, max: u64) Error!u64 {
+        const idle = self.idle_reads;
+        var n: u64 = 0;
+        while (n < max and !self.halted()) {
+            try self.one();
+            n += 1;
+            if (self.idle_reads != idle or self.time_skip != 0) break;
+        }
+        return n;
+    }
+
+    /// A step of a processor that has not halted, inline in `step` and in
+    /// the loop of `run`.
+    inline fn one(self: *Cpu) Error!void {
         self.step_reads = 0;
         defer {
             self.perf.cycles +%= 1;
@@ -2578,6 +2602,58 @@ test "TIME_SKIP: skipWait counts the steps of a skip at once, and reset drops it
     try testing.expectEqual(8, b.perf.cycles);
     b.reset();
     try testing.expectEqual(0, b.time_skip);
+}
+
+test "run makes the steps of step, and returns where a run loop looks (DEVICES §1.6, §3)" {
+    // Four moves, a console read that finds no byte, a move, a write of 3
+    // to TIME_SKIP, a move, a read of TIME_LO, and HALT. `a` makes each
+    // step by itself, and `b` makes them in calls of `run`, which must
+    // return after the steps that `want` lists and leave the same state.
+    const move = alu_iw(.always, MOVE, .none, reg(3), reg(3), reg(0)); // MOVE R3, R3
+    const read = alu_iw(.always, MOVE, .none, reg(1), ind_imm(0), reg(0)); // MOVE R1, @c
+    const skip = alu_iw(.always, MOVE, .none, ind(5), reg(2), reg(0)); // MOVE @R5, R2
+    const program = [_]u32{ move, move, move, move, read, console_addr, move, skip, move, read, perf_base + 4, HALT };
+    const Script = struct {
+        fn next(_: *anyopaque) Input.Next {
+            return .none;
+        }
+    };
+    var none: u8 = 0;
+    var a = Cpu.init(testing.allocator);
+    defer a.deinit();
+    var b = Cpu.init(testing.allocator);
+    defer b.deinit();
+    for ([_]*Cpu{ &a, &b }) |c| {
+        try load(c, 0, &program);
+        c.input = .{ .ctx = &none, .next_fn = Script.next };
+        c.setReg(2, 3);
+        c.setReg(5, perf_base + time_skip_word);
+    }
+    // The steps asked for, and those that `run` makes: 3, the most asked
+    // for; the fourth move and the console read, which is idle; the move
+    // and the write, which leaves a skip; two wait steps, each of which
+    // leaves one; the last wait step, the move, and the read of TIME_LO,
+    // which is idle; the HALT; and none of a halted processor.
+    const want = [_][2]u64{
+        .{ 3, 3 },   .{ 100, 2 }, .{ 100, 2 }, .{ 100, 1 }, .{ 100, 1 },
+        .{ 100, 3 }, .{ 100, 1 }, .{ 100, 0 }, .{ 0, 0 },
+    };
+    for (want) |w| {
+        try testing.expectEqual(w[1], try b.run(w[0]));
+        for (0..w[1]) |_| try a.step();
+        try testing.expectEqual(a.save(), b.save());
+        try testing.expectEqual(a.time_skip, b.time_skip);
+        try testing.expectEqual(a.idle_reads, b.idle_reads);
+        try testing.expectEqual(a.time_reads, b.time_reads);
+        try testing.expectEqual(a.halt_reason, b.halt_reason);
+    }
+    try testing.expectEqual(.halt, b.halt_reason);
+    try testing.expectEqual(13, b.perf.cycles);
+    try testing.expectEqual(10, b.perf.instrs);
+    try testing.expectEqual(2, b.idle_reads);
+    try testing.expectEqual(1, b.time_reads);
+    // The read of TIME_LO came after 3 wait steps and 8 instructions.
+    try testing.expectEqual(11, b.regs[1]);
 }
 
 test "the whole address space exists and wraps (§1.1)" {

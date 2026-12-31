@@ -1078,7 +1078,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     var steps: u64 = 0;
     // The turns of the loop, each a step or a jump over wait steps.
     var turns: u64 = 0;
-    const stop: Stop = while (!cpu.halted() and steps < opts.max_steps) : (turns += 1) {
+    const stop: Stop = while (!cpu.halted() and steps < opts.max_steps) {
         if (turns & eth_check_mask == 0) eth_host.poll(&cpu);
         if (turns & signal_check_mask == 0) {
             const sig = stop_signal.load(.acquire);
@@ -1090,12 +1090,19 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
         const k = skipWaits(&cpu, opts, steps, std.math.maxInt(u64));
         if (k != 0) {
             steps += k;
+            turns += 1;
             continue;
         }
         if (schedule) |*s| applyKeys(&cpu, s);
         if (frames) |f| try f.catchUp(arena, &cpu);
-        try cpu.step();
-        steps += 1;
+        // The keys and the frames are looked at before each step. Without
+        // them, the steps up to the next look at the socket are one call,
+        // which returns early at a skip.
+        const to_check = eth_check_mask + 1 - (turns & eth_check_mask);
+        const batch = if (schedule != null or frames != null) 1 else @min(opts.max_steps - steps, to_check);
+        const n = try cpu.run(batch);
+        steps += n;
+        turns += n;
     } else .ran;
     // A signal that interrupted a console read ended the input, and the
     // program may have halted before the next check above.
@@ -1311,9 +1318,11 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
                 steps += k;
                 continue;
             }
+            // The keys are looked at before each step. Without them, the
+            // steps up to an idle read, or to the chunk's end, are one
+            // call.
             if (schedule) |s| applyKeys(cpu, s);
-            try cpu.step();
-            steps += 1;
+            steps += try cpu.run(if (schedule != null) 1 else end - steps);
             wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);
             if (wait_ms != 0) break;
         }

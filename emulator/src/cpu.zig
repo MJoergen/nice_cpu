@@ -1991,49 +1991,53 @@ inline fn alu(op: u4, s0: u32, s1: u32, cin: u1) Result {
 
 /// §5.2. Bit 3 of `op` is the direction; bits 2..0 pick the fill bit and
 /// whether the bit shifted out goes to C, the same way in both directions.
+/// The loop of §5.2 is in closed forms here, which give its result and
+/// its C for every count, with no step for each bit.
 fn shift(op: u4, s0: u32, count: u32, c_in: u1) Result {
-    const Fill = enum { zero, one, carry, out };
-    const kinds = [8]struct { fill: Fill, to_c: bool }{
-        .{ .fill = .zero, .to_c = false },
-        .{ .fill = .one, .to_c = false },
-        .{ .fill = .carry, .to_c = false },
-        .{ .fill = .zero, .to_c = true },
-        .{ .fill = .one, .to_c = true },
-        .{ .fill = .carry, .to_c = true },
-        .{ .fill = .out, .to_c = false },
-        .{ .fill = .out, .to_c = true },
-    };
-    const kind = kinds[op & 0b111];
     const right = op & 0b1000 != 0;
-
-    // The loop of §5.2, with the count reduced to at most 33 steps without
-    // changing the result or C:
-    // - `C<C` and `C>C` rotate 33 bits, so only n mod 33 matters.
-    // - The other rotations repeat every 32 steps. Keeping n > 0 keeps the
-    //   last bit rotated, which C<< and >>C copy to C.
-    // - With a fixed fill, every step after the 33rd shifts out the fill bit
-    //   and leaves d and c as they were.
-    const n: u32 = if (kind.fill == .carry and kind.to_c)
-        count % 33
-    else if (kind.fill == .out)
-        (if (count == 0) 0 else (count - 1) % 32 + 1)
-    else
-        @min(count, 33);
-
-    var d = s0;
-    var c = c_in;
-    for (0..n) |_| {
-        const out: u1 = @truncate(if (right) d else d >> 31);
-        const fill: u1 = switch (kind.fill) {
-            .zero => 0,
-            .one => 1,
-            .carry => c,
-            .out => out,
-        };
-        d = if (right) (d >> 1) | (@as(u32, fill) << 31) else (d << 1) | fill;
-        if (kind.to_c) c = out;
+    const kind: u3 = @truncate(op);
+    switch (kind) {
+        // A fixed fill bit: 0, 1, or C, which no step changes here. Each
+        // step after the 32nd shifts out the fill bit and leaves the fill.
+        0, 1, 2, 3, 4 => {
+            const fill: u1 = switch (kind) {
+                0, 3 => 0,
+                1, 4 => 1,
+                else => c_in,
+            };
+            const to_c = kind >= 3;
+            if (count == 0) return .{ .r = s0, .c = if (to_c) c_in else 0 };
+            const ones: u64 = if (fill == 1) 0xFFFF_FFFF else 0;
+            if (count > 32) return .{ .r = @truncate(ones), .c = if (to_c) fill else 0 };
+            const n: u6 = @intCast(count);
+            if (right) {
+                // With the fill above the word, bit n - 1 is the last out.
+                const z = ones << 32 | s0;
+                return .{ .r = @truncate(z >> n), .c = if (to_c) @truncate(z >> (n - 1)) else 0 };
+            }
+            // With the fill below the word, bit 32 is the last out.
+            const z = @as(u64, s0) << n | ones >> (32 - n);
+            return .{ .r = @truncate(z), .c = if (to_c) @truncate(z >> 32) else 0 };
+        },
+        // `C<C` and `C>C` rotate the 33 bits of C and the word, so only
+        // the count mod 33 matters.
+        5 => {
+            const n: u6 = @intCast(count % 33);
+            const mask: u64 = (1 << 33) - 1;
+            const v = @as(u64, c_in) << 32 | s0;
+            const w = if (n == 0) v else if (right) (v >> n | v << (33 - n)) & mask else (v << n | v >> (33 - n)) & mask;
+            return .{ .r = @truncate(w), .c = @truncate(w >> 32) };
+        },
+        // The rotations of the word, by the count mod 32. `C<<` and `>>C`
+        // copy the last bit rotated to C, which is then bit 0 to the left
+        // and bit 31 to the right, and leave C at a count of 0.
+        6, 7 => {
+            if (count == 0) return .{ .r = s0, .c = if (kind == 7) c_in else 0 };
+            const r = if (right) std.math.rotr(u32, s0, count) else std.math.rotl(u32, s0, count);
+            const last: u1 = @truncate(if (right) r >> 31 else r);
+            return .{ .r = r, .c = if (kind == 7) last else 0 };
+        },
     }
-    return .{ .r = d, .c = if (kind.to_c) c else 0 };
 }
 
 // ---------------------------------------------------------------- tests ---
@@ -2418,13 +2422,13 @@ fn shiftLoop(op: u4, s0: u32, n: u32, c_in: u1) Result {
     return .{ .r = d, .c = if (to_c) c else 0 };
 }
 
-test "every shift, with C = 0 and 1, for the counts around 32 and 33 (§5.2)" {
+test "every shift, with C = 0 and 1, for every count up to 99 (§5.2)" {
     const values = [_]u32{ 0, 0xFFFF_FFFF, 0x8000_0001, 0x9ABC_DEF1, 0x4000_0002 };
-    const counts = [_]u32{ 0, 1, 2, 31, 32, 33, 34, 63, 64, 65, 66, 67, 99 };
     for (0..16) |op| {
         for (values) |v| {
             for ([_]u1{ 0, 1 }) |c| {
-                for (counts) |n| {
+                for (0..100) |count| {
+                    const n: u32 = @intCast(count);
                     const want = shiftLoop(@intCast(op), v, n, c);
                     testing.expectEqual(want, shift(@intCast(op), v, n, c)) catch |err| {
                         std.debug.print("op {b:0>4}, s0 {x:0>8}, n {d}, C {d}\n", .{ op, v, n, c });

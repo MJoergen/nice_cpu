@@ -1040,7 +1040,7 @@ pub const Watch = struct {
 
 pub const Cpu = struct {
     /// R0..R15. Write them through `setReg`, which applies the rules for R0
-    /// and R14 (§4.3), so that a read needs none: R0 holds 0, and bit 31
+    /// and R14 (§4.3), so that a read needs none: R0 holds 0, and bit 24
     /// of R14 is 1. `reset` sets them so, and only R15 is written beside
     /// `setReg`.
     regs: [16]u32,

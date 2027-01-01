@@ -50,16 +50,32 @@ pin each are:
 The board's `RC02` pins `4cd869e`, a commit before nice_cpu's `RC02`.
 The others pin the tagged commit.
 
-## V4.2 (2026-12-31)
+## V4.2 (2027-01-01)
 
 The emulator makes about twice the steps a second, enough to run a
 program in its window at the rate of a board, and the window says when
 a host does not keep the rate of `--speed` (#263). Translated code with
-`--byte-windows --no-bounds-checks` is smaller and faster (#264). The
-ISA, the devices, the cores, the assembler, and the debug link, version
-`0x10`, are unchanged, and so are the emulator's report and its trace.
+`--byte-windows --no-bounds-checks` is smaller and faster (#264). For
+games, each row of the high-resolution mode may have 16 colors of its
+own (#266), a sprite may have any width and height up to 127 (#267), and
+a program reads two joysticks (#268). The ISA, the cores, the assembler,
+and the debug link, version `0x10`, are unchanged, and so are the
+emulator's report and its trace. NiceMonMEGA65 does not have the new
+devices yet.
 
 **Upgrade notes.**
+
+- **Bit 10 of the screen's mode word is kept in the high-resolution
+  mode** (#266), as 0x403, with bits 8 and 9 or without, where a write
+  of such a word wrote 0 before.
+- **Bits 27..14 of a sprite's control word are kept** (#267), and give
+  it a width and a height, where they read 0 before. A program that
+  wrote other bits there writes 0 instead.
+- **`0xFFFC0010`–`0xFFFC0012` are read-only devices in niceemu** (#268),
+  where they were ordinary memory. They were reserved for input. With
+  `--no-keys` they are memory still.
+- **`0xFFFD3000`–`0xFFFD31FF` keep bits 3..0 alone in niceemu** (#266),
+  where they were ordinary memory, reserved for video.
 
 - **A run with `--window` and `--speed` may print a line on stderr** at
   its end, after the report: `niceemu: the run kept P % of --speed`
@@ -73,6 +89,17 @@ ISA, the devices, the cores, the assembler, and the debug link, version
   it can, and that the window's title says how much of N that is.
 - DEVICES.md §12.3 says that `--speed` runs the cycles that a write to
   a full FIFO waits with `--step-time` as it runs steps.
+- DEVICES.md §1.13 has the palettes of the rows (#266). Bit 10 of the
+  mode word turns them on, and a table of 512 words at `0xFFFD3000`
+  gives each row one of 16 palettes of 16 colors, among the 256 of the
+  bitmap mode.
+- DEVICES.md §13 has the width and the height of a sprite (#267), bits
+  20..14 and 27..21 of its control word, 1 to 127 columns and rows of
+  the grid. The widths on a row may sum to 2048 columns.
+- DEVICES.md §14 has the joysticks (#268): a word each at `0xFFFC0010`
+  and `0xFFFC0011`, with a bit for up, down, left, right, and fire, and
+  their signature `0x4A4F5953` at `0xFFFC0012`. DEBUG.md §3 lets a host
+  hold them as it holds keys.
 - DEVICES.md §8 follows NiceMonMEGA65 to its `V4.1` (#262): the MEGA65
   has the high-resolution mode, no register hides the ROM from a
   program, and the ROM has 64K words there.
@@ -107,8 +134,35 @@ ISA, the devices, the cores, the assembler, and the debug link, version
   runs steps. They took no host time, so a program that writes samples
   faster than they play ran ahead of its microseconds, and of its sound,
   at `--step-rate N --speed N`.
+- The window, `--snap`, `--frames`, and `--color` draw the palettes of
+  the rows (#266) and the sprites with a width or a height (#267).
+- `--sprites`, with `--step-time`, prints the most columns that the
+  sprites with a width had on a row, and where, so that a test finds a
+  frame that a board would not show (#267).
+- With `--window`, the first two game controllers that SDL knows are the
+  joysticks: the d-pad or the left stick, and the south button (#268).
+  The file of `--keys` holds them by the names `JOY1_UP` to `JOY1_FIRE`
+  and `JOY2_UP` to `JOY2_FIRE`, and a host on the debug link by a write.
 - The report, the trace, the counters, and the steps of every run are
   as they were.
+
+**Runtime (`runtime/`)**
+
+- `nice_row_palettes_copy` copies the palettes of the rows (#266), and
+  `nice_joys_present` and `nice_joy` read the joysticks (#268), for
+  assembly, C, Zig, and Rust.
+- New constants name the mode with the palettes of the rows, the width
+  and the height of a sprite, which `nice_sprite_show` takes with its
+  bitmap, and the joysticks.
+- `runtime/devices.nasm` gives an assembly program the names of `nice.h`
+  for the modes, the palettes, the sprites, the keys, and the joysticks.
+
+**FPGA cores (`hdl/`)**
+
+- `make timing` and `make timing-spread` build the core without a map
+  register, as NiceMonMEGA65 has built it since its `V4.0`, and `MAP=1`
+  puts `0xFFFFFF9D` back (#265). On the MEGA65 all 7 variants meet the
+  budget in both flows. The cores are unchanged.
 
 **Translator (`nicewasm`)**
 

@@ -1032,6 +1032,14 @@ Until 2026-12-28, the screen's mode word had three modes, and a write of
 stack. Then mode 3 became the high-resolution mode of 640×512 pixels
 with 16 colors, whose picture ends there (#259).
 
+Until 2027-01-01, a write of a mode with bit 10 set to the mode word
+wrote 0, the high-resolution mode had 16 colors for the whole picture,
+and `0xFFFD3000`–`0xFFFD31FF` were ordinary memory, reserved for video.
+Then bit 10 came to give each row a palette of its own, by the table
+there (#266). `0xFFFC0009`–`0xFFFC00FF` were ordinary memory in the
+emulator, reserved for input. Then the joysticks and their signature
+came to `0xFFFC0010`–`0xFFFC0012` (#268).
+
 ## The codes 0x80 to 0x9F of the character ROM
 
 Until 2026-11-23, the character ROM had blank glyphs at `0x80` to
@@ -1629,6 +1637,11 @@ foreground, and the routine ORs its number in unmasked, in 4 steps.
 Until V3.5, bit 13 read 0 too, and every sprite had 4 bits a pixel, with
 15 colors of its own palette. #248 made bit 13 give a sprite 8 bits a
 pixel, with the colors of the palette of the bitmap mode.
+
+Until V4.2, bits 30..14 read 0, and a sprite had 32 or 64 columns and
+rows, by its magnify bits. #267 made bits 20..14 its width and bits
+27..21 its height, for a game that draws things at a distance, and set
+a limit for the widths on a row.
 
 ## The attributes of the text
 

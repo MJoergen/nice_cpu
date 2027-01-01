@@ -853,3 +853,16 @@ proposed again. The open items are the
     more colors from `0xFFFD2100`, and both have room.
   - A scroll of each row, which changes how a display fetches a row. It
     would have other bits of the row's word.
+- **Other forms of the joysticks** (#268), than a word for each of two
+  and a signature (DEVICES.md §14):
+  - Bits of the keys. Those of a keypad's keys would end "one key, one
+    bit", and IDs of their own would give a meaning of ours to IDs that
+    are HID's, and a program could not find out whether a system has
+    them.
+  - Keys for them in the emulator's window. They also type and set their
+    own bits. A program that takes joysticks takes keys too, and a test
+    has `--keys` and the debug link.
+  - A debounce asked of a system. A program that reads once a frame does
+    not need it.
+  - Paddles. They are analog, and would be words of their own, which the
+    block has room for.

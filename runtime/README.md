@@ -21,7 +21,7 @@ Zig, or Rust program by itself ([translator README](../translator/README.md)).
 | `start_mon.nasm`, `start_wasm_mon.nasm`, `start_wasm_trap_mon.nasm` | The same three for a program that a monitor in ROM runs (ABI.md, "Programs under a monitor"): at `0x40000`, the RAM's first word, on the monitor's stack, with the monitor's putc routine in `___putc_vector`, and returning to the monitor instead of halting. |
 | `lib.nasm` | The runtime routines in assembly, except those below. It holds no word that is written: the vectors it jumps through are in the start-up files. |
 | `trapmsg.nasm` | The trap report below. It goes after `lib.nasm`, and only with start-up code whose trap vector holds it: `start_wasm_trap.nasm`, `start_wasm_trap_mon.nasm`, or that of routines for a host (Joining a program). |
-| `devices.nasm` | The names of the screen's modes, the palettes, the sprites, and the keys held down, with the values of `nice.h`, `.EQU`s with no code, which a program joins as `colors.nasm`. |
+| `devices.nasm` | The names of the screen's modes, the palettes, the sprites, the keys held down, and the joysticks, with the values of `nice.h`, `.EQU`s with no code, which a program joins as `colors.nasm`. |
 | `colors.nasm` | The names of the screen's colors (below), `.EQU`s with no code. A program that wants them joins it, before or after itself. `lib.nasm` does not have them, as the demo and other programs do not join it. |
 | `muldiv_mpu.nasm` | The routines that the math unit of DEVICES.md §2 does: `__mul`, `__div`, `__mod`, `__udiv`, `__umod`, and their `64` versions, the bit counts `__clz`, `__ctz`, and `__popcnt`, and `_nice_isqrt64`, with the math unit. |
 | `muldiv_soft.nasm` | The same routines in software, for a system without the math unit. |
@@ -215,6 +215,8 @@ addresses. They are C functions, so their labels are their C names with `_` in f
 | `_nice_sprite_palette` | `void nice_sprite_palette(int n, const unsigned *colors)` | Copies the 16 colors from R2 to the palette of sprite R1, in 28 steps. | R1–R3, flags |
 | `_nice_keys_present` | `int nice_keys_present(void)` | Writes 0 to the signature of the keys held down at `0xFFFC0008` and reads it back (DEVICES.md §14.3). R1 = 1 if it reads `0x4B455953`, or else 0. 5 steps. | flags |
 | `_nice_key_down` | `int nice_key_down(int id)` | R1 = 1 while the key with the USB HID usage ID R1, 0 to 255, is held, bit R1 mod 32 of the word at `0xFFFC0000` + R1 / 32, or else 0 (DEVICES.md §14.1). 5 steps. | R2 |
+| `_nice_joys_present` | `int nice_joys_present(void)` | Writes 0 to the signature of the joysticks at `0xFFFC0012` and reads it back (DEVICES.md §14.3). R1 = 1 if it reads `0x4A4F5953`, or else 0. 5 steps. | flags |
+| `_nice_joy` | `unsigned nice_joy(int n)` | R1 = the word of joystick R1, 1 or 2, at `0xFFFC0010` + R1 − 1: bit 0 up, 1 down, 2 left, 3 right, and 4 fire, each 1 while it is held (DEVICES.md §14.1), or 0 for any other R1. 5 steps. | flags |
 
 From assembly, for example:
 
@@ -649,6 +651,7 @@ prints a byte slice instead.
 | High-resolution mode | for DEVICES.md §1.13, `hiresCopy(frame)`, with a `*const [hires_words]u32`, `paletteHires()`, `rowPalettesCopy(palettes)`, with a `*const [hires_rows]u32`, `mode_hires`, `hires_cols`, `hires_rows`, `hires_words`, `mode_row_palettes`, and `row_palettes`, the address of the table | `hires_copy(frame)`, with a `&[u32; HIRES_WORDS]`, `palette_hires()`, `row_palettes_copy(palettes)`, with a `&[u32; HIRES_ROWS]`, `MODE_HIRES`, `HIRES_COLS`, `HIRES_ROWS`, `HIRES_WORDS`, `MODE_ROW_PALETTES`, and `ROW_PALETTES` |
 | Sprites | for DEVICES.md §13, `spritesOn(mode)`, a `bool`, `spriteMove(n, x, y)`, `spriteShow(n, b)`, `spriteHide(n)`, `spriteBitmap(b, bitmap)`, with a `*const [sprite_bitmap_words]u32`, `spritePalette(n, colors)`, with a `*const [16]u32`, and `mode_sprites`, `sprites`, `sprite_palettes`, `sprite_bitmaps`, `sprite_show`, `sprite_mirror_x`, `sprite_mirror_y`, `sprite_magnify_x`, `sprite_magnify_y`, `sprite_behind`, `sprite_8bit`, `sprite_width`, `sprite_height`, `sprite_count`, `sprite_size`, `sprite_bitmap_words`, `sprite_cols`, `sprite_rows`, and `sprite_row_cols` | `sprites_on(mode)`, a `bool`, `sprite_move(n, x, y)`, `sprite_show(n, b)`, `sprite_hide(n)`, `sprite_bitmap(b, bitmap)`, with a `&[u32; SPRITE_BITMAP_WORDS]`, `sprite_palette(n, colors)`, with a `&[u32; 16]`, and `MODE_SPRITES`, `SPRITES`, `SPRITE_PALETTES`, `SPRITE_BITMAPS`, `SPRITE_SHOW`, `SPRITE_MIRROR_X`, `SPRITE_MIRROR_Y`, `SPRITE_MAGNIFY_X`, `SPRITE_MAGNIFY_Y`, `SPRITE_BEHIND`, `SPRITE_8BIT`, `SPRITE_WIDTH`, `SPRITE_HEIGHT`, `SPRITE_COUNT`, `SPRITE_SIZE`, `SPRITE_BITMAP_WORDS`, `SPRITE_COLS`, `SPRITE_ROWS`, and `SPRITE_ROW_COLS` |
 | Keys held down | for DEVICES.md §14, `keysPresent()` and `keyDown(id)`, each a `bool`, with a `u8` ID, `keys`, `keys_signature`, `keys_id`, and the IDs `key_a`, `key_1`, `key_0`, `key_return`, `key_esc`, `key_space`, `key_right`, `key_left`, `key_down`, `key_up`, `key_lctrl`, `key_lshift`, and `key_rshift`, as in `nice.h` | `keys_present()` and `key_down(id)`, each a `bool`, with a `u8` ID, `KEYS`, `KEYS_SIGNATURE`, `KEYS_ID`, and the IDs `KEY_A` to `KEY_RSHIFT`, as in Zig |
+| Joysticks | for DEVICES.md §14, `joysPresent()`, a `bool`, `joy(n)`, a `u32`, and `joys`, `joys_signature`, `joys_id`, `joy_up`, `joy_down`, `joy_left`, `joy_right`, and `joy_fire` | `joys_present()`, a `bool`, `joy(n)`, a `u32`, and `JOYS`, `JOYS_SIGNATURE`, `JOYS_ID`, `JOY_UP`, `JOY_DOWN`, `JOY_LEFT`, `JOY_RIGHT`, and `JOY_FIRE` |
 | Heap | `heap`, a `std.mem.Allocator` | `Heap`, a `GlobalAlloc` for the `alloc` crate |
 | Math | none needed: `@sqrt`, `@sin`, and `std.math` | `Float`, std's math methods for `f64` and `f32` |
 
@@ -849,7 +852,7 @@ with the `wasm32-unknown-unknown` target.
 value, that the blank is `0x000FFE20` in `lib.nasm` and the last three,
 that `devices.nasm` and the last three give the screen's mode word, its
 four modes and its bits, the sizes in pixels, the palettes, the frame
-counter, the sprites, and the keys held down the values of DEVICES.md
+counter, the sprites, the keys held down, and the joysticks the values of DEVICES.md
 §1.10 to §1.13, §13, and §14, and that `lib.nasm` and `libc/src/nice.c` have the same 16 colors of
 `nice_palette_hires`, those of `colors.nasm` and orange.
 

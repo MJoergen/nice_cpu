@@ -208,3 +208,14 @@ int nice_key_down(int id)
     unsigned n = (unsigned)id & 0xFF;
     return nice_peek(NICE_KEYS + n / 32) >> (n % 32) & 1;
 }
+
+int nice_joys_present(void)
+{
+    nice_poke(NICE_JOYS_SIGNATURE, 0);
+    return nice_peek(NICE_JOYS_SIGNATURE) == NICE_JOYS_ID;
+}
+
+unsigned nice_joy(int n)
+{
+    return n == 1 || n == 2 ? nice_peek(NICE_JOYS + (unsigned)n - 1) : 0;
+}

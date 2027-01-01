@@ -69,3 +69,14 @@ NICE_KEY_UP     .EQU    0x52
 NICE_KEY_LCTRL  .EQU    0xE0
 NICE_KEY_LSHIFT .EQU    0xE1
 NICE_KEY_RSHIFT .EQU    0xE5
+
+; The joysticks (§14): their words, their signature and its value, and the
+; bits of a word.
+NICE_JOYS       .EQU    0xFFFC0010
+NICE_JOYS_SIGNATURE .EQU 0xFFFC0012
+NICE_JOYS_ID    .EQU    0x4A4F5953
+NICE_JOY_UP     .EQU    0x01
+NICE_JOY_DOWN   .EQU    0x02
+NICE_JOY_LEFT   .EQU    0x04
+NICE_JOY_RIGHT  .EQU    0x08
+NICE_JOY_FIRE   .EQU    0x10

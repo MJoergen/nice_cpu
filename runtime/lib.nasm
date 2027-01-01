@@ -80,6 +80,8 @@ __nice.colors   .EQU    0xFFFD1000      ; their palettes
 __nice.bitmaps  .EQU    0xFFFD4000      ; their bitmaps
 __nice.keys     .EQU    0xFFFC0000      ; the keys held down (DEVICES.md §14)
 __nice.keysig   .EQU    0xFFFC0008      ; and their signature
+__nice.joys     .EQU    0xFFFC0010      ; the joysticks (DEVICES.md §14)
+__nice.joysig   .EQU    0xFFFC0012      ; and their signature
 
 ; nice_putc: writes bits 7..0 of R1 through ___putc_vector, the word of the
 ; start-up code that holds the routine that writes one character. The
@@ -410,4 +412,26 @@ _nice_key_down
                 AND     R1, R1, 31
                 SHR     R1, @__nice.keys[R2], R1
                 AND     R1, R1, 1
+                RET
+
+; nice_joys_present: returns 1 in R1 if the system has the joysticks
+; (DEVICES.md §14.3), or else 0, as nice_keys_present does for the keys. 5
+; steps. Uses the flags.
+                .ALIGN  2
+_nice_joys_present
+                MOVE    @__nice.joysig, R0
+                SUB[M]  R0, @__nice.joysig, 0x4A4F5953
+                MOVE    R1, 0
+        ?Z      MOVE    R1, 1
+                RET
+
+; nice_joy: returns the word of joystick R1, 1 or 2, in R1, with a bit for
+; each switch that is held (DEVICES.md §14.1), or 0 for another R1. 5
+; steps. Uses the flags.
+                .ALIGN  2
+_nice_joy
+                DEC     R1, R1
+                SUB[M]  R0, R1, 2       ; a borrow for 0 and 1 alone
+        ?C      MOVE    R1, @__nice.joys[R1]
+        ?!C     MOVE    R1, 0
                 RET

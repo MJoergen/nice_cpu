@@ -141,6 +141,13 @@ pub extern "C" fn main() -> i32 {
         nice::key_down(nice::KEY_RIGHT as u8)
     );
 
+    // The joysticks, in the same way: fire of joystick 2 is written. true 0
+    // 0 0 0 in the emulator, and false 0 10 0 0 where the words are memory.
+    let joys = nice::joys_present();
+    nice::poke(nice::JOYS, 0);
+    nice::poke(nice::JOYS + 1, nice::JOY_FIRE);
+    println!("{} {:x} {:x} {:x} {:x}", joys, nice::joy(1), nice::joy(2), nice::joy(0), nice::joy(3));
+
     // The word of random numbers (DEVICES.md §15): two reads differ, and
     // are not 0. On the cores of hdl/ the word is memory: false.
     let r1 = nice::random();

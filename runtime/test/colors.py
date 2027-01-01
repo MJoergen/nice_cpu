@@ -17,7 +17,7 @@ then orange, 0xFF8800.
 
 devices.nasm, nice.h, nice.zig, and nice.rs also name the screen's mode word, its
 four modes, the sizes of the screen in pixels, the palettes, the frame
-counter, the sprites, and the keys held down (DEVICES.md §1.10-§1.13,
+counter, the sprites, the keys held down, and the joysticks (DEVICES.md §1.10-§1.13,
 §13, §14). Each must have every name of MODE, with the values of
 DEVICES.md.
 """
@@ -67,7 +67,8 @@ TABLES = {"lib.nasm": "__nice.colors16\n", "libc/src/nice.c": "colors16[16] = {\
 
 # The names of the screen's mode word, of its modes, of the sizes in
 # pixels and in words, of the palettes, of the frame counter, of the
-# sprites, and of the keys held down and their IDs, with their values
+# sprites, of the keys held down and their IDs, and of the joysticks and
+# their bits, with their values
 # (DEVICES.md §1.10-§1.13, §13, §14), and the
 # pattern of a name's line in each file. Zig names them in lower case.
 MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
@@ -88,7 +89,9 @@ MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "KEY_A": 0x04, "KEY_1": 0x1E, "KEY_0": 0x27, "KEY_RETURN": 0x28,
         "KEY_ESC": 0x29, "KEY_SPACE": 0x2C, "KEY_RIGHT": 0x4F, "KEY_LEFT": 0x50,
         "KEY_DOWN": 0x51, "KEY_UP": 0x52, "KEY_LCTRL": 0xE0, "KEY_LSHIFT": 0xE1,
-        "KEY_RSHIFT": 0xE5}
+        "KEY_RSHIFT": 0xE5,
+        "JOYS": 0xFFFC0010, "JOYS_SIGNATURE": 0xFFFC0012, "JOYS_ID": 0x4A4F5953,
+        "JOY_UP": 1, "JOY_DOWN": 2, "JOY_LEFT": 4, "JOY_RIGHT": 8, "JOY_FIRE": 16}
 MODE_FILES = {
     "devices.nasm": r"^NICE_(\w+) +\.EQU +(0x[0-9A-F]+|\d+)$",
     "libc/include/nice.h": r"^#define NICE_(\w+) (0x[0-9A-F]+|\d+)u?$",

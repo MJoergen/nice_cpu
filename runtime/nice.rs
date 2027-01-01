@@ -66,6 +66,8 @@ extern "C" {
     fn nice_sprite_palette(n: i32, colors: u32);
     fn nice_keys_present() -> i32;
     fn nice_key_down(id: i32) -> i32;
+    fn nice_joys_present() -> i32;
+    fn nice_joy(n: i32) -> u32;
 }
 
 /// Reads the NICE word at a word address.
@@ -284,6 +286,18 @@ pub const KEY_UP: u32 = 0x52;
 pub const KEY_LCTRL: u32 = 0xE0;
 pub const KEY_LSHIFT: u32 = 0xE1;
 pub const KEY_RSHIFT: u32 = 0xE5;
+/// The joysticks of doc/DEVICES.md §14: joystick n, 1 or 2, is the word at
+/// JOYS + n - 1, with the bits below, each 1 while the switch is held. Its
+/// other bits are reserved, so a program tests the bits that it knows.
+/// JOYS_SIGNATURE reads JOYS_ID where the system has them.
+pub const JOYS: u32 = 0xFFFC_0010;
+pub const JOYS_SIGNATURE: u32 = 0xFFFC_0012;
+pub const JOYS_ID: u32 = 0x4A4F_5953;
+pub const JOY_UP: u32 = 0x01;
+pub const JOY_DOWN: u32 = 0x02;
+pub const JOY_LEFT: u32 = 0x04;
+pub const JOY_RIGHT: u32 = 0x08;
+pub const JOY_FIRE: u32 = 0x10;
 
 /// The colors of a screen word (doc/DEVICES.md §1.1): FG_* in bits 19..8, the
 /// foreground, and BG_* in bits 31..20, the background. A color is a
@@ -431,6 +445,19 @@ pub fn keys_present() -> bool {
 /// KEY_LEFT.
 pub fn key_down(id: u8) -> bool {
     unsafe { nice_key_down(id as i32) != 0 }
+}
+
+/// Whether the system has the joysticks (doc/DEVICES.md §14), plugged in
+/// or not. It writes 0 to their signature and reads it back.
+pub fn joys_present() -> bool {
+    unsafe { nice_joys_present() != 0 }
+}
+
+/// The switches held of joystick n, 1 or 2, the bits JOY_UP to JOY_FIRE,
+/// or 0 for any other n. A game for one player takes joy(1) | joy(2), and
+/// the keys too.
+pub fn joy(n: u32) -> u32 {
+    unsafe { nice_joy(n as i32) }
 }
 
 // The heap: first fit, as the C library's malloc.c. It starts at

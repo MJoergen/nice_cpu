@@ -122,6 +122,15 @@ void nice_sprite_palette(int n, const unsigned *colors);
 int nice_keys_present(void);
 int nice_key_down(int id);
 
+// The joysticks (DEVICES.md §14). nice_joys_present returns 1 if the
+// system has them, or else 0, as nice_keys_present does; a 1 does not mean
+// that one is plugged in. nice_joy returns the word of joystick n, 1 or 2,
+// the bits NICE_JOY_UP to NICE_JOY_FIRE of the switches that are held, and
+// 0 for any other n. A game for one player takes
+// nice_joy(1) | nice_joy(2), and the keys too.
+int nice_joys_present(void);
+unsigned nice_joy(int n);
+
 #define NICE_SCREEN_COLS 80
 #define NICE_SCREEN_ROWS 32
 // The blank that nice_screen_clear writes: a space in white on black, the
@@ -281,6 +290,18 @@ int nice_key_down(int id);
 #define NICE_KEY_LCTRL 0xE0u
 #define NICE_KEY_LSHIFT 0xE1u
 #define NICE_KEY_RSHIFT 0xE5u
+// The joysticks of DEVICES.md §14: joystick n, 1 or 2, is the word at
+// NICE_JOYS + n - 1, with the bits below, each 1 while the switch is held.
+// Its other bits are reserved, so a program tests the bits that it knows.
+// NICE_JOYS_SIGNATURE reads NICE_JOYS_ID where the system has them.
+#define NICE_JOYS 0xFFFC0010u
+#define NICE_JOYS_SIGNATURE 0xFFFC0012u
+#define NICE_JOYS_ID 0x4A4F5953u
+#define NICE_JOY_UP 0x01u
+#define NICE_JOY_DOWN 0x02u
+#define NICE_JOY_LEFT 0x04u
+#define NICE_JOY_RIGHT 0x08u
+#define NICE_JOY_FIRE 0x10u
 
 // Reads the NICE word at a word address.
 __attribute__((import_module("nice"), import_name("peek")))

@@ -86,6 +86,13 @@ export fn main() i32 {
     nice.poke(nice.keys + nice.key_left / 32, @as(u32, 1) << nice.key_left % 32);
     nice.print("{} {} {}\n", .{ present, nice.keyDown(nice.key_left), nice.keyDown(nice.key_right) });
 
+    // The joysticks, in the same way: fire of joystick 2 is written. true 0
+    // 0 0 0 in the emulator, and false 0 10 0 0 where the words are memory.
+    const joys = nice.joysPresent();
+    nice.poke(nice.joys, 0);
+    nice.poke(nice.joys + 1, nice.joy_fire);
+    nice.print("{} {x} {x} {x} {x}\n", .{ joys, nice.joy(1), nice.joy(2), nice.joy(0), nice.joy(3) });
+
     // The word of random numbers (DEVICES.md §15): two reads differ, and
     // are not 0. On the cores of hdl/ the word is memory: false.
     const r1 = nice.random();

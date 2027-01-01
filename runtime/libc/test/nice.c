@@ -131,6 +131,15 @@ int main(void)
     fails += nice_key_down(NICE_KEY_LEFT) != !present;
     fails += nice_key_down(NICE_KEY_RIGHT) != 0;
 
+    // The joysticks, in the same way: fire of joystick 2 reads held where
+    // the words are memory.
+    present = nice_joys_present();
+    nice_poke(NICE_JOYS, 0);
+    nice_poke(NICE_JOYS + 1, NICE_JOY_FIRE);
+    fails += nice_joy(1) != 0;
+    fails += nice_joy(2) != (present ? 0 : NICE_JOY_FIRE);
+    fails += nice_joy(0) != 0 || nice_joy(3) != 0 || nice_joy(-1) != 0;
+
     // The square root, with the math unit: 99 = 9^2 + 18, the largest
     // radicand, and 10^18 - 1, just below (10^9)^2.
     fails += nice_isqrt64(99) != 9;

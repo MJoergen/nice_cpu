@@ -31,6 +31,15 @@
 ; the image of bitmaps 10 and 11, mirrored in x, magnified in y, and
 ; behind, under 9; and 11 at (590, 360) with bitmap 127 and all six bits,
 ; off the right edge, partly below the 400 rows of -2004, and under 7.
+; And those with a width or a height: 12 at (330, 60) with bitmap 12, a
+; width of 48, and mirror x; 13 at (400, 50) with the image of bitmaps 14
+; and 15, 100 by 77, mirrored in y; 14 at (-30, 360) with bitmap 16, a
+; width of 45, magnified in y, off the left edge, and partly below the 400
+; rows of -2004; 15 at (560, 120) with bitmap 17, magnified in x, which
+; counts, and in y, which does not with its height of 127, mirrored in y,
+; and behind; 16 at (320, 100) with bitmap 18, 127 by 5, mirrored in both;
+; and 17 at (250, 300) with the image of bitmaps 20 and 21, 1 by 31,
+; mirrored in x and magnified in x, which does not count.
 CONSOLE         .EQU    0xFFFFFF00
 CURSOR          .EQU    0xFFFFFF80
 MODE            .EQU    0xFFFFFF87
@@ -114,6 +123,18 @@ fill            MOVE    R2, 0           ; i * 0x9E3779B1
                 MOVE    @SPRITES+21, 0x8000390B
                 MOVE    @SPRITES+22, 0x0168024E  ; 11 at (590, 360)
                 MOVE    @SPRITES+23, 0x80003F7F
+                MOVE    @SPRITES+24, 0x003C014A  ; 12 at (330, 60)
+                MOVE    @SPRITES+25, 0x800C010C
+                MOVE    @SPRITES+26, 0x00320190  ; 13 at (400, 50)
+                MOVE    @SPRITES+27, 0x89B9220E
+                MOVE    @SPRITES+28, 0x0168FFE2  ; 14 at (-30, 360)
+                MOVE    @SPRITES+29, 0x800B4810
+                MOVE    @SPRITES+30, 0x00780230  ; 15 at (560, 120)
+                MOVE    @SPRITES+31, 0x8FE01E11
+                MOVE    @SPRITES+32, 0x00640140  ; 16 at (320, 100)
+                MOVE    @SPRITES+33, 0x80BFC312
+                MOVE    @SPRITES+34, 0x012C00FA  ; 17 at (250, 300)
+                MOVE    @SPRITES+35, 0x83E06514
 
                 MOVE    @CURSOR+1, 79
                 MOVE    @CURSOR+2, 24

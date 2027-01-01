@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap hires rowpal attrs sprites short shortfar sound pcm frames keys keyhold steprate random \
+  fpu fpustack fpudec fpufunc chunky bitmap hires rowpal spritecols attrs sprites short shortfar sound pcm frames keys keyhold steprate random \
   quick
 # The probes are in the long forms, with a constant word for each constant
 # (niceasm --long), but quick, which tests the quick instructions.
@@ -110,6 +110,9 @@ OPTS_rowpal  = --color -d 0xffffff87:1 -d 0xfffd3000:3 -d 0xfffd31ff:2
 # rowpal again with --no-screen-mode, where the table is memory, which
 # keeps every bit.
 OPTS_rowpal_mem = --no-screen-mode $(OPTS_rowpal)
+# The line of --sprites, and a run that ends in its first frame.
+OPTS_spritecols = --step-time --sprites
+OPTS_spritecols_none = --step-time --sprites --max-steps 100
 OPTS_attrs   = --color -d 0xffffff87:1
 # attrs again with --no-screen-mode, where the mode word is memory, which
 # keeps every value; the window and --color still read its last, 0x200.
@@ -218,6 +221,7 @@ programs:
 	$(call check,hires_screen,test/hires.bin)
 	$(call check,hires_screen2004,test/hires.bin)
 	$(call check,rowpal_mem,test/rowpal.bin)
+	$(call check,spritecols_none,test/spritecols.bin)
 	$(call check,attrs_mem,test/attrs.bin)
 	$(call check,sprites_mem,test/sprites.bin)
 	$(call check,keys_mem,test/keys.bin)

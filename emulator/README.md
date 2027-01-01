@@ -124,6 +124,7 @@ goes through these steps on a small program, and a
 | `--eth-udp [ADDR:]PORT` | Receive frames as UDP datagrams on PORT of ADDR, `127.0.0.1` if no ADDR is given, written as for `--link`. It needs `--eth-peer`. |
 | `--eth-peer [ADDR:]PORT` | Send the frames sent to this address, one UDP datagram each, padded to 60 bytes. It needs `--eth-udp`. |
 | `--symbols FILE` | Read the labels of `niceasm.py --symbols` from FILE, and name the location of a halt other than `HALT`, of the step limit, and of a wasm trap (see Symbols file below). |
+| `--sprites` | After the halt or the step limit of a run with `--step-time`, print the most columns that the sprites with a width had on a row, and the first row and frame that had them (see Sprites below). An error without `--step-time`, and with `--link`. |
 | `--stack` | After the halt or the step limit, print the first value of R13, the lowest since, and the words between them (see Stack below). |
 | `--no-cycle-counter` | Make the cycle counter, the microsecond counter, the clock of the time of day, `RANDOM`, and the frame counter, `0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, `0xFFFFFF52`, and `0xFFFFFF10`, ordinary memory (see Performance counters, Random numbers, and Frame counter below). |
 | `--no-fpu` | Make the floating-point unit, `0xFFFFFF88`–`0xFFFFFF8F`, ordinary memory, as on a system without one (see Floating-point unit below). |
@@ -142,6 +143,8 @@ goes through these steps on a small program, and a
 | `-h`, `--help` | Print the usage on stdout. |
 
 **Symbols file.** `niceasm.py --symbols` and `nicebuild.py --symbols` write one: one line per label, with an 8-digit hex address, a space, and the label. Only the labels of instructions and data are in it, not `.EQU` names. With `--symbols FILE`, niceemu prints `At label+0x1f`, the location of the halt, after a halt other than `HALT`, or at the step limit. The label is the nearest one at or before the address, the first in the file if several are at one address, so a second label at the same address is never named. After a halt at the default wasm trap handler, `___wasm_trap`, it also prints `Trap CODE (cause) at label+0x1f`, from R1 and R2 ([WASM.md](../translator/WASM.md)). `nicedis` reads the same file.
+
+**Sprites.** The widths of the sprites on a row may sum to 2048 columns (DEVICES.md §13.2), and niceemu shows every sprite past that too. With `--sprites` it prints the sum after the registers, and after the line of `--stack`, as `Sprites: 746 columns on row 226 of frame 1234`, or `Sprites: no sprite had a width`, so that a test fails on a frame that a board would not show. It looks at the sprites each time the frame counter counts, at the step where it counts from N to N + 1 for frame N, as `--frames` does (Snapshots and video below), whether or not a frame is drawn. The row is one of the grid, and the line has the first frame with the most columns, and its first row that has them. Sprites that are not shown, by their control word or the mode word, do not count. `test/spritecols.nasm` is the probe.
 
 **Stack.** niceemu tracks R13, the stack pointer of software (ISA.md §9.1), on every run: its value after the first step that changes it, as it is 0 after reset, and the lowest since. A push, a `SUB`, and the push of a `CALL` count alike. With `--stack`, niceemu prints them after the registers, as `Stack: first SP=ffffff00, lowest SP=fffffef9, 7 words below`, or `Stack: R13 never changed`. The words below are how much stack the run needed. Only the printing is an option, as R13 is SP only by convention. niceemu stops on no overflow: its memory has all 2³² words, so a stack from `0xFFFFFF00` runs into the screen, and then into the character ROM, which drops its writes, long before it could reach a program at 0. On a board whose RAM repeats through the address space, it reaches the program much sooner, and a watchpoint of the debugger can guard it ([debugger/README.md](../debugger/README.md)). `test/stack.nasm` is the probe.
 
@@ -490,7 +493,7 @@ address twice and a file with no words are errors.
 | `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down (DEVICES.md §14), read-only to a program. With `--no-keys`, ordinary memory. |
 | `0xFFFC0008` | 1 | The keys' signature, `0x4B455953`, read-only. With `--no-keys`, ordinary memory. |
 | `0xFFFC0009`–`0xFFFCFFFF` | 65527 | Ordinary memory, reserved for input up to `0xFFFC00FF` (DEVICES.md §14.1). |
-| `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31, 13..8, and 6..0. With `--no-screen-mode`, ordinary memory. |
+| `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31, 27..8, and 6..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD0100`–`0xFFFD0FFF` | 3840 | Ordinary memory, reserved for video (DEVICES.md §13.1). |
 | `0xFFFD1000`–`0xFFFD17FF` | 2048 | The sprites' palettes (DEVICES.md §13). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD1800`–`0xFFFD1FFF` | 2048 | Ordinary memory, reserved for video. |
@@ -1202,8 +1205,9 @@ but `h` (DEBUG.md §9). And it checks that the reserved registers
 `0xFFFFFFD0`–`0xFFFFFFD3` and `0xFFFFFFD7`, and bits 6 to 10 of the
 control register, read 0 and take no write, and that the range answers
 while the program runs. And it checks the screen's mode word, the
-palette, a row's palette, and a sprite's words over the link, that a clear makes them
-0, and that `--no-screen-mode` holds after a clear. And it checks the
+palette, a row's palette, and a sprite's words over the link, that a
+clear makes them 0, and that `--no-screen-mode` holds after a clear. And
+it checks the
 keys that the host holds: that the program and the host read them, what
 keeps and releases them, `e02` while the program runs, that a program's
 write and one of the signature are ignored, and that `--no-keys` makes
@@ -1227,12 +1231,10 @@ above), and `test/snap.py` the PNG of `--snap` (Snapshots and video
 above): it
 runs `test/snap.nasm`, which leaves a screen of blanks and the blocks
 of DEVICES.md §1.8 in many colors, the chunky mode, or the bitmap or the
-high-resolution mode with a palette, or one for each row, with the cursor and with sprites
-partly off the edges,
-some mirrored, magnified, behind the foreground, or of 8 bits a pixel,
-and with the
-attributes of DEVICES.md §1.1 on and off,
-draws the frame from the run's dumps by DEVICES.md, with `-2004` and
+high-resolution mode with a palette, or one for each row, with the
+cursor and with sprites partly off the edges, some mirrored, magnified,
+with a width or a height, behind the foreground, or of 8 bits a pixel,
+and with the attributes of DEVICES.md §1.1 on and off, draws the frame from the run's dumps by DEVICES.md, with `-2004` and
 `--invert-fg` too, and compares every pixel. It runs a program with
 `--frames` that writes a block at a known step and shows a blinking
 cursor, and checks the number of files, the file from which the block

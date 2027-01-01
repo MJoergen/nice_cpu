@@ -7,8 +7,8 @@ with the cursor of §1.4 and with or without the attributes of §1.1,
 the chunky mode of §1.10, the bitmap mode of §1.12, or the
 high-resolution mode of §1.13, with one palette or one for each row,
 and the sprites of §13 over it, some
-partly off an edge, some mirrored, magnified, or behind the foreground
-of the screen, and some of 8 bits a pixel. The run dumps the memory that the frame is drawn from, and this script
+partly off an edge, some mirrored, magnified, with a width or a height,
+or behind the foreground of the screen, and some of 8 bits a pixel. The run dumps the memory that the frame is drawn from, and this script
 draws the frame from the dump by those sections, 1280×1024, or 1280×800
 with -2004, and compares every pixel with the PNG, which it reads with
 zlib alone. The cursor and the blinking cells are drawn in the on half
@@ -172,20 +172,21 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
             x0 = (pos & 0xFFFF) - ((pos & 0x8000) << 1)
             y0 = (pos >> 16) - ((pos & 0x80000000) >> 15)
             bmp = SPR_BMP + 128 * (ctl & 0x7F)
-            mx = 2 if ctl & 0x400 else 1
-            my = 2 if ctl & 0x800 else 1
+            # The columns and the rows of the grid that it covers.
+            cols = (ctl >> 14) & 0x7F or (64 if ctl & 0x400 else 32)
+            high = (ctl >> 21) & 0x7F or (64 if ctl & 0x800 else 32)
             behind = ctl & 0x1000 != 0
             deep = ctl & 0x2000 != 0
             if deep:
                 bmp = SPR_BMP + 256 * ((ctl & 0x7F) // 2)
-            for h in range(32 * my):
+            for h in range(high):
                 gy = y0 + h
                 if not 0 <= gy < grid_rows:
                     continue
-                r = 31 - h // my if ctl & 0x200 else h // my
-                for g in range(32 * mx):
+                r = 32 * (high - 1 - h if ctl & 0x200 else h) // high
+                for g in range(cols):
                     gx = x0 + g
-                    c = 31 - g // mx if ctl & 0x100 else g // mx
+                    c = 32 * (cols - 1 - g if ctl & 0x100 else g) // cols
                     if deep:
                         idx = (mem[bmp + 8 * r + c // 4] >> (8 * (c % 4))) & 0xFF
                     else:

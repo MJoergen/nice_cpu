@@ -1506,7 +1506,7 @@ def test_screen_mode() -> None:
     e.send(write(rows, [0xFFFFFFFF, 0xAB123456]) + read(rows, 2))
     e.expect("the palette of row 511", ok(rows, 2) + answer(rows, [0xF, 0xAB123456]))
     e.send(write(sprite, [0xFFFFFFFF, 0xFFFFFFFF]) + read(sprite, 2))
-    e.expect("sprite 127", ok(sprite, 2) + answer(sprite, [0xFFFFFFFF, 0x80003F7F]))
+    e.expect("sprite 127", ok(sprite, 2) + answer(sprite, [0xFFFFFFFF, 0x8FFFFF7F]))
     # 0x5 clears and stays held: the mode word, the palettes, and the
     # sprite are 0.
     e.send(write(CONTROL, [0x5]) + read(mode, 1) + read(pal, 2) + read(rows, 2) + read(sprite, 2))

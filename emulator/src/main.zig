@@ -85,6 +85,10 @@ const usage =
     \\      --stack          After the halt or the step limit, print the first
     \\                       value of R13, the stack pointer, the lowest since,
     \\                       and the words between them.
+    \\      --sprites        After the halt or the step limit of a run with
+    \\                       --step-time, print the most columns that the
+    \\                       sprites with a width had on a row, and the first
+    \\                       row and frame that had them. Not with --link.
     \\      --no-cycle-counter  Make 0xFFFFFF40, 0xFFFFFF41, 0xFFFFFF44-
     \\                       0xFFFFFF49, the random numbers at 0xFFFFFF52,
     \\                       and the frame counter at 0xFFFFFF10 ordinary
@@ -175,6 +179,7 @@ const Options = struct {
     keys_file: []const u8 = "",
     /// The directory of --frames, or "" for none.
     frames_dir: []const u8 = "",
+    sprites: bool = false,
     /// The PNG file of --snap, or "" for none.
     snap: []const u8 = "",
     /// The WAV file of the sound's samples, or "" for none.
@@ -524,6 +529,8 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
             speed_given = true;
         } else if (std.mem.eql(u8, arg, "--stack")) {
             opts.stack = true;
+        } else if (std.mem.eql(u8, arg, "--sprites")) {
+            opts.sprites = true;
         } else if (std.mem.eql(u8, arg, "--no-cycle-counter")) {
             opts.cycle_counter = false;
         } else if (std.mem.eql(u8, arg, "--no-fpu")) {
@@ -563,6 +570,8 @@ fn parseArgs(arena: std.mem.Allocator, args: []const [:0]const u8) !Options {
     if (opts.keys_file.len != 0 and opts.link != null) return fail("--keys cannot be given with --link", .{});
     if (opts.frames_dir.len != 0 and (opts.link != null or opts.window)) return fail("--frames cannot be given with --link or --window", .{});
     if (opts.frames_dir.len != 0 and !opts.step_time) return fail("--frames needs --step-time", .{});
+    if (opts.sprites and opts.link != null) return fail("--sprites cannot be given with --link", .{});
+    if (opts.sprites and !opts.step_time) return fail("--sprites needs --step-time", .{});
     if (opts.snap.len != 0 and (opts.link != null or opts.window)) return fail("--snap cannot be given with --link or --window", .{});
     if ((opts.eth_udp == null) != (opts.eth_peer == null)) return fail("--eth-udp and --eth-peer go together", .{});
     if (opts.window and !build_options.window) return fail("--window needs a build with -Dwindow (emulator/README.md)", .{});
@@ -860,6 +869,37 @@ const FramesDir = struct {
     }
 };
 
+/// The count of --sprites: the most columns that the sprites with a width
+/// had on a row (doc/DEVICES.md §13.2), and the first row and frame that
+/// had them, over the frames of a run with --step-time. The sprites of
+/// frame N are those at the step where the frame counter counts from N to
+/// N + 1, as in `FramesDir`.
+const SpriteColumns = struct {
+    size: frame.Size,
+    /// The frames looked at.
+    frames: u64 = 0,
+    most: frame.RowColumns = .{},
+    frame: u64 = 0,
+
+    /// Look at the frames that the counter has counted since the last
+    /// call, which all have the sprites as they are now.
+    fn catchUp(self: *SpriteColumns, cpu: *const Cpu) void {
+        const now = cpu.stepFrames();
+        if (now == self.frames) return;
+        const most = frame.mostColumns(cpu, @intCast(self.size.hires_rows));
+        if (most.columns > self.most.columns) {
+            self.most = most;
+            self.frame = self.frames;
+        }
+        self.frames = now;
+    }
+
+    fn print(self: *const SpriteColumns, out: *std.Io.Writer) !void {
+        if (self.most.columns == 0) return out.writeAll("Sprites: no sprite had a width\n");
+        try out.print("Sprites: {d} columns on row {d} of frame {d}\n", .{ self.most.columns, self.most.row, self.frame });
+    }
+};
+
 /// The host's side of the Ethernet frames (doc/DEVICES.md §7): the file of
 /// --eth-out, and the UDP socket of --eth-udp with its peer.
 const EthHost = struct {
@@ -1034,6 +1074,8 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     cpu.mem.screen_mode_word = opts.screen_mode_word;
     // Before the files below, which may lie in its directory.
     const frames: ?*FramesDir = if (opts.frames_dir.len != 0) try FramesDir.open(arena, io, opts) else null;
+    var sprite_columns: SpriteColumns = .{ .size = opts.screen_size };
+    const sprites: ?*SpriteColumns = if (opts.sprites) &sprite_columns else null;
     const wav: ?*WavFile = if (opts.wav.len != 0) try WavFile.open(arena, io, opts.wav, opm.sample_rate) else null;
     if (wav) |f| cpu.sound.sink = .{ .ctx = f, .put_fn = WavFile.put };
     const pcm_wav: ?*WavFile = if (opts.pcm_wav.len != 0) try WavFile.open(arena, io, opts.pcm_wav, pcm.max_rate) else null;
@@ -1072,7 +1114,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     in_r = InterruptibleReader.init(in_file.handle, &in_buf);
     catchSignals();
     if (comptime build_options.window) {
-        if (opts.window) return runWindow(arena, io, out, opts, syms, &cpu, if (opts.input_given) &in_r.interface else null, eth_host, if (schedule) |*s| s else null);
+        if (opts.window) return runWindow(arena, io, out, opts, syms, &cpu, if (opts.input_given) &in_r.interface else null, eth_host, if (schedule) |*s| s else null, sprites);
     }
     cpu.input = .fromReader(&in_r.interface);
     // A step is one instruction, or a wait step of a skip of `TIME_SKIP`
@@ -1097,11 +1139,12 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
         }
         if (schedule) |*s| applyKeys(&cpu, s);
         if (frames) |f| try f.catchUp(arena, &cpu);
-        // The keys and the frames are looked at before each step. Without
-        // them, the steps up to the next look at the socket are one call,
-        // which returns early at a skip.
+        if (sprites) |s| s.catchUp(&cpu);
+        // The keys, the frames, and the sprites are looked at before each
+        // step. Without them, the steps up to the next look at the socket
+        // are one call, which returns early at a skip.
         const to_check = eth_check_mask + 1 - (turns & eth_check_mask);
-        const batch = if (schedule != null or frames != null) 1 else @min(opts.max_steps - steps, to_check);
+        const batch = if (schedule != null or frames != null or sprites != null) 1 else @min(opts.max_steps - steps, to_check);
         const n = try cpu.run(batch);
         steps += n;
         turns += n;
@@ -1115,8 +1158,9 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
     }
     try finishWav(&cpu, .{ wav, pcm_wav });
     if (frames) |f| try f.catchUp(arena, &cpu);
+    if (sprites) |s| s.catchUp(&cpu);
     if (snap) |f| try f.write(arena, &cpu, opts);
-    return report(out, opts, syms, &cpu, steps, stop);
+    return report(out, opts, syms, &cpu, steps, stop, sprites);
 }
 
 /// Apply the events of --keys whose frame the frame counter of --step-time
@@ -1416,7 +1460,7 @@ fn windowOpen(win: *Window, cpu: *Cpu, opts: Options, wait_ms: u32, steps: u64) 
 /// `file`, if given, then the keys. After the halt or the step limit, the
 /// report is printed, and the window stays until it is closed. Closing it
 /// before ends the run.
-fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Options, syms: []const Symbol, cpu: *Cpu, file: ?*std.Io.Reader, eth_host: *EthHost, schedule: ?*keys_.Schedule) !u8 {
+fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Options, syms: []const Symbol, cpu: *Cpu, file: ?*std.Io.Reader, eth_host: *EthHost, schedule: ?*keys_.Schedule, sprites: ?*SpriteColumns) !u8 {
     var win: Window = undefined;
     win.open(arena, opts.invert_fg, opts.screen_size, file) catch return error.Load;
     defer win.close(arena);
@@ -1454,12 +1498,13 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
                 steps += k;
                 continue;
             }
-            // The keys are looked at before each step. Without them, the
-            // steps up to an idle read, a wait at a full FIFO, or the
-            // chunk's end, are one call.
+            // The keys and the sprites are looked at before each step.
+            // Without them, the steps up to an idle read, a wait at a full
+            // FIFO, or the chunk's end, are one call.
             if (schedule) |s| applyKeys(cpu, s);
+            if (sprites) |s| s.catchUp(cpu);
             const waits = cpu.waits;
-            steps += try cpu.run(if (schedule != null) 1 else @min(end - steps, budget));
+            steps += try cpu.run(if (schedule != null or sprites != null) 1 else @min(end - steps, budget));
             if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(pacedSteps(cpu, steps), nowNs(io));
             wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);
             if (wait_ms != 0) break;
@@ -1479,7 +1524,8 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
     // stdout is the same on every host.
     const ended_ns = nowNs(io);
     if (kept.restart(&pacer, pacedSteps(cpu, steps), ended_ns)) win.setTitle(null);
-    const status = try report(out, opts, syms, cpu, steps, if (closed) .closed else .ran);
+    if (sprites) |s| s.catchUp(cpu);
+    const status = try report(out, opts, syms, cpu, steps, if (closed) .closed else .ran, sprites);
     try out.flush();
     if (keptOfRun(&pacer, pacedSteps(cpu, steps), began_ns, ended_ns)) |percent| {
         std.debug.print("niceemu: the run kept {d} % of --speed\n", .{percent});
@@ -1493,7 +1539,7 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
 
 /// Print why the run stopped, the registers, the dumps, and the screen, and
 /// return the exit status.
-fn report(out: *std.Io.Writer, opts: Options, syms: []const Symbol, cpu: *Cpu, steps: u64, stop: Stop) !u8 {
+fn report(out: *std.Io.Writer, opts: Options, syms: []const Symbol, cpu: *Cpu, steps: u64, stop: Stop, sprites: ?*const SpriteColumns) !u8 {
     // After a halt, PC is the address after the halting instruction.
     if (stop == .closed) {
         try out.print("Stopped when the window was closed after {d} steps, PC={x:0>8}\n", .{ steps, cpu.regs[15] });
@@ -1505,6 +1551,7 @@ fn report(out: *std.Io.Writer, opts: Options, syms: []const Symbol, cpu: *Cpu, s
     if (syms.len != 0 and !(cpu.halted() and cpu.halt_reason == .halt)) try printWhere(out, cpu, syms);
     try printRegisters(out, cpu);
     if (opts.stack) try printStack(out, cpu);
+    if (sprites) |s| try s.print(out);
     for (opts.dumps) |d| try printMemory(out, cpu, d);
     if (opts.screen) try printScreen(out, cpu, opts.screen_base, opts.screen_size, opts.color, opts.invert_fg);
 
@@ -1606,7 +1653,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
         if (!link.running()) {
             clock.stop();
             if (link.halted() and !reported) {
-                _ = try report(out, opts, syms, cpu, steps, .ran);
+                _ = try report(out, opts, syms, cpu, steps, .ran, null);
                 link.notifyHalt();
                 reported = true;
             }

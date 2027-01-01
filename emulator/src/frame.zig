@@ -129,6 +129,62 @@ pub const Sprites = struct {
     }
 };
 
+/// How a sprite shows the columns of its image, or its rows, by its
+/// control word (doc/DEVICES.md §13.2).
+const Axis = struct {
+    /// The columns or rows of the grid that it covers: its width or
+    /// height, or 32, or 64 when it is magnified.
+    extent: u32,
+    mirror: bool,
+
+    fn columns(ctl: u32) Axis {
+        return of(ctl >> cpu_.sprite_width_shift, ctl & cpu_.sprite_magnify_x != 0, ctl & cpu_.sprite_mirror_x != 0);
+    }
+
+    fn rows(ctl: u32) Axis {
+        return of(ctl >> cpu_.sprite_height_shift, ctl & cpu_.sprite_magnify_y != 0, ctl & cpu_.sprite_mirror_y != 0);
+    }
+
+    fn of(field: u32, magnify: bool, mirror: bool) Axis {
+        const size = field & 0x7F;
+        return .{ .extent = if (size != 0) size else if (magnify) 2 * sprite_size else sprite_size, .mirror = mirror };
+    }
+
+    /// The column or row of the image that column or row `k` shows.
+    fn at(self: Axis, k: u32) u32 {
+        const j = if (self.mirror) self.extent - 1 - k else k;
+        return j * sprite_size / self.extent;
+    }
+};
+
+/// The most columns that the sprites with a width cover on a row of the
+/// grid, and the first row that has them (doc/DEVICES.md §13.2).
+pub const RowColumns = struct { columns: u32 = 0, row: u32 = 0 };
+
+/// The `RowColumns` of the sprites that `cpu` shows now, on a grid of
+/// `grid_rows` rows. A sprite counts with its whole width, also where part
+/// of it is off the grid.
+pub fn mostColumns(cpu: *const Cpu, grid_rows: u32) RowColumns {
+    if (!cpu_.spritesShown(cpu.peek(cpu_.screen_mode))) return .{};
+    var regs: [cpu_.sprite_regs_words]u32 = undefined;
+    cpu.mem.peekWords(cpu_.sprites, &regs);
+    var sums: [hires_rows]u32 = @splat(0);
+    for (0..cpu_.sprite_count) |n| {
+        const ctl = regs[2 * n + 1];
+        const w = ctl >> cpu_.sprite_width_shift & 0x7F;
+        if (ctl & cpu_.sprite_show == 0 or w == 0) continue;
+        const y0: i32 = @as(i16, @bitCast(@as(u16, @truncate(regs[2 * n] >> 16))));
+        const end = y0 + @as(i32, @intCast(Axis.rows(ctl).extent));
+        var y = @max(y0, 0);
+        while (y < @min(end, @as(i32, @intCast(grid_rows)))) : (y += 1) sums[@intCast(y)] += w;
+    }
+    var most: RowColumns = .{};
+    for (sums[0..grid_rows], 0..) |sum, y| {
+        if (sum > most.columns) most = .{ .columns = sum, .row = @intCast(y) };
+    }
+    return most;
+}
+
 /// A color as 8-bit R, G, and B.
 pub const Rgb = [3]u8;
 
@@ -405,8 +461,9 @@ pub const Frame = struct {
     /// as many rows of the grid. Sprite 127 is drawn first, so that a
     /// lower number is in front, and a pixel of value 0 is
     /// transparent (doc/DEVICES.md §13). A sprite mirrored shows its
-    /// bitmap's columns or rows the other way, and one magnified covers 2
-    /// columns or rows of the grid with each pixel. Where a sprite with
+    /// bitmap's columns or rows the other way, one magnified covers 2
+    /// columns or rows of the grid with each pixel, and one with a width or
+    /// a height covers as many. Where a sprite with
     /// the bit behind covers a pixel of the foreground, the frame's pixel
     /// is drawn again, so that it hides the sprites behind too.
     pub fn drawSprites(self: *Frame, changed: bool, sp: ?*const Sprites, lines: usize) bool {
@@ -429,17 +486,17 @@ pub const Frame = struct {
             const pos = s.regs[2 * n];
             const x0: i32 = @as(i16, @bitCast(@as(u16, @truncate(pos))));
             const y0: i32 = @as(i16, @bitCast(@as(u16, @truncate(pos >> 16))));
-            const mx: usize = if (ctl & cpu_.sprite_magnify_x != 0) 2 else 1;
-            const my: usize = if (ctl & cpu_.sprite_magnify_y != 0) 2 else 1;
+            const across = Axis.columns(ctl);
+            const down = Axis.rows(ctl);
             const behind = ctl & cpu_.sprite_behind != 0;
-            for (0..sprite_size * my) |h| {
+            for (0..down.extent) |h| {
                 const gy = y0 + @as(i32, @intCast(h));
                 if (gy < 0 or gy >= grid_rows) continue;
-                const r = if (ctl & cpu_.sprite_mirror_y != 0) sprite_size - 1 - h / my else h / my;
-                for (0..sprite_size * mx) |g| {
+                const r = down.at(@intCast(h));
+                for (0..across.extent) |g| {
                     const gx = x0 + @as(i32, @intCast(g));
                     if (gx < 0 or gx >= sprite_cols) continue;
-                    const c = if (ctl & cpu_.sprite_mirror_x != 0) sprite_size - 1 - g / mx else g / mx;
+                    const c = across.at(@intCast(g));
                     const p = pixel(s.color(n, r, c) orelse continue);
                     const px: usize = @intCast(gx * sprite_block);
                     const py: usize = @intCast(gy * sprite_block);
@@ -1379,6 +1436,161 @@ test "a sprite is mirrored and magnified by the bits of its control word (DEVICE
     try testing.expectEqual(black, shownAt(&f, 924, 138));
     try testing.expectEqual(black, shownAt(&f, 920, 130));
     try testing.expectEqual(black, shownAt(&f, 800, 10));
+}
+
+/// The rule of doc/DEVICES.md §13.2 without a division: the column of the
+/// image that column `k` of a sprite of `size` columns shows is the last
+/// one that starts at or before k, where column c starts at c * size / 32.
+fn sizedColumn(size: u32, k: u32, mirror: bool) u32 {
+    const j = if (mirror) size - 1 - k else k;
+    var c: u32 = 0;
+    while (c < 31 and (c + 1) * size <= 32 * j) c += 1;
+    return c;
+}
+
+test "a sprite has every width and height, mirrored or not (DEVICES §13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    const px: [pixels]u32 = @splat(0);
+    _ = f.drawPixels(&px);
+    const sp = try testing.allocator.create(Sprites);
+    defer testing.allocator.destroy(sp);
+    sp.* = std.mem.zeroes(Sprites);
+    // The image of bitmaps 2 and 3, 8 bits a pixel, has the value c + 1 in
+    // column c of row 0, and r + 33 in column 0 of row r, 1 to 31. The
+    // color of value v is v.
+    for (&sp.colors, 0..) |*c, v| c.* = @intCast(v);
+    for (0..32) |c| sp.bitmaps[256 + c / 4] |= @as(u32, @intCast(c + 1)) << @intCast(8 * (c % 4));
+    for (1..32) |r| sp.bitmaps[256 + 8 * r] = @intCast(r + 33);
+    const show = cpu_.sprite_show | cpu_.sprite_8bit | 2;
+    // Magnify does nothing where a size is given, so half of the cases
+    // have it.
+    for (1..128) |size_| {
+        const size: u32 = @intCast(size_);
+        for ([_]bool{ false, true }) |mirror| {
+            const magnify = size % 2 == 0;
+            // A width, at (100, 50): row 50 shows row 0 of the image.
+            sp.regs[0] = 50 << 16 | 100;
+            sp.regs[1] = show | size << 14;
+            if (mirror) sp.regs[1] |= cpu_.sprite_mirror_x;
+            if (magnify) sp.regs[1] |= cpu_.sprite_magnify_x;
+            _ = f.drawSprites(true, sp, height);
+            for (0..size) |k| {
+                const want = 0xFF00_0000 | (sizedColumn(size, @intCast(k), mirror) + 1);
+                try testing.expectEqual(want, shownAt(&f, 2 * (100 + k), 100));
+                try testing.expectEqual(want, shownAt(&f, 2 * (100 + k) + 1, 101));
+            }
+            try testing.expectEqual(black, shownAt(&f, 199, 100));
+            try testing.expectEqual(black, shownAt(&f, 2 * (100 + size), 100));
+            // 32 rows, as without a width: row 31 is at y = 162, and its
+            // column 0 is at the one end or the other.
+            const x0 = 2 * (100 + if (mirror) size - 1 else 0);
+            try testing.expectEqual(0xFF00_0000 | 64, shownAt(&f, x0, 163));
+            try testing.expectEqual(black, shownAt(&f, x0, 164));
+            // A height: column 100 shows column 0 of the image, whose row 0
+            // has the value 1.
+            sp.regs[1] = show | size << 21;
+            if (mirror) sp.regs[1] |= cpu_.sprite_mirror_y;
+            if (magnify) sp.regs[1] |= cpu_.sprite_magnify_y;
+            _ = f.drawSprites(true, sp, height);
+            for (0..size) |k| {
+                const r = sizedColumn(size, @intCast(k), mirror);
+                const want = 0xFF00_0000 | (if (r == 0) 1 else r + 33);
+                try testing.expectEqual(want, shownAt(&f, 200, 2 * (50 + k)));
+                try testing.expectEqual(want, shownAt(&f, 201, 2 * (50 + k) + 1));
+            }
+            try testing.expectEqual(black, shownAt(&f, 200, 99));
+            try testing.expectEqual(black, shownAt(&f, 200, 2 * (50 + size)));
+            // And 32 columns.
+            const y0 = 2 * (50 + if (mirror) size - 1 else 0);
+            try testing.expectEqual(0xFF00_0000 | 32, shownAt(&f, 263, y0));
+            try testing.expectEqual(black, shownAt(&f, 264, y0));
+        }
+    }
+    // The 31 - c of a sprite without a width is the rule for 32 and 64.
+    for (0..32) |k| try testing.expectEqual(31 - k, sizedColumn(32, @intCast(k), true));
+    for (0..64) |k| try testing.expectEqual(31 - k / 2, sizedColumn(64, @intCast(k), true));
+}
+
+test "magnify counts in the dimension without a size (DEVICES §13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    const px: [pixels]u32 = @splat(0);
+    _ = f.drawPixels(&px);
+    const sp = try testing.allocator.create(Sprites);
+    defer testing.allocator.destroy(sp);
+    sp.* = std.mem.zeroes(Sprites);
+    for (sp.bitmaps[0..128]) |*w| w.* = 0x1111_1111;
+    sp.palettes[1] = 0x00FF_0000;
+    sp.palettes[16 + 1] = 0x0000_FF00;
+    const both = cpu_.sprite_show | cpu_.sprite_magnify_x | cpu_.sprite_magnify_y;
+    // Sprite 0 at (100, 50), magnified with a height of 127: 64 columns.
+    sp.regs[0] = 50 << 16 | 100;
+    sp.regs[1] = both | 127 << 21;
+    // Sprite 1 at (300, 390), magnified with a width of 3: 64 rows, of
+    // which 10 are on the grid of -2004.
+    sp.regs[2] = 390 << 16 | 300;
+    sp.regs[3] = both | 3 << 14;
+    try testing.expect(f.drawSprites(true, sp, height));
+    try testing.expectEqual(red, shownAt(&f, 200, 100));
+    try testing.expectEqual(red, shownAt(&f, 2 * 163 + 1, 2 * 176 + 1));
+    try testing.expectEqual(black, shownAt(&f, 2 * 164, 100));
+    try testing.expectEqual(black, shownAt(&f, 200, 2 * 177));
+    try testing.expectEqual(green, shownAt(&f, 2 * 302 + 1, 2 * 453 + 1));
+    try testing.expectEqual(black, shownAt(&f, 2 * 303, 780));
+    try testing.expectEqual(black, shownAt(&f, 600, 2 * 454));
+    try testing.expect(f.drawSprites(true, sp, size_2004.height()));
+    try testing.expectEqual(green, shownAt(&f, 600, 799));
+    try testing.expectEqual(black, shownAt(&f, 600, 800));
+}
+
+test "mostColumns sums the widths of the sprites on a row (DEVICES §13)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    const regs = cpu_.sprites;
+    const show = cpu_.sprite_show;
+    try cpu.write(cpu_.screen_mode, cpu_.mode_sprites);
+    try testing.expectEqual(RowColumns{}, mostColumns(&cpu, 512));
+    // A height alone, and magnify x, are no width.
+    try cpu.write(regs, 100 << 16);
+    try cpu.write(regs + 1, show | 127 << 21 | cpu_.sprite_magnify_x);
+    try testing.expectEqual(RowColumns{}, mostColumns(&cpu, 512));
+    // Sprite 1: 100 columns on rows 100 to 131. Sprite 2: 27 on rows 131
+    // to 194, magnified in y. Sprite 127: 1, off the left edge, on rows 190
+    // to 199, by its height.
+    try cpu.write(regs + 2, 100 << 16);
+    try cpu.write(regs + 3, show | 100 << 14);
+    try testing.expectEqual(RowColumns{ .columns = 100, .row = 100 }, mostColumns(&cpu, 512));
+    try cpu.write(regs + 4, 131 << 16 | 630);
+    try cpu.write(regs + 5, show | 27 << 14 | cpu_.sprite_magnify_y);
+    try testing.expectEqual(RowColumns{ .columns = 127, .row = 131 }, mostColumns(&cpu, 512));
+    try cpu.write(regs + 3, 100 << 14); // no longer shown
+    try cpu.write(regs + 254, 190 << 16 | 0x8000);
+    try cpu.write(regs + 255, show | 1 << 14 | 10 << 21);
+    try testing.expectEqual(RowColumns{ .columns = 28, .row = 190 }, mostColumns(&cpu, 512));
+    // A sprite partly above the grid or below it counts on the rows that
+    // are on it: with -2004 those to 399.
+    try cpu.write(regs + 5, 0);
+    try cpu.write(regs + 255, 0);
+    try cpu.write(regs + 2, 0xFFE1_0000); // y = -31
+    try cpu.write(regs + 3, show | 127 << 14);
+    try testing.expectEqual(RowColumns{ .columns = 127, .row = 0 }, mostColumns(&cpu, 512));
+    try cpu.write(regs + 2, 0xFFE0_0000); // y = -32
+    try testing.expectEqual(RowColumns{}, mostColumns(&cpu, 512));
+    try cpu.write(regs + 2, 399 << 16);
+    try testing.expectEqual(RowColumns{ .columns = 127, .row = 399 }, mostColumns(&cpu, 400));
+    try cpu.write(regs + 2, 400 << 16);
+    try testing.expectEqual(RowColumns{}, mostColumns(&cpu, 400));
+    try testing.expectEqual(RowColumns{ .columns = 127, .row = 400 }, mostColumns(&cpu, 512));
+    // All 128 sprites of 127 columns on one row.
+    for (0..128) |n| {
+        try cpu.write(regs + @as(u32, @intCast(2 * n)), 511 << 16);
+        try cpu.write(regs + @as(u32, @intCast(2 * n + 1)), show | 127 << 14);
+    }
+    try testing.expectEqual(RowColumns{ .columns = 128 * 127, .row = 511 }, mostColumns(&cpu, 512));
+    // Without the sprites in the mode word, none is shown.
+    try cpu.write(cpu_.screen_mode, cpu_.mode_hires);
+    try testing.expectEqual(RowColumns{}, mostColumns(&cpu, 512));
 }
 
 test "a magnified sprite at the edges of the grid is cut there (DEVICES §13)" {

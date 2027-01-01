@@ -96,7 +96,9 @@ ISA, the devices, the cores, the assembler, and the debug link, version
   fell more than 100 ms behind in it, and `niceemu` again if not. At
   the end of a run that fell behind so, and made less than 99 % of the
   steps of its time, niceemu prints `niceemu: the run kept P % of
-  --speed` on stderr (#263).
+  --speed` on stderr (#263). A run whose writes wait in the host's time
+  at a full FIFO of the sound or of its sample player is not behind for
+  that.
 - The report, the trace, the counters, and the steps of every run are
   as they were.
 

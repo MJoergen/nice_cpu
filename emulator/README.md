@@ -288,6 +288,15 @@ its time at the rate, niceemu prints one line on stderr, after the
 report: `niceemu: the run kept P % of --speed`. The report is the same
 as on a host that keeps the rate.
 
+Without `--step-time`, a write to a full FIFO of the sound or of its
+sample player waits in the host's time, until a sample takes a write
+from the FIFO (DEVICES.md §12.3, §12.7). The samples are the host's
+clock, so at the end of such a wait the program is where it would be on
+a host of any speed. A run that is behind its rate then goes on from
+there, whether by more than the 100 ms or by less, and has not fallen
+behind: the time it was behind by is left out of what the title and the
+line on stderr say.
+
 At the halt, or at the step limit, niceemu prints the report as without
 the window, and the window stays, with the last screen, until it is
 closed. Then niceemu exits with the status of the halt. Closing the window
@@ -344,7 +353,8 @@ sleeps, that one that reads `TIME_LO` between pieces of work does not,
 that the frame counter counts the redraws, and each 16667 steps with
 `--step-time`, and that a loop on it sleeps, that a long skip with
 `--speed` goes a chunk at a time, that a run at a speed that no host
-keeps says on stderr what it kept, that
+keeps says on stderr what it kept, that a run whose writes wait at the
+full FIFO of the sample player says nothing there, that
 each of the three signals ends a run with no report, and what happens
 without a display. The close of the window, before the halt, after it, and
 with `--link`, it checks through a hook of niceemu for the test, as the

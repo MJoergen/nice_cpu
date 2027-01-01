@@ -1180,6 +1180,10 @@ const Pacer = struct {
     /// pace started again: the host was too slow for the speed then, and
     /// the steps not made in time are not made up.
     behind: u64 = 0,
+    /// The time that the pace left out, as the run was behind by it when
+    /// a step had waited in the host's time (`caughtUp`): no host would
+    /// have made more steps in it.
+    waited_ns: u64 = 0,
 
     /// A run that falls further behind than this starts the pace again
     /// rather than catch up in a burst.
@@ -1191,20 +1195,46 @@ const Pacer = struct {
         self.start_steps = steps;
     }
 
+    /// The time from `start_ns` at which `steps` steps are due.
+    fn due(self: *const Pacer, steps: u64) i96 {
+        return @intCast(@as(u128, steps - self.start_steps) * std.time.ns_per_s / self.speed);
+    }
+
+    /// A step has just waited, until `now_ns`, for a sample of the host's
+    /// time to take a write from a full FIFO (doc/DEVICES.md §12.3,
+    /// §12.7). The samples are the host's clock, so the program is where
+    /// it would be on a host of any speed: if the run is behind the pace,
+    /// the pace goes on from here, and the time is not the host's fault.
+    /// A run ahead of the pace still waits for it.
+    fn caughtUp(self: *Pacer, steps: u64, now_ns: i96) void {
+        if (self.speed == 0) return;
+        const late = now_ns - self.start_ns - self.due(steps);
+        if (late <= 0) return;
+        self.start_ns += late;
+        self.waited_ns += @intCast(late);
+    }
+
     /// The ms to wait now, after `steps` steps, at the time `now_ns`.
     fn wait(self: *Pacer, steps: u64, now_ns: i96) u32 {
         if (self.speed == 0) return 0;
-        const due: i96 = @intCast(@as(u128, steps - self.start_steps) * std.time.ns_per_s / self.speed);
+        const due_ns = self.due(steps);
         const elapsed = now_ns - self.start_ns;
-        if (elapsed > due + slack_ns) {
+        if (elapsed > due_ns + slack_ns) {
             self.restart(steps, now_ns);
             self.behind += 1;
             return 0;
         }
-        if (due <= elapsed) return 0;
-        return @intCast(@divFloor(due - elapsed, std.time.ns_per_ms));
+        if (due_ns <= elapsed) return 0;
+        return @intCast(@divFloor(due_ns - elapsed, std.time.ns_per_ms));
     }
 };
+
+/// The nanoseconds from `from_ns` to `to_ns` without `waited_ns` of them,
+/// which a pacer left out, and 0 at least: the time left out may be of a
+/// pace that started before `from_ns`.
+fn pacedNs(from_ns: i96, to_ns: i96, waited_ns: u64) u64 {
+    return @intCast(@max(0, to_ns - from_ns - waited_ns));
+}
 
 /// The share of `speed` steps a second that `steps` steps in `ns`
 /// nanoseconds are, in percent, rounded down, and 100 at most.
@@ -1219,12 +1249,14 @@ fn percentKept(steps: u64, speed: u64, ns: u64) u8 {
 /// takes the share of the speed that the run kept in that second, in
 /// percent, if the pacer started the pace again in it, and nothing if
 /// not: a run that is behind by less than the pacer's slack catches up,
-/// and keeps its speed.
+/// and keeps its speed. The time that the pacer left out is none in which
+/// steps were due.
 const Kept = struct {
-    /// The time, the steps, and the pacer's count at the last look.
+    /// The time, the steps, and the pacer's counts at the last look.
     at_ns: i96,
     at_steps: u64 = 0,
     at_behind: u64 = 0,
+    at_waited: u64 = 0,
     /// The percent for the title, 99 at most, or null for none.
     shown: ?u8 = null,
 
@@ -1235,13 +1267,15 @@ const Kept = struct {
     fn look(self: *Kept, pacer: *const Pacer, steps: u64, now_ns: i96) bool {
         if (pacer.speed == 0 or now_ns - self.at_ns < period_ns) return false;
         const was = self.shown;
+        const ns = pacedNs(self.at_ns, now_ns, pacer.waited_ns - self.at_waited);
         self.shown = if (pacer.behind == self.at_behind)
             null
         else
-            @min(99, percentKept(steps - self.at_steps, pacer.speed, @intCast(now_ns - self.at_ns)));
+            @min(99, percentKept(steps - self.at_steps, pacer.speed, ns));
         self.at_ns = now_ns;
         self.at_steps = steps;
         self.at_behind = pacer.behind;
+        self.at_waited = pacer.waited_ns;
         return self.shown != was;
     }
 
@@ -1250,18 +1284,19 @@ const Kept = struct {
     /// whether `shown` changed.
     fn restart(self: *Kept, pacer: *const Pacer, steps: u64, now_ns: i96) bool {
         const was = self.shown;
-        self.* = .{ .at_ns = now_ns, .at_steps = steps, .at_behind = pacer.behind };
+        self.* = .{ .at_ns = now_ns, .at_steps = steps, .at_behind = pacer.behind, .at_waited = pacer.waited_ns };
         return was != null;
     }
 };
 
 /// What a run with the window says on stderr at its end, when it did not
-/// keep the speed of --speed: the percent of it that its `steps` steps in
-/// `ns` nanoseconds are, if the pacer started the pace again at least once
-/// and they are less than 99. Null for a run that kept its speed.
-fn keptOfRun(pacer: *const Pacer, steps: u64, ns: u64) ?u8 {
+/// keep the speed of --speed: the percent of it that its `steps` steps
+/// are in the nanoseconds from `from_ns` to `to_ns` that the pacer did not
+/// leave out, if the pacer started the pace again at least once and they
+/// are less than 99. Null for a run that kept its speed.
+fn keptOfRun(pacer: *const Pacer, steps: u64, from_ns: i96, to_ns: i96) ?u8 {
     if (pacer.behind == 0) return null;
-    const percent = percentKept(steps, pacer.speed, ns);
+    const percent = percentKept(steps, pacer.speed, pacedNs(from_ns, to_ns, pacer.waited_ns));
     return if (percent < 99) percent else null;
 }
 
@@ -1396,10 +1431,12 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
                 continue;
             }
             // The keys are looked at before each step. Without them, the
-            // steps up to an idle read, or to the chunk's end, are one
-            // call.
+            // steps up to an idle read, a wait at a full FIFO, or the
+            // chunk's end, are one call.
             if (schedule) |s| applyKeys(cpu, s);
+            const waits = cpu.waits;
             steps += try cpu.run(if (schedule != null) 1 else end - steps);
+            if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(steps, nowNs(io));
             wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);
             if (wait_ms != 0) break;
         }
@@ -1420,7 +1457,7 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
     if (kept.restart(&pacer, steps, ended_ns)) win.setTitle(null);
     const status = try report(out, opts, syms, cpu, steps, if (closed) .closed else .ran);
     try out.flush();
-    if (keptOfRun(&pacer, steps, @intCast(ended_ns - began_ns))) |percent| {
+    if (keptOfRun(&pacer, steps, began_ns, ended_ns)) |percent| {
         std.debug.print("niceemu: the run kept {d} % of --speed\n", .{percent});
     }
     while (!closed and windowOpen(&win, cpu, opts, 100, steps)) {
@@ -1577,6 +1614,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
                 link.pause();
                 break;
             }
+            const waits = cpu.waits;
             // The wait steps of a skip at once. A single step of the link
             // runs the rest of a skip, and the step after it.
             {
@@ -1591,15 +1629,16 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
                 }
             }
             // With nothing for the link to do between two steps, the
-            // steps up to an idle read, or to the chunk's end, are one
-            // call, as in `run`: no read stops a step, and no breakpoint,
-            // watchpoint, or single step asks for a look after each. The
-            // host changes these only when the link is served, between
-            // two chunks.
+            // steps up to an idle read, a wait at a full FIFO, or the
+            // chunk's end, are one call, as in `run`: no read stops a
+            // step, and no breakpoint, watchpoint, or single step asks for
+            // a look after each. The host changes these only when the link
+            // is served, between two chunks.
             if (no_wait and link.break_en == 0 and cpu.watch.en == 0 and !link.step_due) {
                 const k = try cpu.run(@min(chunk - n, opts.max_steps - steps));
                 steps += k;
                 n += k;
+                if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(steps, nowNs(io));
                 link.after_go = false;
                 wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);
                 if (wait_ms != 0) break;
@@ -1623,6 +1662,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
             }
             steps += 1;
             n += 1;
+            if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(steps, nowNs(io));
             // A step that hit a watchpoint stops the processor before
             // anything else, unless it halted, or the step limit, a halt,
             // comes now (DEBUG.md §6).
@@ -1951,14 +1991,93 @@ test "a run says what it kept of its speed if it fell behind and lost a hundredt
     const s = std.time.ns_per_s;
     var p: Pacer = .{ .speed = 1000, .start_ns = 0 };
     // Never further behind than the slack, as a short run can be: nothing.
-    try expectEqual(null, keptOfRun(&p, 50, s / 10));
+    try expectEqual(null, keptOfRun(&p, 50, 0, s / 10));
     p.behind = 1;
-    try expectEqual(50, keptOfRun(&p, 50, s / 10));
-    try expectEqual(53, keptOfRun(&p, 530, s));
-    try expectEqual(0, keptOfRun(&p, 0, s));
-    try expectEqual(98, keptOfRun(&p, 989, s));
-    try expectEqual(null, keptOfRun(&p, 990, s));
-    try expectEqual(null, keptOfRun(&p, 1000, s));
+    try expectEqual(50, keptOfRun(&p, 50, 0, s / 10));
+    try expectEqual(53, keptOfRun(&p, 530, 0, s));
+    try expectEqual(0, keptOfRun(&p, 0, 0, s));
+    try expectEqual(98, keptOfRun(&p, 989, 0, s));
+    try expectEqual(null, keptOfRun(&p, 990, 0, s));
+    try expectEqual(null, keptOfRun(&p, 1000, 0, s));
+    // The time counts from the run's start.
+    try expectEqual(53, keptOfRun(&p, 530, 7 * s, 8 * s));
+    // The time that the pacer left out is none of the run's: 530 steps
+    // in 2 s, half of it left out, and 990 in 3 s with 2 s left out.
+    p.waited_ns = s;
+    try expectEqual(53, keptOfRun(&p, 530, 0, 2 * s));
+    p.waited_ns = 2 * s;
+    try expectEqual(null, keptOfRun(&p, 990, 0, 3 * s));
+}
+
+test "a wait in the host's time at a full FIFO catches the pace up, and leaves a run ahead of it alone" {
+    const expect = std.testing.expect;
+    const expectEqual = std.testing.expectEqual;
+    const ms = std.time.ns_per_ms;
+    const s = std.time.ns_per_s;
+    // 1000000 steps a second. 2000 steps are due at 2 ms. A step of them
+    // that waited until 90 ms leaves the run 88 ms behind: the pace goes
+    // on from there, with the 88 ms left out, and not as one that the
+    // host was too slow for.
+    var p: Pacer = .{ .speed = 1_000_000, .start_ns = 0 };
+    p.caughtUp(2000, 90 * ms);
+    try expectEqual(88 * ms, p.start_ns);
+    try expectEqual(0, p.start_steps);
+    try expectEqual(88 * ms, p.waited_ns);
+    try expectEqual(0, p.behind);
+    try expectEqual(0, p.wait(2000, 90 * ms));
+    try expectEqual(1, p.wait(3000, 90 * ms));
+    // So a run of such waits, 300 ms in all, is never behind, where the
+    // same steps without the waits are.
+    var q: Pacer = .{ .speed = 1_000_000, .start_ns = 0 };
+    for (1..4) |i| {
+        p.caughtUp(2000 + 1000 * i, (90 + 100 * i) * ms);
+        try expectEqual(0, p.wait(2000 + 1000 * i, (90 + 100 * i) * ms));
+        _ = q.wait(2000 + 1000 * i, (90 + 100 * i) * ms);
+    }
+    try expectEqual(0, p.behind);
+    try expectEqual(385 * ms, p.waited_ns);
+    try expectEqual(2, q.behind);
+    try expectEqual(0, q.waited_ns);
+    // A run ahead of the pace at the end of a wait still waits for the
+    // pace: 9000 steps at 391 ms, with 385 ms left out, are due 3 ms on.
+    p.caughtUp(9000, 391 * ms);
+    try expectEqual(385 * ms, p.waited_ns);
+    try expectEqual(3, p.wait(9000, 391 * ms));
+    // Without a speed, there is no pace.
+    var r: Pacer = .{ .speed = 0, .start_ns = 0 };
+    r.caughtUp(5, s);
+    try expectEqual(0, r.start_ns);
+    try expectEqual(0, r.waited_ns);
+    // The title's share is of the time not left out. A second of 100000
+    // steps: at 250 ms, with 10000 made, the run is 240 ms behind, and
+    // the pace starts again; then its steps wait, 650 ms in all. The
+    // 350 ms left had 350000 steps due, and the title has 28.
+    var t: Pacer = .{ .speed = 1_000_000, .start_ns = 0 };
+    var k: Kept = .{ .at_ns = 0 };
+    _ = t.wait(10_000, 250 * ms);
+    try expectEqual(1, t.behind);
+    t.caughtUp(100_000, 990 * ms);
+    try expectEqual(650 * ms, t.waited_ns);
+    try expectEqual(0, t.wait(100_000, s));
+    try expect(k.look(&t, 100_000, s));
+    try expectEqual(28, k.shown);
+    try expectEqual(650 * ms, k.at_waited);
+    // The next second counts from there: 50000 steps, due in 50 ms, so
+    // at the end of a wait 1000 ms on the run is 950 ms behind, which
+    // are left out. There is no new start, so the title says nothing.
+    t.caughtUp(150_000, 2 * s - 10 * ms);
+    try expectEqual((650 + 950) * ms, t.waited_ns);
+    try expectEqual(0, t.wait(150_000, 2 * s));
+    try expectEqual(1, t.behind);
+    try expect(k.look(&t, 150_000, 2 * s));
+    try expectEqual(null, k.shown);
+    // A restart of the title's second keeps the pacer's count.
+    _ = k.restart(&t, 150_000, 3 * s);
+    try expectEqual((650 + 950) * ms, k.at_waited);
+    // More time left out than passed, as of a pace that started before,
+    // is no time.
+    try expectEqual(0, pacedNs(s, 2 * s, 3 * s));
+    try expectEqual(s / 4, pacedNs(s, 2 * s, 3 * s / 4));
 }
 
 test "a chunk is a millisecond of steps, or 65536 without a pace" {

@@ -1158,6 +1158,12 @@ pub const Cpu = struct {
     /// reads: a loop that makes them waits for a time, which a long sleep
     /// would miss.
     time_reads: u64,
+    /// The writes to a full FIFO of the sound or of its sample player that
+    /// have waited for a sample so far (DEVICES §12.3, §12.7). A run loop
+    /// that keeps the pace of `--speed` looks after each: a wait in the
+    /// host's time tells it that the run is not behind. Only the
+    /// differences matter, so a reset leaves the count.
+    waits: u64,
     /// The stack (`--stack`): R13 after the first step that changed it,
     /// or null before one, and the lowest value it has had since. R13 is
     /// SP by software convention only (§9.1), and 0 after reset, so the
@@ -1208,6 +1214,7 @@ pub const Cpu = struct {
             .watch = .{},
             .idle_reads = 0,
             .time_reads = 0,
+            .waits = 0,
             .sp_first = null,
             .sp_low = 0,
         };
@@ -1344,9 +1351,12 @@ pub const Cpu = struct {
     /// A write to the sound's FIFO when it is full waits for the next
     /// sample (DEVICES §12.3). With the steps' time, the wait is wait
     /// steps, as those of a skip of `TIME_SKIP` (§3); with the host's,
-    /// it is the host's time.
+    /// it is the host's time. Either is counted for a run loop that keeps
+    /// a pace (`waits`).
     fn waitForSound(self: *Cpu) void {
         self.syncSound();
+        if (!self.sound.full()) return;
+        self.waits +%= 1;
         while (self.sound.full()) {
             if (self.sound_io == null) self.waitSteps(self.sound.microsToSample());
             self.syncSound();
@@ -1357,6 +1367,8 @@ pub const Cpu = struct {
     /// §12.7). A write to its full FIFO while it is stopped is dropped.
     fn waitForPcm(self: *Cpu) void {
         self.syncSound();
+        if (!self.pcm.holds()) return;
+        self.waits +%= 1;
         while (self.pcm.holds()) {
             if (self.sound_io == null) self.waitSteps(self.pcm.microsToSample());
             self.syncSound();
@@ -1645,16 +1657,19 @@ pub const Cpu = struct {
     /// many. They are fewer when the processor halts, and where a run loop
     /// looks at the processor between two steps: after a step that made
     /// an idle read, as the window sleeps in a wait loop (DEVICES §1.6),
-    /// and after a step that leaves a wait step of a skip due, as a run
-    /// counts those at once (`skipWait`). Not for the debug link when a
-    /// console read may stop a step, which then does not count.
+    /// after a step that leaves a wait step of a skip due, as a run
+    /// counts those at once (`skipWait`), and after a step that waited at
+    /// a full FIFO, as the pace of `--speed` looks after each (`waits`).
+    /// Not for the debug link when a console read may stop a step, which
+    /// then does not count.
     pub fn run(self: *Cpu, max: u64) Error!u64 {
         const idle = self.idle_reads;
+        const waits = self.waits;
         var n: u64 = 0;
         while (n < max and !self.halted()) {
             try self.one();
             n += 1;
-            if (self.idle_reads != idle or self.time_skip != 0) break;
+            if (self.idle_reads != idle or self.time_skip != 0 or self.waits != waits) break;
         }
         return n;
     }
@@ -3972,6 +3987,7 @@ test "the sound's FIFO fills, a sample takes a write, and a reset empties it" {
     try cpu.write(opm_zig.base, 0x2000);
     try testing.expectEqual(36, cpu.perf.micros);
     try testing.expectEqual(18, cpu.perf.cycles);
+    try testing.expectEqual(1, cpu.waits);
     try testing.expectEqual(0x2151_4080, cpu.read(status));
     cpu.reset();
     try testing.expectEqual(0x2151_0000, cpu.read(status));
@@ -4091,6 +4107,62 @@ test "at a rate, a wait at a full FIFO counts its microseconds in cycles (DEVICE
     try testing.expectEqual(42, cpu.perf.micros);
     try testing.expectEqual(63 + 2 + 61, cpu.perf.cycles);
     try testing.expectEqual(0, cpu.perf.micros_part);
+}
+
+test "a wait at a full FIFO is counted for a pace, and run returns after it (DEVICES §12.7)" {
+    // Four writes of PCM_DATA and HALT, at 3 cycles a microsecond and
+    // 48000 Hz, with room for two samples in the FIFO.
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    const put = alu_iw(.always, MOVE, .none, ind(5), reg(2), reg(0)); // MOVE @R5, R2
+    try load(&cpu, 0, &.{ put, put, put, put, HALT });
+    cpu.setReg(5, pcm_zig.base);
+    cpu.step_rate = 3_000_000;
+    for (0..pcm_zig.depth - 2) |i| try cpu.write(pcm_zig.base, @intCast(i));
+    try cpu.write(pcm_zig.base + 1, 48000);
+    try testing.expectEqual(0, cpu.waits);
+    // Two writes find room. The third waits for the first sample, at 21
+    // microseconds, 63 cycles, less the 2 of the steps before it: 61,
+    // and its step is the 64th cycle. `run` returns after it.
+    try testing.expectEqual(3, try cpu.run(100));
+    try testing.expectEqual(1, cpu.waits);
+    try testing.expectEqual(64, cpu.perf.cycles);
+    try testing.expectEqual(21, cpu.perf.micros);
+    // The fourth waits for the second sample, at 42 microseconds, 126
+    // cycles, less the 64 so far: 62.
+    try testing.expectEqual(1, try cpu.run(100));
+    try testing.expectEqual(2, cpu.waits);
+    try testing.expectEqual(127, cpu.perf.cycles);
+    try testing.expectEqual(42, cpu.perf.micros);
+    // The HALT waits for nothing, and a reset leaves the count.
+    try testing.expectEqual(1, try cpu.run(100));
+    try testing.expect(cpu.halted());
+    cpu.reset();
+    try testing.expectEqual(2, cpu.waits);
+}
+
+test "with the host's time, a wait at a full FIFO is counted (DEVICES §12.7)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    cpu.useHostSound(testing.io);
+    for (0..pcm_zig.depth) |i| try cpu.write(pcm_zig.base, @intCast(i));
+    // Stopped, a write to the full FIFO is dropped, and waits for nothing.
+    try cpu.write(pcm_zig.base, 0);
+    try testing.expectEqual(0, cpu.waits);
+    // At 48000 Hz, a write to the full FIFO waits for the next sample,
+    // 21 microseconds at most. A host that stalls before a write plays
+    // samples meanwhile, so that the write finds room: then the next one
+    // waits.
+    try cpu.write(pcm_zig.base + 1, 48000);
+    var writes: usize = 0;
+    while (cpu.waits == 0 and writes < 100_000) : (writes += 1) try cpu.write(pcm_zig.base, 0);
+    try testing.expectEqual(1, cpu.waits);
+    try testing.expectEqual(0, cpu.perf.cycles);
+    // The synthesizer's FIFO is the same, with a sample each 18
+    // microseconds.
+    writes = 0;
+    while (cpu.waits == 1 and writes < 100_000) : (writes += 1) try cpu.write(opm_zig.base, 0x2000);
+    try testing.expectEqual(2, cpu.waits);
 }
 
 test "with --no-sound, the sound's words are ordinary memory" {

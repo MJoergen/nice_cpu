@@ -65,6 +65,27 @@ SKIP_LONG = """
                 HALT
 """
 
+# Sets the sample player's rate to 48000 Hz, writes 40000 samples, and
+# reads TIME_LO into R1. The FIFO holds 4096 samples, and the loop of three
+# steps writes faster than they play at 1000000 steps a second, so once it
+# is full each write waits for a sample (DEVICES.md §12.7). HALT is at 14.
+FILL = """
+PCM_DATA        .EQU    0xFFFFFF0A
+PCM_RATE        .EQU    0xFFFFFF0B
+TIME_LO         .EQU    0xFFFFFF44
+                MOVE    @PCM_RATE, 48000
+                MOVE    R2, 40000
+:               MOVE    @PCM_DATA, 0
+                SUB[M]  R2, R2, 1
+        ?!Z     MOVE    R15, :-
+                MOVE    R1, @TIME_LO
+                HALT
+"""
+FILL_STEPS = 2 + 3 * 40000 + 2
+# The last write waits for sample 40000 - 4096 = 35904, which plays after
+# 35904 / 48000 s.
+FILL_SECONDS = 0.748
+
 # Counts in R2, and never halts.
 COUNT = """
 loop            ADD     R2, R2, 1
@@ -265,6 +286,34 @@ def test_behind(tmp: str) -> None:
         fail(f"a run behind its speed: stderr {line!r}")
     stop(p)
     expect("stderr after the line", p.stderr.read(), b"")
+
+
+def test_fifo(tmp: str) -> None:
+    """A write to a full FIFO of the sample player waits for a sample, and
+    the pace of --speed takes the wait for what it is. The 120004 steps of
+    FILL are due in 0.12 s at 1000000 a second, and its samples take 0.748 s.
+    With the host's time, the waits are the host's, and the run is not
+    behind its speed for them: it says nothing on stderr. A busy host may
+    stall a run, which then says that it was behind, so the run is made up
+    to three times."""
+    fill = assemble(tmp, "fill", FILL)
+    first = f"Halted (HALT) after {FILL_STEPS} steps, PC=0000000f"
+    err = b""
+    for _ in range(3):
+        t = time.monotonic()
+        p = start(["--speed", "1000000", fill])
+        expect("a full FIFO with the host's time: first line", read_lines(p, 1)[0], first)
+        took = time.monotonic() - t
+        if took < FILL_SECONDS - 0.05:
+            fail(f"a full FIFO with the host's time: {took:.3f} s for {FILL_SECONDS} s of samples")
+        # The line on stderr, if any, comes right after the report.
+        assert p.stderr is not None
+        err = p.stderr.readline() if select.select([p.stderr], [], [], 0.5)[0] else b""
+        stop(p)
+        if err == b"":
+            break
+    else:
+        fail(f"a full FIFO with the host's time: stderr {err!r}")
 
 
 def test_signal(tmp: str) -> None:
@@ -616,6 +665,7 @@ def main() -> None:
         test_poll(tmp)
         test_speed(tmp)
         test_behind(tmp)
+        test_fifo(tmp)
         test_signal(tmp)
         test_close(tmp)
         test_idle(tmp)
@@ -628,7 +678,7 @@ def main() -> None:
         test_close_link(tmp)
         test_sound(tmp)
         test_player(tmp)
-    print("PASS window (19 tests)")
+    print("PASS window (20 tests)")
 
 
 if __name__ == "__main__":

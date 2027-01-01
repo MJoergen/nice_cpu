@@ -95,7 +95,8 @@ ISA, the devices, the cores, the assembler, and the debug link, version
 - With `--speed`, the window's title says when the host does not keep
   the speed: once a second it becomes `niceemu: P % of --speed`, with
   the percent of the speed that the run kept in that second, if the run
-  fell more than 100 ms behind in it, and `niceemu` again if not. At
+  fell more than 100 ms behind in it. It stays so while the run keeps
+  less than 99 % of the speed, and is `niceemu` again after that. At
   the end of a run that fell behind so, and made less than 99 % of the
   steps of its time, niceemu prints `niceemu: the run kept P % of
   --speed` on stderr (#263). A run whose writes wait in the host's time

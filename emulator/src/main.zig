@@ -1257,8 +1257,11 @@ fn percentKept(steps: u64, speed: u64, ns: u64) u8 {
 /// What the window's title says of a run that the host is too slow for at
 /// the speed of --speed (emulator/README.md, Window). Once a second, it
 /// takes the share of the speed that the run kept in that second, in
-/// percent, if the pacer started the pace again in it, and nothing if
-/// not: a run that is behind by less than the pacer's slack catches up,
+/// percent, if the pacer started the pace again in it. It then takes the
+/// share of each second until one in which the run kept 99 % or more: a
+/// host that is a little too slow falls behind by the pacer's slack only
+/// once in some seconds, and the title would come and go. Otherwise it
+/// takes nothing: a run that is behind by less than the slack catches up,
 /// and keeps its speed. The steps are those of `pacedSteps`, and the time
 /// that the pacer left out is none in which steps were due.
 const Kept = struct {
@@ -1278,10 +1281,13 @@ const Kept = struct {
         if (pacer.speed == 0 or now_ns - self.at_ns < period_ns) return false;
         const was = self.shown;
         const ns = pacedNs(self.at_ns, now_ns, pacer.waited_ns - self.at_waited);
-        self.shown = if (pacer.behind == self.at_behind)
-            null
+        const percent = percentKept(steps - self.at_steps, pacer.speed, ns);
+        self.shown = if (pacer.behind != self.at_behind)
+            @min(99, percent)
+        else if (was != null and percent < 99)
+            percent
         else
-            @min(99, percentKept(steps - self.at_steps, pacer.speed, ns));
+            null;
         self.at_ns = now_ns;
         self.at_steps = steps;
         self.at_behind = pacer.behind;
@@ -1979,29 +1985,59 @@ test "the title has what a run kept of its speed in a second in which it fell be
     try expectEqual(3, p.behind);
     try expect(!k.look(&p, 2_060_000, 3 * s));
     try expectEqual(53, k.shown);
-    // A second of 950000 steps is 50 ms behind, within the slack: the
-    // run can catch up, and the title says nothing.
+    // A second of 950000 steps is 50 ms behind, within the slack, so
+    // the pace does not start again. The title stays, with its 95: the
+    // host is still too slow.
     _ = p.wait(3_010_000, 4 * s);
     try expectEqual(3, p.behind);
     try expect(k.look(&p, 3_010_000, 4 * s));
-    try expectEqual(null, k.shown);
+    try expectEqual(95, k.shown);
     // One of 940000 more is 110 ms behind in all: the pace starts again,
     // and the title has the 94 of that second.
     _ = p.wait(3_950_000, 5 * s);
     try expectEqual(4, p.behind);
     try expect(k.look(&p, 3_950_000, 5 * s));
     try expectEqual(94, k.shown);
+    // A second with all of its steps: the title says nothing again.
+    _ = p.wait(4_950_000, 6 * s);
+    try expect(k.look(&p, 4_950_000, 6 * s));
+    try expectEqual(null, k.shown);
+    // With nothing in the title, a second of 950000 steps, 50 ms behind,
+    // leaves it so: the run can catch up.
+    _ = p.wait(5_900_000, 7 * s);
+    try expectEqual(4, p.behind);
+    try expect(!k.look(&p, 5_900_000, 7 * s));
+    try expectEqual(null, k.shown);
+    // One of 940000 more starts the pace again, as above: 94. Then a
+    // second of 980000 steps keeps the title, with 98, and one of 990000
+    // ends it: the run kept 99 % of its speed.
+    _ = p.wait(6_840_000, 8 * s);
+    try expectEqual(5, p.behind);
+    try expect(k.look(&p, 6_840_000, 8 * s));
+    try expectEqual(94, k.shown);
+    _ = p.wait(7_820_000, 9 * s);
+    try expect(k.look(&p, 7_820_000, 9 * s));
+    try expectEqual(98, k.shown);
+    _ = p.wait(8_810_000, 10 * s);
+    try expectEqual(5, p.behind);
+    try expect(k.look(&p, 8_810_000, 10 * s));
+    try expectEqual(null, k.shown);
+    // A second of 500000 steps: 50.
+    _ = p.wait(9_310_000, 11 * s);
+    try expectEqual(6, p.behind);
+    try expect(k.look(&p, 9_310_000, 11 * s));
+    try expectEqual(50, k.shown);
     // A time without steps, as while the link pauses the program, starts
     // a second with nothing in the title, and changes it once.
-    try expect(k.restart(&p, 3_950_000, 7 * s));
+    try expect(k.restart(&p, 9_310_000, 13 * s));
     try expectEqual(null, k.shown);
-    try expect(!k.restart(&p, 3_950_000, 8 * s));
-    p.restart(3_950_000, 8 * s);
+    try expect(!k.restart(&p, 9_310_000, 14 * s));
+    p.restart(9_310_000, 14 * s);
     // No look counts before the end of the second that started there.
     p.behind += 1;
-    try expect(!k.look(&p, 4_000_000, 9 * s - 1));
+    try expect(!k.look(&p, 9_360_000, 15 * s - 1));
     // A second with a fresh start of the pace and all of its steps: 99.
-    try expect(k.look(&p, 4_950_000, 9 * s));
+    try expect(k.look(&p, 10_310_000, 15 * s));
     try expectEqual(99, k.shown);
     // Without a speed, there is none to keep.
     var q: Pacer = .{ .speed = 0, .start_ns = 0, .behind = 1 };
@@ -2088,7 +2124,8 @@ test "a wait in the host's time at a full FIFO catches the pace up, and leaves a
     try expectEqual(650 * ms, k.at_waited);
     // The next second counts from there: 50000 steps, due in 50 ms, so
     // at the end of a wait 1000 ms on the run is 950 ms behind, which
-    // are left out. There is no new start, so the title says nothing.
+    // are left out. There is no new start, and the run kept its speed
+    // in the 50 ms that are left, so the title says nothing.
     t.caughtUp(150_000, 2 * s - 10 * ms);
     try expectEqual((650 + 950) * ms, t.waited_ns);
     try expectEqual(0, t.wait(150_000, 2 * s));

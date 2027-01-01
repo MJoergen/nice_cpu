@@ -283,13 +283,17 @@ time: the host is too slow for the rate, or was busy. The window says
 so in its title. Once a second, if the run fell that far behind in the
 second, the title becomes `niceemu: P % of --speed`, with P the percent
 of the rate that the run kept in that second, rounded down and at most
-99. After a second in which it did not, and at the end of the run, the
-title is `niceemu` again. A run that is behind by less than the 100 ms
-catches up, and its title says nothing. At the end of a run that fell
-behind so at least once, and whose steps are less than 99 % of those of
-its time at the rate, niceemu prints one line on stderr, after the
-report: `niceemu: the run kept P % of --speed`. The report is the same
-as on a host that keeps the rate.
+99. It stays, with the P of each second, while the run keeps less than
+99 % of the rate: a host that is a little too slow falls that far behind
+only once in some seconds, and the title does not come and go between
+them. After a second in which the run did not fall that far behind and
+kept 99 % or more, and at the end of the run, the title is `niceemu`
+again. A run that never falls that far behind catches up, and its title
+says nothing. At the end of a run that fell behind so at least once, and
+whose steps are less than 99 % of those of its time at the rate, niceemu
+prints one line on stderr, after the report:
+`niceemu: the run kept P % of --speed`. The report is the same as on a
+host that keeps the rate.
 
 Without `--step-time`, a write to a full FIFO of the sound or of its
 sample player waits in the host's time, until a sample takes a write

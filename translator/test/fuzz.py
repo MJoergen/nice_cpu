@@ -101,8 +101,8 @@ have accesses at the sum of a local and a constant, whose local may be
 written, or whose add a jump may pass, before the access (gen_sum). With
 --keep DIR, each program is copied to
 DIR/fuzzSEED.bin, with _nompu, _unchecked, _grow, _unchecked_trust,
-_trust_windows, or _inlinefpu added for the mode, for
-hdl/test/programs.py.
+_trust_windows, _unchecked_trust_windows, or _inlinefpu added for the
+mode, for hdl/test/programs.py.
 With --reduce, FIRST is
 a failing seed: statements are removed from the functions while the
 mismatch persists, and the reduced module and its translation, if

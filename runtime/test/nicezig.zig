@@ -56,8 +56,8 @@ export fn main() i32 {
     nice.heap.destroy(rows);
 
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
-    // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word
-    // that has no mode, which the cores of hdl/ keep.
+    // bits mirror x, behind, and 8 bits a pixel alone, 100 columns by 77
+    // rows, and for a mode word that has no mode, which the cores of hdl/ keep.
     const on = nice.spritesOn(nice.mode_text);
     var bitmap: [nice.sprite_bitmap_words]u32 = @splat(0);
     bitmap[0] = 0x12345678;
@@ -67,7 +67,7 @@ export fn main() i32 {
     for (&colors, 0..) |*c, i| c.* = @as(u32, @intCast(i)) * 0x110000;
     nice.spritePalette(127, &colors);
     nice.spriteMove(127, -8, 511);
-    nice.spriteShow(127, 5 | nice.sprite_mirror_x | nice.sprite_behind | nice.sprite_8bit);
+    nice.spriteShow(127, 5 | nice.sprite_mirror_x | nice.sprite_behind | nice.sprite_8bit | 100 * nice.sprite_width | 77 * nice.sprite_height);
     nice.spriteShow(0, 1);
     nice.spriteHide(0);
     nice.print("{} {x} {x} {x} {x} {x} {x} {x}\n", .{

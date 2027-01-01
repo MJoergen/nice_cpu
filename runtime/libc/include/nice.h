@@ -96,8 +96,9 @@ void nice_row_palettes_copy(const unsigned *palettes);
 // them; or else in mode alone, and returns 0. nice_sprite_move puts sprite n, 0 to 127, at
 // x and y on the grid of 640x512, with one store; a position may be
 // negative. nice_sprite_show shows it with bitmap b, 0 to 127, ORed with
-// the bits NICE_SPRITE_MIRROR_X to NICE_SPRITE_8BIT, which the system
-// keeps if it has them, and nice_sprite_hide hides it. nice_sprite_bitmap copies the
+// the bits NICE_SPRITE_MIRROR_X to NICE_SPRITE_8BIT, a width, and a
+// height, which the system keeps if it has them, and nice_sprite_hide
+// hides it. nice_sprite_bitmap copies the
 // NICE_SPRITE_BITMAP_WORDS words of bitmap to bitmap b, 4 words a row,
 // 8 pixels of 4 bits a word, the leftmost in bits 31..28. The image of a
 // sprite with NICE_SPRITE_8BIT is two bitmaps, b even and b + 1, 8 words
@@ -229,8 +230,11 @@ int nice_key_down(int id);
 // Bit 8 of the mode word shows the sprites of DEVICES.md §13, in each
 // mode. Sprite n's position is at NICE_SPRITES + 2n, x in bits 15..0 and
 // y in bits 31..16, and its control word after it: NICE_SPRITE_SHOW, the
-// bits of §13.1 from NICE_SPRITE_MIRROR_X to NICE_SPRITE_8BIT, and the
-// number of its bitmap. Color i of its palette is at
+// bits of §13.1 from NICE_SPRITE_MIRROR_X to NICE_SPRITE_8BIT, a width
+// and a height, and the number of its bitmap. A width w, 1 to 127 columns
+// of the grid, is w * NICE_SPRITE_WIDTH, and a height h is
+// h * NICE_SPRITE_HEIGHT; the widths on a row may sum to
+// NICE_SPRITE_ROW_COLS (§13.2). Color i of its palette is at
 // NICE_SPRITE_PALETTES + 16n + i, and row r of bitmap b at
 // NICE_SPRITE_BITMAPS + 128b + 4r.
 #define NICE_MODE_SPRITES 0x100u
@@ -248,11 +252,14 @@ int nice_key_down(int id);
 #define NICE_SPRITE_MAGNIFY_Y 0x800u
 #define NICE_SPRITE_BEHIND 0x1000u
 #define NICE_SPRITE_8BIT 0x2000u
+#define NICE_SPRITE_WIDTH 0x4000u
+#define NICE_SPRITE_HEIGHT 0x200000u
 #define NICE_SPRITE_COUNT 128
 #define NICE_SPRITE_SIZE 32
 #define NICE_SPRITE_BITMAP_WORDS 128
 #define NICE_SPRITE_COLS 640
 #define NICE_SPRITE_ROWS 512
+#define NICE_SPRITE_ROW_COLS 2048
 // The keys held down of DEVICES.md §14: bit id % 32 of the word at
 // NICE_KEYS + id / 32 is set while the key with the USB HID usage ID id is
 // held, and NICE_KEYS_SIGNATURE reads NICE_KEYS_ID where the system has

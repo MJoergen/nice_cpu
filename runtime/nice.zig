@@ -171,8 +171,10 @@ pub const frames: u32 = 0xFFFFFF10;
 /// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
 /// each mode. Sprite n's position is at `sprites` + 2n, x in bits 15..0
 /// and y in bits 31..16, and its control word after it: `sprite_show`, the
-/// bits of §13.1 from `sprite_mirror_x` to `sprite_8bit`, and the number
-/// of its bitmap. Color i of its palette is at
+/// bits of §13.1 from `sprite_mirror_x` to `sprite_8bit`, a width and a
+/// height, and the number of its bitmap. A width w, 1 to 127 columns of
+/// the grid, is w * `sprite_width`, and a height h is h * `sprite_height`;
+/// the widths on a row may sum to `sprite_row_cols` (§13.2). Color i of its palette is at
 /// `sprite_palettes` + 16n + i, and row r of bitmap b at
 /// `sprite_bitmaps` + 128b + 4r.
 pub const mode_sprites: u32 = 0x100;
@@ -190,11 +192,14 @@ pub const sprite_magnify_x: u32 = 0x400;
 pub const sprite_magnify_y: u32 = 0x800;
 pub const sprite_behind: u32 = 0x1000;
 pub const sprite_8bit: u32 = 0x2000;
+pub const sprite_width: u32 = 0x4000;
+pub const sprite_height: u32 = 0x200000;
 pub const sprite_count = 128;
 pub const sprite_size = 32;
 pub const sprite_bitmap_words = 128;
 pub const sprite_cols = 640;
 pub const sprite_rows = 512;
+pub const sprite_row_cols = 2048;
 /// The keys held down of doc/DEVICES.md §14: bit id % 32 of the word at
 /// `keys` + id / 32 is set while the key with the USB HID usage ID id is
 /// held, and `keys_signature` reads `keys_id` where the system has them.
@@ -327,8 +332,8 @@ pub fn spriteMove(n: u32, x: i32, y: i32) void {
 }
 
 /// Shows sprite n with bitmap b, 0 to 127, ORed with the bits from
-/// `sprite_mirror_x` to `sprite_8bit`, which the system keeps if it has
-/// them.
+/// `sprite_mirror_x` to `sprite_8bit`, a width, and a height, which the
+/// system keeps if it has them.
 pub fn spriteShow(n: u32, b: u32) void {
     nice_sprite_show(@intCast(n), @intCast(b));
 }

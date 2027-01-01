@@ -15,7 +15,7 @@ nice_palette_hires loads (DEVICES.md §1.13). They must be the colors of
 colors.nasm in their order, each component n as the byte n * 0x11, and
 then orange, 0xFF8800.
 
-nice.h, nice.zig, and nice.rs also name the screen's mode word, its
+devices.nasm, nice.h, nice.zig, and nice.rs also name the screen's mode word, its
 four modes, the sizes of the screen in pixels, the palettes, the frame
 counter, the sprites, and the keys held down (DEVICES.md §1.10-§1.13,
 §13, §14). Each must have every name of MODE, with the values of
@@ -79,6 +79,9 @@ MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "MODE_ATTRS": 0x200,
         "SPRITES": 0xFFFD0000, "SPRITE_PALETTES": 0xFFFD1000,
         "SPRITE_BITMAPS": 0xFFFD4000, "SPRITE_SHOW": 0x80000000,
+        "SPRITE_MIRROR_X": 0x100, "SPRITE_MIRROR_Y": 0x200, "SPRITE_MAGNIFY_X": 0x400,
+        "SPRITE_MAGNIFY_Y": 0x800, "SPRITE_BEHIND": 0x1000, "SPRITE_8BIT": 0x2000,
+        "SPRITE_WIDTH": 1 << 14, "SPRITE_HEIGHT": 1 << 21, "SPRITE_ROW_COLS": 2048,
         "SPRITE_COUNT": 128, "SPRITE_SIZE": 32, "SPRITE_BITMAP_WORDS": 128,
         "SPRITE_COLS": 640, "SPRITE_ROWS": 512,
         "KEYS": 0xFFFC0000, "KEYS_SIGNATURE": 0xFFFC0008, "KEYS_ID": 0x4B455953,
@@ -87,6 +90,7 @@ MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "KEY_DOWN": 0x51, "KEY_UP": 0x52, "KEY_LCTRL": 0xE0, "KEY_LSHIFT": 0xE1,
         "KEY_RSHIFT": 0xE5}
 MODE_FILES = {
+    "devices.nasm": r"^NICE_(\w+) +\.EQU +(0x[0-9A-F]+|\d+)$",
     "libc/include/nice.h": r"^#define NICE_(\w+) (0x[0-9A-F]+|\d+)u?$",
     "nice.zig": r"^pub const (\w+)(?:: u32)? = (0x[0-9A-F_]+|\d+);$",
     "nice.rs": r"^pub const (\w+): u32 = (0x[0-9A-F_]+|\d+);$",

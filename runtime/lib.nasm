@@ -333,8 +333,8 @@ _nice_sprite_move
                 RET
 
 ; nice_sprite_show: shows sprite R1 with bitmap R2, 0 to 127, ORed with
-; the bits 13..8 of the control word (DEVICES.md §13.1), which the system
-; keeps if it has them. 4 steps. Uses R1 and R2.
+; the height, the width, and the bits 13..8 of the control word (DEVICES.md
+; §13.1), which the system keeps if it has them. 4 steps. Uses R1 and R2.
                 .ALIGN  2
 _nice_sprite_show
                 OR      R2, R2, 0x80000000

@@ -98,8 +98,8 @@ pub extern "C" fn main() -> i32 {
     drop(words);
 
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
-    // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word
-    // that has no mode, which the cores of hdl/ keep.
+    // bits mirror x, behind, and 8 bits a pixel alone, 100 columns by 77
+    // rows, and for a mode word that has no mode, which the cores of hdl/ keep.
     let on = nice::sprites_on(nice::MODE_TEXT);
     let mut bitmap = [0u32; nice::SPRITE_BITMAP_WORDS as usize];
     bitmap[0] = 0x1234_5678;
@@ -111,7 +111,8 @@ pub extern "C" fn main() -> i32 {
     }
     nice::sprite_palette(127, &colors);
     nice::sprite_move(127, -8, 511);
-    nice::sprite_show(127, 5 | nice::SPRITE_MIRROR_X | nice::SPRITE_BEHIND | nice::SPRITE_8BIT);
+    let bits = nice::SPRITE_MIRROR_X | nice::SPRITE_BEHIND | nice::SPRITE_8BIT;
+    nice::sprite_show(127, 5 | bits | 100 * nice::SPRITE_WIDTH | 77 * nice::SPRITE_HEIGHT);
     nice::sprite_show(0, 1);
     nice::sprite_hide(0);
     println!(

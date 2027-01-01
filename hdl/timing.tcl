@@ -13,10 +13,11 @@
 # The arguments, all optional, are the part, the flow, the period in ns,
 # the number of breakpoints, G_BREAKS, and of watchpoints, G_WATCHES
 # (doc/DEBUG.md §6), 4 of each by default, the unit, pipeline by
-# default, and for the FPU the file of its sequences, src/fpu_seq_pkg.vhd
-# by default. The FPU has no breakpoints or watchpoints. The core is built
-# with one map register, 0xFFFFFF9D, in G_MAP_BASE and G_MAP_MASK
-# (ISA.md §8.2), as NiceMonMEGA65 built it until its V4.0. The flows:
+# default, for the FPU the file of its sequences, src/fpu_seq_pkg.vhd by
+# default, and whether the core has a map register, 0 by default. The FPU
+# has no breakpoints or watchpoints. The core is built with no map
+# register (ISA.md §8.2), as NiceMonMEGA65 builds it. With 1 it has one,
+# 0xFFFFFF9D, in G_MAP_BASE and G_MAP_MASK. The flows:
 #   default  the directives of Vivado's defaults
 #   timing   the directives that NiceMonMEGA65 builds with: synthesis
 #            PerformanceOptimized with retiming, Explore, ExtraTimingOpt,
@@ -51,6 +52,7 @@ set breaks [expr {$argc > 3 ? [lindex $argv 3] : 4}]
 set watches [expr {$argc > 4 ? [lindex $argv 4] : 4}]
 set unit   [expr {$argc > 5 ? [lindex $argv 5] : "pipeline"}]
 set seqpkg [expr {$argc > 6 ? [lindex $argv 6] : ""}]
+set map    [expr {$argc > 7 ? [lindex $argv 7] : 0}]
 set margin 1.0
 
 if {$flow eq "default"} {
@@ -71,12 +73,15 @@ if {$flow eq "default"} {
 
 set src [file normalize [file join [file dirname [info script]] src]]
 if {$unit eq "pipeline"} {
+  set d_map {}
+  if {$map} {
+    set d_map {-generic G_MAP_BASE=32'hFFFFFF9D -generic G_MAP_MASK=32'hFFFFFFFF}
+  }
   read_vhdl -vhdl2008 [list $src/nice_pkg.vhd $src/trace_pkg.vhd $src/pipe_pkg.vhd \
     $src/pipe_fetch.vhd $src/pipe_decode.vhd $src/pipe_prepare.vhd $src/pipe_dbus.vhd \
     $src/pipe_write.vhd $src/pipeline.vhd]
   synth_design -top pipeline -part $part -mode out_of_context -generic G_BREAKS=$breaks \
-    -generic G_WATCHES=$watches -generic G_MAP_BASE=32'hFFFFFF9D \
-    -generic G_MAP_MASK=32'hFFFFFFFF {*}$d_synth
+    -generic G_WATCHES=$watches {*}$d_map {*}$d_synth
 } elseif {$unit eq "fpu"} {
   if {$seqpkg eq ""} {
     set seqpkg $src/fpu_seq_pkg.vhd

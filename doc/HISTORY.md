@@ -1230,6 +1230,15 @@ had 0.070, 0.271, and 0.419 ns, 1.859, 2.154, and 2.539 ns, and 1.945,
 3208 registers at the median of the `default` flow, and 7178 and 3212
 with the register.
 
+`make timing` and `make timing-spread` built the core with the register
+until 2027-01-01, a core that the board no longer built since its
+`V4.0`. Then they left it out, and `MAP=1` came to put it back (#265).
+With it, on 2026-12-14, 2 of the 7 variants missed the clock in the
+`default` flow, and 5 of 7 met the budget in each flow, and the same
+build gave the same figures on 2027-01-01. Without it all 7 meet the
+budget in both. hdl/README.md has both tables. The budget stayed, as
+the gain was not clearly more than the spread.
+
 ## The steps of the FPU's functions
 
 Until 2026-12-03, the programs of `emulator/test/fpu_seq.py` tested in

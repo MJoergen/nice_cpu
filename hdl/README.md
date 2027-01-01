@@ -269,8 +269,11 @@ with a 10 ns clock. `BOARD` selects the part: `mega65` (the default,
 directives: `default`, or `timing`, those NiceMonMEGA65's Nexys4DDR build uses.
 `PERIOD` sets the clock in ns, `BREAKS` the number of breakpoints,
 `G_BREAKS`, 4 by default as on the boards, and `WATCHES` the number of
-watchpoints, `G_WATCHES`, 4 by default. The reports go to
-`build/timing/BOARD-FLOW-BREAKS-WATCHES/`, so that runs for several boards can go at once.
+watchpoints, `G_WATCHES`, 4 by default. The core has no map register
+(ISA.md §8.2), as on the boards. `MAP=1` gives it one, `0xFFFFFF9D`, in
+`G_MAP_BASE` and `G_MAP_MASK`, to measure a change of that logic. The
+reports go to `build/timing/BOARD-FLOW-BREAKS-WATCHES/`, with `-map`
+after it for `MAP=1`, so that runs for several boards can go at once.
 It prints the worst register-to-register path and leaves the 50 worst in
 `timing.rpt`. It does the same for the paths from an input, in
 `timing_in.rpt`, and to an output, in `timing_out.rpt`, but for `retire_o`
@@ -347,28 +350,37 @@ the slacks with it. `make timing-spread` runs `make timing` for `BOARD` and
 `2-0`, and `2-4`, all at once, and prints the least, the median, and the
 most of each slack, and how many runs met the budget. With `UNIT=fpu` the
 seven variants are the FPU with its functions rotated by 0, 2, 4, 6, 8,
-10, and 12 in its ROM (`ROTATE`). The core is built with one map
-register, `0xFFFFFF9D`, in `G_MAP_BASE` and `G_MAP_MASK`, as
-NiceMonMEGA65 built it in its `V3.2` to `V3.5`. Since its `V4.0` the
-board names none. On the MEGA65 on 2026-12-14:
+10, and 12 in its ROM (`ROTATE`). On the MEGA65 on 2027-01-01:
 
 | MEGA65, 10 ns | core | inputs | outputs | budget met |
+|---|---|---|---|---|
+| `default` flow | 0.245, 0.426, 0.502 ns | 2.214, 2.565, 2.899 ns | 2.565, 2.968, 3.290 ns | 7 of 7 |
+| `timing` flow | 0.035, 0.134, 0.249 ns | 1.602, 2.040, 3.008 ns | 2.358, 2.533, 2.899 ns | 7 of 7 |
+
+So every variant meets the budget in both flows. The least margins are
+in the `timing` flow: 0.035 ns on the core's own paths, in `4-2`, 0.102
+ns at the inputs, in `2-0`, and 0.158 ns at the outputs, in `4-3`. The
+variant of the boards, 4 of each, which `make timing` runs, leaves the
+core 0.441 ns in the `default` flow and 0.196 ns in the `timing` flow.
+The core takes 7286 LUTs and 3221 registers at the median of the
+`default` flow.
+
+With `MAP=1`, on the same day:
+
+| MEGA65, 10 ns, `MAP=1` | core | inputs | outputs | budget met |
 |---|---|---|---|---|
 | `default` flow | −0.041, 0.108, 0.409 ns | 1.705, 2.425, 2.775 ns | 2.145, 2.876, 3.463 ns | 5 of 7 |
 | `timing` flow | 0.065, 0.213, 0.341 ns | 1.328, 2.184, 2.513 ns | 2.196, 2.960, 3.180 ns | 5 of 7 |
 
-So the budget lies inside the ranges. In the `default` flow, the
-variants `2-4` and `4-0` miss 10 ns on the core's own paths, by 0.041
-and 0.038 ns, and `4-0` leaves 2.145 ns at the outputs, where the budget
-is 2.2 ns. In the `timing` flow every variant meets 10 ns, `2-0` leaves
-2.196 ns at the outputs, and `2-4` 1.328 ns at the inputs, where the
-budget is 1.5 ns. The
-variant of the boards, 4 of each, which `make timing` runs, leaves the
-core 0.354 ns in the `default` flow and 0.290 ns in the `timing` flow.
-The core takes 7255 LUTs and 3225 registers at the median of the
-`default` flow.
+The register costs the median of the core's own paths 0.318 ns in the
+`default` flow, which is more than the range of the runs without it,
+0.257 ns, and less than that of the runs with it, 0.450 ns. Every other
+median moves by less than its range, and in the `timing` flow all three
+are better with the register. So the gain of a core without it is not
+clearly more than noise, and the budget is the same for both.
+
 A change that moves a median by less than the range is noise. `SPREAD`
-in `timing_budget.py` holds the ranges of this table and of the FPU's
+in `timing_budget.py` holds the ranges of the first table and of the FPU's
 below, and its self-test in `make test` compares them with the tables.
 `make timing` says when a miss is by less than one of them.
 

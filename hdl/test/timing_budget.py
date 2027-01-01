@@ -68,24 +68,22 @@ BUDGET: dict[tuple[str, str], tuple[float, float, float, float]] = {
 
 # (unit, board, flow): the range, most less least, of the slack of the unit,
 # the inputs, and the outputs over the seven variants of make timing-spread,
-# in ns. The core's on the MEGA65 on 2026-12-02, with the map register of
-# NiceMonMEGA65 in G_MAP_BASE and G_MAP_MASK (#228): in the default flow
-# the core has 0.045 to 0.701, the inputs 1.840 to 2.766, and the outputs
-# 2.155 to 3.592; in the timing flow 0.086 to 0.269, 1.693 to 2.487, and
-# 2.321 to 3.195. So the budget of the outputs lies inside the range of
-# the default flow, and every variant meets it in the timing flow. The FPU's on
-# the MEGA65 on 2026-12-09, with two steps of DIV, SQRT, and FMOD in a
-# cycle, a shift of any distance in a cycle, and a product 27 bits at a
-# time (#164), and its functions in seven orders in the ROM: in the
-# default flow the FPU has 0.255 to 1.151, the inputs 8.106 to 8.471,
-# and the outputs 7.958 in all; in the timing flow 0.549 to 0.963, 5.589
-# to 7.925, and 7.958 in all. So the budget of the FPU lies inside the
-# range of the default flow, and 0.037 above that of the timing flow.
-# hdl/README.md shows the runs in two tables, and the self-test checks
-# that these are their ranges.
+# in ns. The core's on the MEGA65 on 2027-01-01, without a map register, as
+# NiceMonMEGA65 builds it (#265): in the default flow the core has 0.245 to
+# 0.502, the inputs 2.214 to 2.899, and the outputs 2.565 to 3.290; in the
+# timing flow 0.035 to 0.249, 1.602 to 3.008, and 2.358 to 2.899. So every
+# variant meets the budget in both flows. The FPU's on the MEGA65 on
+# 2026-12-09, with two steps of DIV, SQRT, and FMOD in a cycle, a shift of
+# any distance in a cycle, and a product 27 bits at a time (#164), and its
+# functions in seven orders in the ROM: in the default flow the FPU has 0.255
+# to 1.151, the inputs 8.106 to 8.471, and the outputs 7.958 in all; in the
+# timing flow 0.549 to 0.963, 5.589 to 7.925, and 7.958 in all. So the budget
+# of the FPU lies inside the range of the default flow, and 0.037 above that
+# of the timing flow. hdl/README.md shows the runs in two tables, and the
+# self-test checks that these are their ranges.
 SPREAD: dict[tuple[str, str, str], tuple[float, float, float]] = {
-    ("pipeline", "mega65", "default"): (0.45, 1.07, 1.32),
-    ("pipeline", "mega65", "timing"): (0.28, 1.19, 0.98),
+    ("pipeline", "mega65", "default"): (0.26, 0.69, 0.73),
+    ("pipeline", "mega65", "timing"): (0.21, 1.41, 0.54),
     ("fpu", "mega65", "default"): (0.90, 0.37, 0.0),
     ("fpu", "mega65", "timing"): (0.41, 2.34, 0.0),
 }
@@ -221,7 +219,7 @@ def self_test() -> None:
         with contextlib.redirect_stdout(io.StringIO()):
             report(d, "mega65", 10.0)
         assert json.loads((d / "budget.json").read_text())["status"] == "missed"
-        fake(d, "0.314", "2.254", "1.400")
+        fake(d, "0.314", "2.254", "1.500")
         assert judge(d, "mega65", 10.0)["within_spread"] is True
         assert "less than one run varies" in describe(judge(d, "mega65", 10.0))
         fake(d, "0.314", "2.254", "0.300")

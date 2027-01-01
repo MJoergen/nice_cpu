@@ -739,10 +739,12 @@ emulator:
 # sd_regs.
 # For the part of BOARD (mega65 or nexys4ddr) with the directives of FLOW
 # (default, or timing as NiceMonMEGA65 builds), a clock of PERIOD ns, and
-# for the core BREAKS breakpoints and WATCHES watchpoints, or for the FPU
+# for the core BREAKS breakpoints and WATCHES watchpoints, and with MAP=1 a
+# map register (ISA.md §8.2), which NiceMonMEGA65 has none of, or for the FPU
 # its functions in the ROM in the order rotated by ROTATE, 0 by default
 # (emulator/test/fpu_seq.py --vhdl --rotate). The reports go to
-# build/timing/BOARD-FLOW-BREAKS-WATCHES/ for the core, and to
+# build/timing/BOARD-FLOW-BREAKS-WATCHES/ for the core, with -map after it
+# for MAP=1, and to
 # build/timing/fpu-BOARD-FLOW/ for the FPU, with -rROTATE after it for a
 # rotation other than 0, to build/timing/opm-BOARD-FLOW/ for the sound,
 # and likewise to build/timing/UNIT-BOARD-FLOW/ for the others: the worst
@@ -762,9 +764,11 @@ PERIOD ?= 10.0
 BREAKS ?= 4
 WATCHES ?= 4
 ROTATE ?= 0
+MAP    ?= 0
+MAP_SUFFIX = $(if $(filter-out 0,$(MAP)),-map)
 PART_mega65    = xc7a200tfbg484-2
 PART_nexys4ddr = xc7a100tcsg324-1
-TIMING_DIR_pipeline = $(BUILD)/timing/$(BOARD)-$(FLOW)-$(BREAKS)-$(WATCHES)
+TIMING_DIR_pipeline = $(BUILD)/timing/$(BOARD)-$(FLOW)-$(BREAKS)-$(WATCHES)$(MAP_SUFFIX)
 TIMING_DIR_fpu      = $(BUILD)/timing/fpu-$(BOARD)-$(FLOW)$(if $(filter-out 0,$(ROTATE)),-r$(ROTATE))
 TIMING_DIR_opm      = $(BUILD)/timing/opm-$(BOARD)-$(FLOW)
 TIMING_DIR_pcm      = $(BUILD)/timing/pcm-$(BOARD)-$(FLOW)
@@ -777,10 +781,11 @@ SEQ_PKG = $(if $(filter-out 0,$(ROTATE)),$(abspath $(TIMING_DIR))/fpu_seq_pkg.vh
 timing:
 	@test -n "$(TIMING_DIR)" || { echo "unknown UNIT $(UNIT), not pipeline, fpu, opm, pcm, random, eth_regs, or sd_regs"; exit 1; }
 	@test -n "$(PART_$(BOARD))" || { echo "unknown BOARD $(BOARD)"; exit 1; }
+	@test "$(MAP)" = 0 || test "$(MAP)" = 1 || { echo "unknown MAP $(MAP), not 0 or 1"; exit 1; }
 	@mkdir -p $(TIMING_DIR)
 	@test "$(ROTATE)" = 0 || $(PYTHON) ../emulator/test/fpu_seq.py --vhdl --rotate $(ROTATE) > $(SEQ_PKG)
 	@cd $(TIMING_DIR) && $(VIVADO) -mode batch -nolog -nojournal -source $(CURDIR)/timing.tcl \
-	  -tclargs $(PART_$(BOARD)) $(FLOW) $(PERIOD) $(BREAKS) $(WATCHES) $(UNIT) $(SEQ_PKG) > timing.log 2>&1 || \
+	  -tclargs $(PART_$(BOARD)) $(FLOW) $(PERIOD) $(BREAKS) $(WATCHES) $(UNIT) $(SEQ_PKG) $(MAP) > timing.log 2>&1 || \
 	  { tail -20 timing.log; exit 1; }
 	@for r in timing timing_in timing_out; do \
 	  echo "$$r.rpt:"; grep -m1 -E "^Slack" $(TIMING_DIR)/$$r.rpt; \
@@ -790,7 +795,7 @@ timing:
 
 # One run of make timing cannot show a change of a few tenths of a ns: a
 # change elsewhere moves the placement, and the slacks with it (#151, #194).
-# This runs make timing for UNIT, BOARD, and FLOW in seven variants, all at
+# This runs make timing for UNIT, BOARD, FLOW, and MAP in seven variants, all at
 # once, and prints the least, median, and most of each slack: for the core
 # the counts of breakpoints and watchpoints of SPREAD_pipeline, and for the
 # FPU the rotations of its functions in the ROM of SPREAD_fpu. About 4
@@ -798,7 +803,7 @@ timing:
 # and 4 and 5 for the FPU, on 20 CPUs.
 SPREAD_pipeline = 4-0 4-1 4-2 4-3 4-4 2-0 2-4
 SPREAD_fpu      = 0 2 4 6 8 10 12
-SPREAD_DIRS_pipeline = $(foreach v,$(SPREAD_pipeline),$(BUILD)/timing/$(BOARD)-$(FLOW)-$(v))
+SPREAD_DIRS_pipeline = $(foreach v,$(SPREAD_pipeline),$(BUILD)/timing/$(BOARD)-$(FLOW)-$(v)$(MAP_SUFFIX))
 SPREAD_DIRS_fpu      = $(BUILD)/timing/fpu-$(BOARD)-$(FLOW) \
   $(foreach v,$(filter-out 0,$(SPREAD_fpu)),$(BUILD)/timing/fpu-$(BOARD)-$(FLOW)-r$(v))
 

@@ -65,9 +65,9 @@ devices yet.
 
 **Upgrade notes.**
 
-- **Bit 10 of the screen's mode word is kept in the high-resolution
-  mode** (#266), as 0x403, with bits 8 and 9 or without, where a write
-  of such a word wrote 0 before.
+- **Bit 10 of the screen's mode word is kept in every mode** (#266), with
+  bits 8 and 9 or without, as `0x403`, where a write of such a word
+  wrote 0 before.
 - **Bits 27..14 of a sprite's control word are kept** (#267), and give
   it a width and a height, where they read 0 before. A program that
   wrote other bits there writes 0 instead.

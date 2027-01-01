@@ -62,6 +62,9 @@ a program reads two joysticks (#268). The ISA, the cores, the assembler,
 and the debug link, version `0x10`, are unchanged, and so are the
 emulator's report and its trace. NiceMonMEGA65 does not have the new
 devices yet.
+The FPU leaves 0.969 ns on its own paths on 2027-01-01, as in `V4.1`,
+where its budget is 1.0 ns, a miss by less than one run varies, and
+still meets 100 MHz.
 
 **Upgrade notes.**
 
@@ -76,7 +79,6 @@ devices yet.
   `--no-keys` they are memory still.
 - **`0xFFFD3000`–`0xFFFD31FF` keep bits 3..0 alone in niceemu** (#266),
   where they were ordinary memory, reserved for video.
-
 - **A run with `--window` and `--speed` may print a line on stderr** at
   its end, after the report: `niceemu: the run kept P % of --speed`
   (#263). A script that takes any text on stderr for an error meets it

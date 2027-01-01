@@ -4229,7 +4229,9 @@ class FunctionTranslator:
         register, so constants chain. An add that writes its own base, as a
         local.tee of it does, is no sum to know: d holds the address
         already, so the add stays, and a copy of the old base for the access
-        would only be a MOVE more."""
+        would only be a MOVE more. If that base is a sum of another
+        register, though, the add does not write that one, and d is a sum
+        of it, as in any chain."""
         y, c = (a, cb) if cb is not None else (b, ca)
         if c is None or not self.t.windows or self.t.checks or not VREG_RE.fullmatch(y):
             return None

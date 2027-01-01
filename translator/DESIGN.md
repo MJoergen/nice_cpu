@@ -173,7 +173,10 @@ x is one of that sum's register, so constants chain. The `ADD` is emitted
 as ever, and the allocator removes it if nothing else uses x. An add that
 writes its own base, as the `local.tee` of the pointer in `*--p` does, is
 no sum: its `ADD` stays, whatever the access does, and a copy of the old
-base would only be a `MOVE` more. With bounds checks nothing folds here,
+base would only be a `MOVE` more. If that base is a sum of another
+register, though, the add does not write that one, and its result is a
+sum of it, as in any chain: after x = y + 4 and x = x + 8, an access at
+x takes y and 12. With bounds checks nothing folds here,
 since y + c may wrap to an address in the memory that a compare of y
 refuses.
 

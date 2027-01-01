@@ -50,6 +50,7 @@ comptime {
     std.debug.assert(bitmap_row_words * bitmap_rows == pixels);
     std.debug.assert(bitmap_row_words == hires_row_words);
     std.debug.assert(hires_block * hires_cols == width and hires_block * hires_rows == height);
+    std.debug.assert(hires_rows == cpu_.row_palettes_words);
     std.debug.assert(hires_block * size_2004.hires_rows == size_2004.height());
 }
 
@@ -192,10 +193,28 @@ pub fn bitmapColor(row: []const u32, x: usize, pal: *const [256]u32) Rgb {
 }
 
 /// The color of pixel `x` of a row of the high-resolution mode, whose
-/// words are `row`, from the first 16 colors of the palette `pal`.
-pub fn hiresColor(row: []const u32, x: usize, pal: *const [256]u32) Rgb {
+/// words are `row`, from the 16 colors of the palette `pal` that the row's
+/// word `p` of `rowPalettes` selects.
+pub fn hiresColor(row: []const u32, x: usize, pal: *const [256]u32, p: u4) Rgb {
     const v: u4 = @truncate(row[x / 8] >> @intCast(4 * (x % 8)));
-    return paletteColor(pal[v]);
+    return paletteColor(pal[16 * @as(usize, p) + v]);
+}
+
+/// The palette of each row of the high-resolution mode (doc/DEVICES.md
+/// §1.13).
+pub const RowPalettes = [hires_rows]u4;
+
+/// The palettes of the rows of `size` in the memory of `cpu`, while bit 10
+/// of the mode word turns them on, and 0 for the others and without it.
+/// With `--no-screen-mode` the words may hold any value, of which the low
+/// 4 bits count.
+pub fn rowPalettes(cpu: *const Cpu, size: Size) RowPalettes {
+    var out: RowPalettes = @splat(0);
+    if (!cpu_.rowPalettesShown(cpu.peek(cpu_.screen_mode))) return out;
+    var words: [hires_rows]u32 = undefined;
+    cpu.mem.peekWords(cpu_.row_palettes, words[0..size.hires_rows]);
+    for (out[0..size.hires_rows], words[0..size.hires_rows]) |*p, w| p.* = @truncate(w);
+    return out;
 }
 
 /// The cursor's registers (doc/DEVICES.md §1): the state, the column, and
@@ -276,10 +295,12 @@ pub const Frame = struct {
     /// word, shifted down, and all ones before its first draw. In the
     /// bitmap and the high-resolution mode, each word that it shows.
     shown_pixels: [hires_words]u32,
-    /// The colors of the palette that the last draw of the bitmap mode, all
-    /// 256, or of the high-resolution mode, the first 16, used. A change of
-    /// one draws every pixel.
+    /// The palette at the last draw of the bitmap or the high-resolution
+    /// mode, and the palette of each row of the latter. A change of a color
+    /// that a row may use, all 256 in the bitmap mode and the 16 of its
+    /// palette in the other, draws the row.
     shown_palette: [256]u32,
+    shown_rows: RowPalettes,
     /// The frame with the sprites over it, while any is shown.
     composed: []u32,
     /// Whether `composed` is what the window shows, and the sprites that
@@ -305,6 +326,7 @@ pub const Frame = struct {
             .glyphs = font.glyphs,
             .shown_pixels = @splat(std.math.maxInt(u32)),
             .shown_palette = @splat(0),
+            .shown_rows = @splat(0),
             .composed = composed_px,
             .sprites_on = false,
             .shown_sprites = try gpa.create(Sprites),
@@ -363,7 +385,8 @@ pub const Frame = struct {
             cpu.mem.peekWords(base, px[0 .. size.hires_rows * hires_row_words]);
             var pal: [cpu_.palette_words]u32 = undefined;
             cpu.mem.peekWords(cpu_.palette, &pal);
-            return self.drawHires(&px, &pal);
+            const row_pals = rowPalettes(cpu, size);
+            return self.drawHires(&px, &pal, &row_pals);
         }
         var glyphs: Glyphs = undefined;
         var words: [cells]u32 = @splat(0);
@@ -492,36 +515,43 @@ pub const Frame = struct {
     /// palette `pal`, and return whether any had. Each byte of a word is a
     /// pixel, the leftmost in bits 7..0, in the color of its palette entry.
     pub fn drawBitmap(self: *Frame, words: *const [pixels]u32, pal: *const [256]u32) bool {
-        return self.drawPacked(.bitmap, u8, words, pal);
+        return self.drawPacked(.bitmap, u8, words, pal, &@splat(0));
     }
 
     /// Draw the words of the high-resolution mode as `drawBitmap` does,
     /// with a pixel in each 4 bits, the leftmost in bits 3..0, in one of
-    /// the first 16 colors of the palette. A change of the others, which a
-    /// program may use for its sprites, draws nothing.
-    pub fn drawHires(self: *Frame, words: *const [hires_words]u32, pal: *const [256]u32) bool {
-        return self.drawPacked(.hires, u4, words, pal);
+    /// the 16 colors of the palette that `row_pals` gives its row. A change
+    /// of a color draws the rows that have it, and no row for one that a
+    /// program uses for its sprites alone.
+    pub fn drawHires(self: *Frame, words: *const [hires_words]u32, pal: *const [256]u32, row_pals: *const RowPalettes) bool {
+        return self.drawPacked(.hires, u4, words, pal, row_pals);
     }
 
     /// Draw the changed `words` of `mode`, whose pixels are each a `Value`,
-    /// the number of a color of `pal`, packed from bit 0 up.
-    fn drawPacked(self: *Frame, mode: Shown, comptime Value: type, words: []const u32, pal: *const [256]u32) bool {
+    /// the number of a color of the row's part of `pal`, packed from bit 0
+    /// up. `row_pals` gives the part of each row, 0 where a part is all of
+    /// it.
+    fn drawPacked(self: *Frame, mode: Shown, comptime Value: type, words: []const u32, pal: *const [256]u32, row_pals: *const RowPalettes) bool {
         const bits = @bitSizeOf(Value);
         const per_word = 32 / bits;
         const row_words = hires_row_words;
         const size = width / (row_words * per_word);
         const colors = 1 << bits;
-        const all = self.mode != mode or !std.mem.eql(u32, pal[0..colors], self.shown_palette[0..colors]);
-        self.mode = mode;
-        self.shown_palette = pal.*;
         var changed = false;
+        var all = false; // whether all of the row is drawn
         for (words, self.shown_pixels[0..words.len], 0..) |w, *shown, i| {
+            const row = i / row_words;
+            const row_pal = pal[colors * @as(usize, row_pals[row]) ..][0..colors];
+            if (i % row_words == 0) {
+                const was = self.shown_palette[colors * @as(usize, self.shown_rows[row]) ..][0..colors];
+                all = self.mode != mode or !std.mem.eql(u32, row_pal, was);
+            }
             if (!all and w == shown.*) continue;
             shown.* = w;
-            const y0 = i / row_words * size;
+            const y0 = row * size;
             for (0..per_word) |k| {
                 const v: Value = @truncate(w >> @intCast(bits * k));
-                const p = pixel(paletteColor(pal[v]));
+                const p = pixel(paletteColor(row_pal[v]));
                 const x0 = (i % row_words * per_word + k) * size;
                 for (0..size) |y| {
                     @memset(self.pixels[(y0 + y) * width + x0 ..][0..size], p);
@@ -530,6 +560,9 @@ pub const Frame = struct {
             }
             changed = true;
         }
+        self.mode = mode;
+        self.shown_palette = pal.*;
+        self.shown_rows = row_pals.*;
         return changed;
     }
 
@@ -901,8 +934,8 @@ test "a change of the mode draws the whole frame again" {
     // From the bitmap to the high-resolution mode, with the same words and
     // palette, and back.
     const hpx: [hires_words]u32 = @splat(0xFFF0_0000);
-    try testing.expect(f.drawHires(&hpx, &pal));
-    try testing.expect(!f.drawHires(&hpx, &pal));
+    try testing.expect(f.drawHires(&hpx, &pal, &@splat(0)));
+    try testing.expect(!f.drawHires(&hpx, &pal, &@splat(0)));
     try testing.expect(f.drawBitmap(&px, &pal));
     try testing.expect(!f.drawBitmap(&px, &pal));
 }
@@ -965,6 +998,7 @@ test "the high-resolution mode draws each 4 bits as a block of 2x2 in its palett
     var f = try Frame.init(testing.allocator, false);
     defer f.deinit(testing.allocator);
     var words: [hires_words]u32 = @splat(0);
+    const rp: RowPalettes = @splat(0);
     var pal: [256]u32 = @splat(0);
     pal[1] = 0x00FF_0000;
     pal[2] = 0x00FF_FFFF;
@@ -976,7 +1010,7 @@ test "the high-resolution mode draws each 4 bits as a block of 2x2 in its palett
     words[0] = 0x0000_0201;
     words[hires_row_words] = 0xB000_0000;
     words[hires_words - 1] = 0x2000_0000;
-    try testing.expect(f.drawHires(&words, &pal));
+    try testing.expect(f.drawHires(&words, &pal, &rp));
     try testing.expectEqual(red, at(&f, 0, 0));
     try testing.expectEqual(red, at(&f, 1, 1));
     try testing.expectEqual(black, at(&f, 2, 0));
@@ -995,10 +1029,10 @@ test "the high-resolution mode draws each 4 bits as a block of 2x2 in its palett
     try testing.expectEqual(white, at(&f, width - 2, height - 2));
     try testing.expectEqual(white, at(&f, width - 1, height - 1));
     // Only a changed word draws: word 1, pixels 8 to 15 at x = 16 to 31.
-    try testing.expect(!f.drawHires(&words, &pal));
+    try testing.expect(!f.drawHires(&words, &pal, &rp));
     f.pixels[0] = 0x1234_5678;
     words[1] = 0x1000_0000;
-    try testing.expect(f.drawHires(&words, &pal));
+    try testing.expect(f.drawHires(&words, &pal, &rp));
     try testing.expectEqual(0x1234_5678, f.pixels[0]);
     try testing.expectEqual(black, at(&f, 29, 0));
     try testing.expectEqual(red, at(&f, 30, 1));
@@ -1006,22 +1040,97 @@ test "the high-resolution mode draws each 4 bits as a block of 2x2 in its palett
     // the first 16 colors every pixel.
     pal[16] = 0x0000_00FF;
     pal[255] = 0x0000_00FF;
-    try testing.expect(!f.drawHires(&words, &pal));
+    try testing.expect(!f.drawHires(&words, &pal, &rp));
     pal[1] = 0x0000_00FF;
-    try testing.expect(f.drawHires(&words, &pal));
+    try testing.expect(f.drawHires(&words, &pal, &rp));
     try testing.expectEqual(0xFF00_00FF, f.pixels[0]);
     try testing.expectEqual(0xFF00_00FF, at(&f, 31, 1));
     pal[15] = 0x0000_00FF;
-    try testing.expect(f.drawHires(&words, &pal));
+    try testing.expect(f.drawHires(&words, &pal, &rp));
+}
+
+test "each row of the high-resolution mode has the 16 colors of its palette (DEVICES §1.13)" {
+    var f = try Frame.init(testing.allocator, false);
+    defer f.deinit(testing.allocator);
+    var words: [hires_words]u32 = @splat(0x1111_1111);
+    // Value 1 is red in palette 0, white in palette 2, and blue in 15.
+    var pal: [256]u32 = @splat(0);
+    pal[0x01] = 0x00FF_0000;
+    pal[0x21] = 0x00FF_FFFF;
+    pal[0xF1] = 0x0000_00FF;
+    var rp: RowPalettes = @splat(0);
+    rp[1] = 2;
+    rp[511] = 15;
+    try testing.expect(f.drawHires(&words, &pal, &rp));
+    try testing.expectEqual(red, at(&f, 0, 1));
+    try testing.expectEqual(white, at(&f, 0, 2));
+    try testing.expectEqual(white, at(&f, width - 1, 3));
+    try testing.expectEqual(red, at(&f, 0, 4));
+    try testing.expectEqual(red, at(&f, 0, 1021));
+    try testing.expectEqual(blue, at(&f, width - 1, 1022));
+    try testing.expect(!f.drawHires(&words, &pal, &rp));
+    // A row that gets another palette is drawn, and no other.
+    f.pixels[0] = 0x1234_5678;
+    f.pixels[2 * width] = 0x1234_5678;
+    rp[1] = 15;
+    try testing.expect(f.drawHires(&words, &pal, &rp));
+    try testing.expectEqual(0x1234_5678, at(&f, 0, 0));
+    try testing.expectEqual(blue, at(&f, 0, 2));
+    // A change of a color draws the rows of its palette alone, and one of
+    // a palette that no row has draws nothing.
+    pal[0xF1] = 0x00FF_FFFF;
+    try testing.expect(f.drawHires(&words, &pal, &rp));
+    try testing.expectEqual(0x1234_5678, at(&f, 0, 0));
+    try testing.expectEqual(white, at(&f, 0, 2));
+    try testing.expectEqual(white, at(&f, 0, 1023));
+    pal[0x21] = 0;
+    try testing.expect(!f.drawHires(&words, &pal, &rp));
+    // Another palette with the same 16 colors changes nothing.
+    @memcpy(pal[0x30..0x40], pal[0xF0..0x100]);
+    rp[1] = 3;
+    try testing.expect(!f.drawHires(&words, &pal, &rp));
+    pal[0x31] = 0x00FF_0000;
+    try testing.expect(f.drawHires(&words, &pal, &rp));
+    try testing.expectEqual(red, at(&f, 0, 2));
+    // The foreground is the values that are not 0, whatever their color.
+    words[80] = 0x0000_0010;
+    pal[0x30] = 0x00FF_FFFF;
+    try testing.expect(f.drawHires(&words, &pal, &rp));
+    try testing.expectEqual(white, at(&f, 0, 2));
+    try testing.expect(!f.fg[2 * width]);
+    try testing.expect(f.fg[2 * width + 2]);
+}
+
+test "bit 10 of the mode word turns on the palettes of the rows of the size (DEVICES §1.13)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    for (0..hires_rows) |y| try cpu.write(cpu_.row_palettes + @as(u32, @intCast(y)), @intCast(y % 16));
+    const none: RowPalettes = @splat(0);
+    for ([_]u32{ 0x003, 0x103, 0x203, 0x400, 0x401, 0x402 }) |mode| {
+        try cpu.write(cpu_.screen_mode, mode);
+        try testing.expectEqual(none, rowPalettes(&cpu, size_full));
+    }
+    for ([_]u32{ 0x403, 0x503, 0x603, 0x703 }) |mode| {
+        try cpu.write(cpu_.screen_mode, mode);
+        const full = rowPalettes(&cpu, size_full);
+        for (full, 0..) |p, y| try testing.expectEqual(y % 16, p);
+        // With -2004, the first 400 words.
+        const small = rowPalettes(&cpu, size_2004);
+        for (small, 0..) |p, y| try testing.expectEqual(if (y < 400) y % 16 else 0, p);
+    }
 }
 
 test "hiresColor reads the pixel's 4 bits and their palette entry" {
     var pal: [256]u32 = @splat(0);
     pal[0xC] = 0x0010_2030;
     const row = [_]u32{ 0xC000_0000, 0x0000_000C };
-    try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, hiresColor(&row, 7, &pal));
-    try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, hiresColor(&row, 8, &pal));
-    try testing.expectEqual(Rgb{ 0, 0, 0 }, hiresColor(&row, 6, &pal));
+    try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, hiresColor(&row, 7, &pal, 0));
+    try testing.expectEqual(Rgb{ 0x10, 0x20, 0x30 }, hiresColor(&row, 8, &pal, 0));
+    try testing.expectEqual(Rgb{ 0, 0, 0 }, hiresColor(&row, 6, &pal, 0));
+    // Palette 3 is the colors 0x30 to 0x3F.
+    pal[0x3C] = 0x0040_5060;
+    try testing.expectEqual(Rgb{ 0x40, 0x50, 0x60 }, hiresColor(&row, 7, &pal, 3));
+    try testing.expectEqual(Rgb{ 0, 0, 0 }, hiresColor(&row, 7, &pal, 15));
 }
 
 /// Whether the first `lines` lines of the frame are all white, and those
@@ -1417,7 +1526,7 @@ test "a sprite behind is hidden by the pixels of each mode of pixels that are no
     // 1, red, is at x = 2..3.
     var hpx: [hires_words]u32 = @splat(0);
     hpx[0] = 0x0000_0010;
-    try testing.expect(f.drawHires(&hpx, &pal));
+    try testing.expect(f.drawHires(&hpx, &pal, &@splat(0)));
     try testing.expect(f.drawSprites(true, sp, height));
     try testing.expectEqual(magenta, shownAt(&f, 1, 1));
     try testing.expectEqual(red, shownAt(&f, 2, 0));

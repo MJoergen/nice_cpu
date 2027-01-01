@@ -1843,7 +1843,8 @@ fn printBitmap(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size
 }
 
 /// Print the screen of the high-resolution mode (doc/DEVICES.md §1.13) as
-/// `printPixels` does: each pixel's color is its palette entry.
+/// `printPixels` does: each pixel's color is its entry of the row's
+/// palette.
 fn printHires(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size, color: bool) !void {
     const cols = frame.hires_cols;
     const n = size.hires_rows * cols;
@@ -1851,10 +1852,11 @@ fn printHires(out: *std.Io.Writer, cpu: *const Cpu, base: u32, size: frame.Size,
     cpu.mem.peekWords(base, px[0 .. size.hires_rows * frame.hires_row_words]);
     var pal: [palette_words]u32 = undefined;
     cpu.mem.peekWords(palette, &pal);
+    const row_pals = frame.rowPalettes(cpu, size);
     var colors: [frame.hires_cols * frame.hires_rows]frame.Rgb = undefined;
     for (0..size.hires_rows) |y| {
         const row = px[y * frame.hires_row_words ..][0..frame.hires_row_words];
-        for (0..cols) |x| colors[y * cols + x] = frame.hiresColor(row, x, &pal);
+        for (0..cols) |x| colors[y * cols + x] = frame.hiresColor(row, x, &pal, row_pals[y]);
     }
     try printPixels(out, cols, size.hires_rows, colors[0..n], color);
 }

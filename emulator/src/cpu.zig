@@ -53,9 +53,11 @@ pub const font_base: u32 = 0xFFFF_FF86;
 /// 1 for 160×128 pixels, or 160×100 with `-2004`, 2 for the bitmap of
 /// 320×256 pixels, or 320×200 (§1.12), and 3 for the high-resolution mode
 /// of 640×512, or 640×400 (§1.13). Bit 8 shows the sprites (§13) in
-/// each of them, and bit 9 turns on the attributes of the text, underline
-/// and blink (§1.1). A write of another value writes 0, so that a program
-/// finds out which modes there are by reading back what it wrote.
+/// each of them, bit 9 turns on the attributes of the text, underline
+/// and blink (§1.1), and bit 10 the palettes of the rows of the
+/// high-resolution mode (§1.13). A write of another value writes 0, so
+/// that a program finds out which modes there are by reading back what it
+/// wrote.
 pub const screen_mode: u32 = 0xFFFF_FF87;
 pub const mode_text: u32 = 0;
 pub const mode_chunky: u32 = 1;
@@ -63,12 +65,13 @@ pub const mode_bitmap: u32 = 2;
 pub const mode_hires: u32 = 3;
 pub const mode_sprites: u32 = 0x100;
 pub const mode_attrs: u32 = 0x200;
+pub const mode_row_palettes: u32 = 0x400;
 
 /// Whether a mode word is one that the word keeps: a mode, with or
-/// without the sprites and the attributes. With `--no-screen-mode` the
-/// word may hold any value.
+/// without the sprites, the attributes, and the palettes of the rows. With
+/// `--no-screen-mode` the word may hold any value.
 fn isMode(word: u32) bool {
-    return word & ~(mode_sprites | mode_attrs) <= mode_hires;
+    return word & ~(mode_sprites | mode_attrs | mode_row_palettes) <= mode_hires;
 }
 
 /// The mode of a mode word, bits 7..0, or the text for a word that is no
@@ -88,11 +91,24 @@ pub fn attrsShown(word: u32) bool {
     return isMode(word) and word & mode_attrs != 0 and word & 0xFF == mode_text;
 }
 
+/// Whether a mode word gives each row of the high-resolution mode a
+/// palette of its own, by its bit 10 in that mode (doc/DEVICES.md §1.13).
+pub fn rowPalettesShown(word: u32) bool {
+    return isMode(word) and word & mode_row_palettes != 0 and word & 0xFF == mode_hires;
+}
+
 /// The palette of the bitmap mode (doc/DEVICES.md §1.12): 256 colors of
-/// 24 bits, 0x00RRGGBB, of which the high-resolution mode has the first 16
-/// (§1.13). A write keeps bits 23..0.
+/// 24 bits, 0x00RRGGBB, of which the high-resolution mode has the first 16,
+/// or 16 for each row (§1.13). A write keeps bits 23..0.
 pub const palette: u32 = 0xFFFD_2000;
 pub const palette_words: u32 = 256;
+
+/// The palettes of the rows of the high-resolution mode (doc/DEVICES.md
+/// §1.13), a word a row: row y has the 16 colors from word 16p of the
+/// palette on, with p the word's bits 3..0, which are all a write keeps.
+pub const row_palettes: u32 = 0xFFFD_3000;
+pub const row_palettes_words: u32 = 512;
+pub const row_palette_mask: u32 = 0xF;
 
 /// The sprites (doc/DEVICES.md §13), in the block for video: the position
 /// and the control word of each, its palette of 16 colors of 24 bits, and
@@ -130,7 +146,8 @@ fn romRow(i: u32) u32 {
 /// are never allocated, and a read of an unallocated page looks there.
 /// Without `fonts` (`--no-font`), the font RAM and the character ROM are
 /// ordinary memory, and without `screen_mode_word` (`--no-screen-mode`), the
-/// screen's mode word, the palette of the bitmap mode, and the sprites.
+/// screen's mode word, the palette of the bitmap mode, the palettes of the
+/// rows, and the sprites.
 pub const Memory = struct {
     const page_bits = 12;
     const Page = [1 << page_bits]u32;
@@ -205,6 +222,7 @@ pub const Memory = struct {
             if (self.screen_mode_word) {
                 if (addr == screen_mode and !isMode(value)) value = mode_text;
                 if (addr -% palette < palette_words) value &= 0x00FF_FFFF;
+                if (addr -% row_palettes < row_palettes_words) value &= row_palette_mask;
                 if (addr -% sprites < sprite_regs_words and addr & 1 == 1) value &= sprite_ctl_mask;
                 if (addr -% sprite_palettes < sprite_palette_words) value &= 0x00FF_FFFF;
             }
@@ -257,6 +275,7 @@ comptime {
         .{ sprites, sprite_regs_words },
         .{ sprite_palettes, sprite_palette_words },
         .{ palette, palette_words },
+        .{ row_palettes, row_palettes_words },
         .{ font_ram, 2 * font_words },
     }) |r| {
         std.debug.assert(r[0] >= sprites and r[0] + r[1] <= masked_end);
@@ -3714,12 +3733,26 @@ test "the mode word keeps the modes there are, and writes 0 for others (DEVICES 
             try testing.expect(!attrsShown(sp | m));
         }
     }
+    // Bit 10 is kept with each mode, the sprites, and the attributes, and
+    // gives the rows their palettes in the high-resolution mode alone
+    // (§1.13).
+    for ([_]u32{ mode_text, mode_chunky, mode_bitmap, mode_hires }) |m| {
+        for ([_]u32{ 0, mode_sprites, mode_attrs, mode_sprites | mode_attrs }) |more| {
+            const v = mode_row_palettes | more | m;
+            try cpu.write(screen_mode, v);
+            try testing.expectEqual(v, cpu.read(screen_mode));
+            try testing.expectEqual(m, modeOf(v));
+            try testing.expectEqual(m == mode_hires, rowPalettesShown(v));
+            try testing.expect(!rowPalettesShown(more | m));
+        }
+    }
+    try testing.expect(!rowPalettesShown(0x1_0403));
     // A word that is no mode, as with --no-screen-mode, is the text.
     try testing.expectEqual(mode_text, modeOf(0x1_0101));
     try testing.expect(!spritesShown(0x1_0101));
     try testing.expect(!attrsShown(0x1_0200));
     try testing.expect(!attrsShown(0x203));
-    for ([_]u32{ 4, 0x104, 0x204, 0x304, 0xFF, 0x400, 0x401, 0x1_0100, 0x1_0200, 0xFFFF_FFFF }) |v| {
+    for ([_]u32{ 4, 0x104, 0x204, 0x304, 0x404, 0xFF, 0x800, 0x803, 0x1_0100, 0x1_0200, 0xFFFF_FFFF }) |v| {
         try cpu.write(screen_mode, mode_chunky);
         try cpu.write(screen_mode, v);
         try testing.expectEqual(mode_text, cpu.read(screen_mode));
@@ -3740,6 +3773,8 @@ test "without the mode word, it is memory (--no-screen-mode)" {
     // And so is the palette, and so are the sprites.
     try cpu.write(palette, 0xFFFF_FFFF);
     try testing.expectEqual(0xFFFF_FFFF, cpu.read(palette));
+    try cpu.write(row_palettes, 0xFFFF_FFFF);
+    try testing.expectEqual(0xFFFF_FFFF, cpu.read(row_palettes));
     try cpu.write(sprites + 1, 0xFFFF_FFFF);
     try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprites + 1));
     try cpu.write(sprite_palettes, 0xFFFF_FFFF);
@@ -3779,6 +3814,24 @@ test "the sprites' words keep what a write gives them (DEVICES §13)" {
     try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprites + sprite_regs_words + 1));
     try cpu.write(sprite_palettes + sprite_palette_words, 0xFFFF_FFFF);
     try testing.expectEqual(0xFFFF_FFFF, cpu.read(sprite_palettes + sprite_palette_words));
+}
+
+test "the palettes of the rows keep bits 3..0 of a write (DEVICES §1.13)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    try testing.expectEqual(0, cpu.read(row_palettes));
+    try cpu.write(row_palettes, 0xFFFF_FFF5);
+    try testing.expectEqual(5, cpu.read(row_palettes));
+    try cpu.write(row_palettes + row_palettes_words - 1, 0xFFFF_FFFF);
+    try testing.expectEqual(0xF, cpu.read(row_palettes + row_palettes_words - 1));
+    // An instruction fetch reads them as a data read does.
+    cpu.regs[15] = row_palettes;
+    try testing.expectEqual(5, cpu.fetch());
+    // The words beside them are memory.
+    for ([_]u32{ row_palettes - 1, row_palettes + row_palettes_words }) |a| {
+        try cpu.write(a, 0xFFFF_FFFF);
+        try testing.expectEqual(0xFFFF_FFFF, cpu.read(a));
+    }
 }
 
 test "the palette keeps bits 23..0 of a write (DEVICES §1.12)" {

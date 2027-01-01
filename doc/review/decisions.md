@@ -838,3 +838,18 @@ proposed again. The open items are the
     help nice_car, a game that redraws the whole picture in every frame,
     which would then stay at 320×256 (MJoergen/NiceMonMEGA65#255, in a
     comment).
+- **A split of the screen into two modes at a row** (#261), such as a sky
+  in the bitmap mode over a road in the high-resolution mode. The
+  palettes of the rows (DEVICES.md §1.13, #266) give its use more: the
+  sky has its many colors and keeps its 640 columns, and the picture
+  stays in one format, where a split would move with the hills of a game
+  in every frame. Bits 31..4 of a row's word are reserved, so a
+  mode for each row could still come there.
+- **Other forms of the palettes of the rows** (#266), than 16 palettes of
+  16 colors and a word a row at `0xFFFD3000`:
+  - The table at `0xFFFD2200`. Behind it the palette could grow by 256
+    words alone. Now it has room up to `0xFFFD2FFF`.
+  - More than 16 palettes. They would be more bits of a row's word, and
+    more colors from `0xFFFD2100`, and both have room.
+  - A scroll of each row, which changes how a display fetches a row. It
+    would have other bits of the row's word.

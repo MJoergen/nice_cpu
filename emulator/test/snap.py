@@ -5,7 +5,8 @@ test/snap.nasm leaves a screen whose every pixel follows from
 doc/DEVICES.md: the text of §1.1 in blank glyphs and the blocks of §1.8,
 with the cursor of §1.4 and with or without the attributes of §1.1,
 the chunky mode of §1.10, the bitmap mode of §1.12, or the
-high-resolution mode of §1.13, and the sprites of §13 over it, some
+high-resolution mode of §1.13, with one palette or one for each row,
+and the sprites of §13 over it, some
 partly off an edge, some mirrored, magnified, or behind the foreground
 of the screen, and some of 8 bits a pixel. The run dumps the memory that the frame is drawn from, and this script
 draws the frame from the dump by those sections, 1280×1024, or 1280×800
@@ -54,6 +55,7 @@ MODE = 0xFFFFFF87
 SPRITES = 0xFFFD0000
 SPR_PAL = 0xFFFD1000
 PALETTE = 0xFFFD2000
+ROW_PAL = 0xFFFD3000
 SPR_BMP = 0xFFFD4000
 WORDS = 40960
 
@@ -148,8 +150,9 @@ def draw(mem: Dict[int, int], base: int, rows: int, invert: bool) -> List[bytear
                 lines[4 * y + k][:] = line
                 front[4 * y + k][:] = fline
     elif kind == 3:
-        pal = [rgb24(mem[PALETTE + v]) for v in range(16)]
         for y in range(height // 2):
+            p = mem[ROW_PAL + y] if mode & 0x400 else 0
+            pal = [rgb24(mem[PALETTE + 16 * p + v]) for v in range(16)]
             values = [(mem[base + 80 * y + x // 8] >> (4 * (x % 8))) & 0xF for x in range(640)]
             line = b"".join(bytes(pal[v]) * 2 for v in values)
             fline = b"".join(bytes([v != 0]) * 2 for v in values)
@@ -241,7 +244,7 @@ def run_case(binary: str, tmp: str, name: str, keys: str, flags: List[str]) -> O
     inp = os.path.join(tmp, "in")
     with open(inp, "w") as f:
         f.write(keys)
-    dumps = [(base, WORDS), (CURSOR, 3), (FONT_BASE, 2), (PALETTE, 256), (SPRITES, 256), (SPR_PAL, 2048), (SPR_BMP, 16384)]
+    dumps = [(base, WORDS), (CURSOR, 3), (FONT_BASE, 2), (PALETTE, 256), (ROW_PAL, 512), (SPRITES, 256), (SPR_PAL, 2048), (SPR_BMP, 16384)]
     cmd = [NICEEMU, "--snap", png, "-i", inp, *flags]
     for a, n in dumps:
         cmd += ["-d", f"{a:#x}:{n}"]
@@ -285,6 +288,11 @@ CASES = [
     ("hires2004", "31`", ["-2004"]),
     ("hiresalone", "30`", []),
     ("hiresattrs", "33`", []),
+    ("rowpal", "35`", []),
+    ("rowpal2004", "35`", ["-2004"]),
+    ("rowpalall", "37`", []),
+    ("rowpalbitmap", "25`", []),
+    ("rowpaltext", "05`", []),
 ]
 
 

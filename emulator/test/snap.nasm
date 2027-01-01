@@ -2,15 +2,17 @@
 ; this program leaves, by doc/DEVICES.md, and compares it with the PNG of
 ; --snap. Three bytes of the console choose what it shows: the mode, '0'
 ; to '3' (§1.10), then '1' to show the sprites (§13.2), '2' to turn on
-; the attributes (§1.1), or '3' for both, and then the cursor's state
-; (§1.4), such as '`', 0x60, shown and blinking, or 'p', 0x70, small too.
+; the attributes (§1.1), or '3' for both, and 4 more, '4' to '7', for
+; the palettes of the rows (§1.13), and then the cursor's state (§1.4),
+; such as '`', 0x60, shown and blinking, or 'p', 0x70, small too.
 ;
 ; Word i of the screen is i * 0x9E3779B1, with the character in bits 7..0
 ; replaced by entry i mod 8 of CHARS, codes whose glyphs §1.8 defines:
 ; blanks, and the blocks 0x80, 0x84, 0x88, and 0x8C. All 40960 words are
 ; written, at 0x400 for -2004 and at 0xFFFF0000, so that both runs show
 ; them; the program runs from 0xB000, after them. Entry v of the palette
-; (§1.12) is v * 0x00A3C5E7, word j of the sprites' palettes j *
+; (§1.12) is v * 0x00A3C5E7, word y of the palettes of the rows (§1.13)
+; y * 0x9E3779B7, whose bits 3..0 alone stay, word j of the sprites' palettes j *
 ; 0x01B7D3F5, and word k of their bitmaps k * 0x2F1E3D4D (§13.1). The
 ; cursor is at column 79, row 24, the last row of -2004.
 ;
@@ -35,6 +37,7 @@ MODE            .EQU    0xFFFFFF87
 SPRITES         .EQU    0xFFFD0000
 SPR_PAL         .EQU    0xFFFD1000
 PALETTE         .EQU    0xFFFD2000
+ROW_PAL         .EQU    0xFFFD3000
 SPR_BMP         .EQU    0xFFFD4000
                 JMP     start
 
@@ -61,6 +64,13 @@ fill            MOVE    R2, 0           ; i * 0x9E3779B1
                 MOVE    R5, 256
 :               MOVE    @R1++, R2
                 ADD     R2, R2, 0x00A3C5E7
+                SUB[M]  R5, R5, 1
+        ?!Z     JMP     :-
+                MOVE    R1, ROW_PAL
+                MOVE    R2, 0
+                MOVE    R5, 512
+:               MOVE    @R1++, R2
+                ADD     R2, R2, 0x9E3779B7
                 SUB[M]  R5, R5, 1
         ?!Z     JMP     :-
                 MOVE    R1, SPR_PAL
@@ -110,7 +120,7 @@ fill            MOVE    R2, 0           ; i * 0x9E3779B1
                 MOVE    R1, @CONSOLE
                 SUB     R1, R1, 0x130   ; the mode
                 MOVE    R2, @CONSOLE
-                SUB     R2, R2, 0x130   ; bit 0 the sprites, bit 1 the attributes
+                SUB     R2, R2, 0x130   ; bits 0 to 2, as above
                 SHL     R2, R2, 8
                 OR      R1, R1, R2
                 MOVE    @MODE, R1

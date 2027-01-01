@@ -15,7 +15,7 @@ pin each are:
 | nice_cpu | NiceMonMEGA65 |
 |---|---|
 | `V4.2` | none yet |
-| `V4.1` | none yet |
+| `V4.1` | `V4.1` |
 | `V4.0` | `V4.0`, `V4.0.1`, `V4.0.2` |
 | `V3.5` | `V3.5` |
 | `V3.4` | `V3.4` |

@@ -83,6 +83,20 @@ pub extern "C" fn main() -> i32 {
     );
     drop(words);
 
+    // The palettes of its rows.
+    let mut words = alloc::vec![7u32; nice::HIRES_ROWS as usize];
+    let rows: &mut [u32; nice::HIRES_ROWS as usize] = words.as_mut_slice().try_into().unwrap();
+    rows[0] = 15;
+    rows[nice::HIRES_ROWS as usize - 1] = 10;
+    nice::row_palettes_copy(rows);
+    println!(
+        "{:x} {:x} {:x}",
+        nice::peek(nice::ROW_PALETTES),
+        nice::peek(nice::ROW_PALETTES + 1),
+        nice::peek(nice::ROW_PALETTES + nice::HIRES_ROWS - 1)
+    );
+    drop(words);
+
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
     // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word
     // that has no mode, which the cores of hdl/ keep.

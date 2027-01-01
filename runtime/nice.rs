@@ -55,6 +55,8 @@ extern "C" {
     // Take the frame's word address.
     fn nice_bitmap_copy(frame: u32);
     fn nice_hires_copy(frame: u32);
+    // Takes the palettes' word address.
+    fn nice_row_palettes_copy(palettes: u32);
     fn nice_sprites_on(mode: u32) -> i32;
     fn nice_sprite_move(n: i32, x: i32, y: i32);
     fn nice_sprite_show(n: i32, b: i32);
@@ -221,6 +223,13 @@ pub const MODE_HIRES: u32 = 3;
 pub const HIRES_COLS: u32 = 640;
 pub const HIRES_ROWS: u32 = 512;
 pub const HIRES_WORDS: u32 = 40960;
+/// Bit 10 of the mode word gives each row of the mode a palette of its
+/// own: a pixel of value v in row y has the color at PALETTE + 16 * p + v,
+/// where p is bits 3..0 of the word at ROW_PALETTES + y. Poke
+/// MODE_HIRES | MODE_ROW_PALETTES and peek it back, to find out whether
+/// the system has them.
+pub const MODE_ROW_PALETTES: u32 = 0x400;
+pub const ROW_PALETTES: u32 = 0xFFFD_3000;
 pub const FRAMES: u32 = 0xFFFF_FF10;
 /// Bit 8 of the mode word shows the sprites of doc/DEVICES.md §13, in
 /// each mode. Sprite n's position is at SPRITES + 2n, x in bits 15..0 and
@@ -358,6 +367,13 @@ pub fn hires_copy(frame: &[u32; HIRES_WORDS as usize]) {
 /// and 15 is orange, 0xFF8800. The other colors stay as they are.
 pub fn palette_hires() {
     unsafe { nice_palette_hires() }
+}
+
+/// Copies the palette of each row of the high-resolution mode, 0 to 15, to
+/// ROW_PALETTES (doc/DEVICES.md §1.13). A program calls it right after
+/// frame_wait.
+pub fn row_palettes_copy(palettes: &[u32; HIRES_ROWS as usize]) {
+    unsafe { nice_row_palettes_copy(nice_base() + palettes.as_ptr() as u32 / 4) }
 }
 
 /// Shows the screen in `mode`, one that the system has (find `MODE_ATTRS`

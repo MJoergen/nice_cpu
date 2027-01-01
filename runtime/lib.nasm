@@ -72,6 +72,7 @@ __nice.screen   .EQU    0xFFFF0000      ; 80 columns, 32 rows
 __nice.blank    .EQU    0x000FFE20      ; a blank in white on black (DEVICES.md §1.1, §1.4)
 __nice.frames   .EQU    0xFFFFFF10      ; the frame counter (DEVICES.md §1.11)
 __nice.palette  .EQU    0xFFFD2000      ; the palette (DEVICES.md §1.12, §1.13)
+__nice.rows     .EQU    0xFFFD3000      ; the palettes of the rows (DEVICES.md §1.13)
 __nice.mode     .EQU    0xFFFFFF87      ; the screen's mode word (DEVICES.md §1.10)
 __nice.sprites  .EQU    0xFFFD0000      ; the sprites' positions (DEVICES.md §13)
 __nice.controls .EQU    0xFFFD0001      ; and their control words
@@ -236,6 +237,16 @@ _nice_bitmap_copy.loop
 _nice_hires_copy
                 MOVE    R2, __nice.screen
                 MOVE    R3, 2560
+                JMPR    _nice_bitmap_copy.loop
+
+; nice_row_palettes_copy: copies the 512 words from R1, the palette of
+; each row, 0 to 15, to the table of the high-resolution mode (DEVICES.md
+; §1.13), with the loop of nice_bitmap_copy. 4 + 32 * 18 = 580 steps.
+; Uses R1-R3 and the flags.
+                .ALIGN  2
+_nice_row_palettes_copy
+                MOVE    R2, __nice.rows
+                MOVE    R3, 32
                 JMPR    _nice_bitmap_copy.loop
 
 ; nice_palette_default: loads the palette of the bitmap mode (DEVICES.md

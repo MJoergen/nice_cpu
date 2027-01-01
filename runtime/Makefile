@@ -55,7 +55,8 @@ OPTS_edge       = -d 0xb9:124
 OPTS_trapvec    = -d 0x6:1 -d 0x1a:3
 OPTS_device     = -s -d 0x4e:8 -d 0xffff0000:3 -d 0xffff0052:1 -d 0xffff09fe:2
 INPUT_device    = test/device.input
-OPTS_hires      = -d 0xfffd2000:17 -d 0xffff0000:2 -d 0xffff9fff:2
+OPTS_hires      = -d 0xfffd2000:17 -d 0xffff0000:2 -d 0xffff9fff:2 \
+  -d 0xfffd3000:2 -d 0xfffd31ff:2
 OPTS_bitmap     = --step-time -d 0xfffd2000:8 -d 0xfffd206d:1 -d 0xfffd20f8:8 -d 0xffff0000:1 -d 0xffff4fff:2
 OPTS_keys       = -d 0xfffc0000:9
 # keys again with --no-keys, where the keys and their signature are

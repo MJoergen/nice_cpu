@@ -86,6 +86,15 @@ int main(void)
     fails += nice_peek(NICE_SCREEN + NICE_HIRES_WORDS - 1) != 0xD0000000;
     free(hires);
 
+    // The palettes of its rows: the first and the last of the table.
+    static unsigned rows[NICE_HIRES_ROWS];
+    rows[0] = 15;
+    rows[NICE_HIRES_ROWS - 1] = 10;
+    nice_row_palettes_copy(rows);
+    fails += nice_peek(NICE_ROW_PALETTES) != 15;
+    fails += nice_peek(NICE_ROW_PALETTES + 1) != 0;
+    fails += nice_peek(NICE_ROW_PALETTES + NICE_HIRES_ROWS - 1) != 10;
+
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
     // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word
     // that has no mode, which the cores of hdl/ keep.

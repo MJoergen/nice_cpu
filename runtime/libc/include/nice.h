@@ -84,9 +84,12 @@ void nice_palette_default(void);
 // does. nice_palette_hires loads the first 16 colors of the palette, those
 // of the mode: 0 to 14 are the colors NICE_BG_BLACK to NICE_BG_DARK_BLUE
 // below, in their order, and 15 is orange, 0xFF8800. The other colors stay
-// as they are.
+// as they are. nice_row_palettes_copy copies the NICE_HIRES_ROWS words of
+// palettes, the palette of each row, 0 to 15, to NICE_ROW_PALETTES; a
+// program calls it right after nice_frame_wait.
 void nice_hires_copy(const void *frame);
 void nice_palette_hires(void);
+void nice_row_palettes_copy(const unsigned *palettes);
 
 // The sprites (DEVICES.md §13). nice_sprites_on shows the screen in mode, one that the system
 // has (find NICE_MODE_ATTRS first, §1.10), with the sprites, and returns 1, if the system has
@@ -215,6 +218,13 @@ int nice_key_down(int id);
 #define NICE_HIRES_COLS 640
 #define NICE_HIRES_ROWS 512
 #define NICE_HIRES_WORDS 40960
+// Bit 10 of the mode word gives each row of the mode a palette of its
+// own: a pixel of value v in row y has the color at
+// NICE_PALETTE + 16 * p + v, where p is bits 3..0 of the word at
+// NICE_ROW_PALETTES + y. Poke NICE_MODE_HIRES | NICE_MODE_ROW_PALETTES and
+// peek it back, to find out whether the system has them.
+#define NICE_MODE_ROW_PALETTES 0x400u
+#define NICE_ROW_PALETTES 0xFFFD3000u
 #define NICE_FRAMES 0xFFFFFF10u
 // Bit 8 of the mode word shows the sprites of DEVICES.md §13, in each
 // mode. Sprite n's position is at NICE_SPRITES + 2n, x in bits 15..0 and

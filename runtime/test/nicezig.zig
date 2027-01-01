@@ -46,6 +46,15 @@ export fn main() i32 {
     nice.print("{x} {x} {x} {x} {x}\n", .{ nice.peek(nice.palette + 1), nice.peek(nice.palette + 15), nice.peek(nice.palette + 0x6D), nice.peek(screen), nice.peek(screen + nice.hires_words - 1) });
     nice.heap.destroy(hires);
 
+    // The palettes of its rows.
+    const rows = nice.heap.create([nice.hires_rows]u32) catch return -1;
+    rows.* = @splat(7);
+    rows[0] = 15;
+    rows[nice.hires_rows - 1] = 10;
+    nice.rowPalettesCopy(rows);
+    nice.print("{x} {x} {x}\n", .{ nice.peek(nice.row_palettes), nice.peek(nice.row_palettes + 1), nice.peek(nice.row_palettes + nice.hires_rows - 1) });
+    nice.heap.destroy(rows);
+
     // The sprites, as runtime/test/sprites.nasm sets them, but with the
     // bits mirror x, behind, and 8 bits a pixel alone, and for a mode word
     // that has no mode, which the cores of hdl/ keep.

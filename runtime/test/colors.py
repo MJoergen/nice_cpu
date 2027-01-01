@@ -16,7 +16,7 @@ colors.nasm in their order, each component n as the byte n * 0x11, and
 then orange, 0xFF8800.
 
 nice.h, nice.zig, and nice.rs also name the screen's mode word, its
-four modes, the sizes of the screen in pixels, the palette, the frame
+four modes, the sizes of the screen in pixels, the palettes, the frame
 counter, the sprites, and the keys held down (DEVICES.md §1.10-§1.13,
 §13, §14). Each must have every name of MODE, with the values of
 DEVICES.md.
@@ -66,7 +66,7 @@ TABLES = {"lib.nasm": "__nice.colors16\n", "libc/src/nice.c": "colors16[16] = {\
 
 
 # The names of the screen's mode word, of its modes, of the sizes in
-# pixels and in words, of the palette, of the frame counter, of the
+# pixels and in words, of the palettes, of the frame counter, of the
 # sprites, and of the keys held down and their IDs, with their values
 # (DEVICES.md §1.10-§1.13, §13, §14), and the
 # pattern of a name's line in each file. Zig names them in lower case.
@@ -74,6 +74,7 @@ MODE = {"SCREEN_MODE": 0xFFFFFF87, "MODE_TEXT": 0, "MODE_CHUNKY": 1,
         "PIXEL_COLS": 160, "PIXEL_ROWS": 128, "MODE_BITMAP": 2,
         "BITMAP_COLS": 320, "BITMAP_ROWS": 256, "BITMAP_WORDS": 20480,
         "MODE_HIRES": 3, "HIRES_COLS": 640, "HIRES_ROWS": 512, "HIRES_WORDS": 40960,
+        "MODE_ROW_PALETTES": 0x400, "ROW_PALETTES": 0xFFFD3000,
         "PALETTE": 0xFFFD2000, "FRAMES": 0xFFFFFF10, "MODE_SPRITES": 0x100,
         "MODE_ATTRS": 0x200,
         "SPRITES": 0xFFFD0000, "SPRITE_PALETTES": 0xFFFD1000,

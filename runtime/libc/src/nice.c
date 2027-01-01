@@ -5,13 +5,16 @@
 #include <nice.h>
 #include <stdint.h>
 
-// The routines _nice_bitmap_copy and _nice_hires_copy of lib.nasm, which
-// take the frame's word address, where nice_bitmap_copy and
-// nice_hires_copy take its byte address.
+// The routines _nice_bitmap_copy, _nice_hires_copy, and
+// _nice_row_palettes_copy of lib.nasm, which take the word address of the
+// frame or the palettes, where the functions of nice.h take its byte
+// address.
 __attribute__((import_module("env"), import_name("nice_bitmap_copy")))
 void __nice_bitmap_copy_words(unsigned frame);
 __attribute__((import_module("env"), import_name("nice_hires_copy")))
 void __nice_hires_copy_words(unsigned frame);
+__attribute__((import_module("env"), import_name("nice_row_palettes_copy")))
+void __nice_row_palettes_copy_words(unsigned palettes);
 
 // The routines _nice_sprite_bitmap and _nice_sprite_palette of lib.nasm,
 // which take the words' word address.
@@ -128,6 +131,11 @@ void nice_bitmap_copy(const void *frame)
 void nice_hires_copy(const void *frame)
 {
     __nice_hires_copy_words(nice_base() + (uintptr_t)frame / 4);
+}
+
+void nice_row_palettes_copy(const unsigned *palettes)
+{
+    __nice_row_palettes_copy_words(nice_base() + (uintptr_t)palettes / 4);
 }
 
 // The bytes of 3 bits and of 2: n * 255 / 7, rounded, and n * 85.

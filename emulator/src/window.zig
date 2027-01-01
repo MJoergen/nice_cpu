@@ -1,6 +1,7 @@
 //! The window of `--window` (doc/DEVICES.md §1), on SDL 3. It shows the
-//! frame of frame.zig, queues the keys of keys.zig, and plays the samples
-//! of the sound (§12) and of its sample player (§12.7). Only a build with
+//! frame of frame.zig, queues the keys of keys.zig, takes the joysticks
+//! from the game controllers (§14), and plays the samples of the sound
+//! (§12) and of its sample player (§12.7). Only a build with
 //! `-Dwindow` has it.
 
 const std = @import("std");
@@ -112,6 +113,8 @@ pub const Window = struct {
     /// device mixes, while it plays.
     synth: ?Track = null,
     player: ?Track = null,
+    /// The game controller of each joystick, if it has one.
+    pads: [cpu_.joy_words]?*c.SDL_Gamepad = @splat(null),
 
     /// Open the window, as high as the rows of `size`. `file` is the input
     /// of `--input`, if given, which the console reads before the keys.
@@ -192,6 +195,46 @@ pub const Window = struct {
         player.sink = .{ .ctx = self, .put_fn = putPlayer };
     }
 
+    /// Take the joysticks from SDL's game controllers, whose events say
+    /// which there are, those of the start too. If SDL cannot start them,
+    /// the run goes on without them, after a warning.
+    pub fn openPads(_: *Window) void {
+        if (!c.SDL_InitSubSystem(c.SDL_INIT_GAMEPAD)) noPads("SDL_InitSubSystem");
+    }
+
+    /// The joystick of the controller `id`, if it is one.
+    fn joyOf(self: *const Window, id: c.SDL_JoystickID) ?usize {
+        for (self.pads, 0..) |pad, n| {
+            if (pad) |p| if (c.SDL_GetGamepadID(p) == id) return n;
+        }
+        return null;
+    }
+
+    /// A controller was plugged in: it is the first joystick that has none.
+    fn addPad(self: *Window, cpu: *Cpu, id: c.SDL_JoystickID) void {
+        if (self.joyOf(id) != null) return;
+        for (&self.pads, &cpu.joys) |*pad, *joy| {
+            if (pad.* != null) continue;
+            pad.* = c.SDL_OpenGamepad(id) orelse return noPads("SDL_OpenGamepad");
+            joy.* = padWord(pad.*.?);
+            return;
+        }
+    }
+
+    /// A controller was unplugged, which releases its joystick.
+    fn removePad(self: *Window, cpu: *Cpu, id: c.SDL_JoystickID) void {
+        const n = self.joyOf(id) orelse return;
+        c.SDL_CloseGamepad(self.pads[n]);
+        self.pads[n] = null;
+        cpu.joys[n] = 0;
+    }
+
+    /// A button or an axis of a controller changed.
+    fn readPad(self: *Window, cpu: *Cpu, id: c.SDL_JoystickID) void {
+        const n = self.joyOf(id) orelse return;
+        cpu.joys[n] = padWord(self.pads[n].?);
+    }
+
     /// A sample of the synthesizer, which goes to its stream with its batch.
     fn putSynth(ctx: *anyopaque, s: opm.Sample) void {
         const self: *Window = @ptrCast(@alignCast(ctx));
@@ -236,6 +279,7 @@ pub const Window = struct {
         if (self.synth) |t| c.SDL_DestroyAudioStream(t.stream);
         if (self.player) |t| c.SDL_DestroyAudioStream(t.stream);
         if (self.device != 0) c.SDL_CloseAudioDevice(self.device);
+        for (self.pads) |pad| if (pad) |p| c.SDL_CloseGamepad(p);
         self.frame.deinit(gpa);
         c.SDL_DestroyTexture(self.texture);
         c.SDL_DestroyRenderer(self.renderer);
@@ -273,14 +317,15 @@ pub const Window = struct {
         return true;
     }
 
-    /// Queue the bytes of a key event, and keep the keys held down
-    /// (doc/DEVICES.md §14). Returns false for a close.
+    /// Queue the bytes of a key event, and keep the keys held down and the
+    /// joysticks (doc/DEVICES.md §14). Returns false for a close.
     fn handle(self: *Window, cpu: *Cpu, ev: *const c.SDL_Event) bool {
         switch (ev.type) {
             c.SDL_EVENT_QUIT, c.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
             c.SDL_EVENT_KEY_UP => keys.press(&cpu.keys, @intCast(ev.key.scancode), false),
             // No key up comes for a key released while the window does not
-            // have the focus.
+            // have the focus. SDL gives the releases of a controller then,
+            // so the joysticks stay.
             c.SDL_EVENT_WINDOW_FOCUS_LOST => cpu.keys = @splat(0),
             c.SDL_EVENT_KEY_DOWN => {
                 keys.press(&cpu.keys, @intCast(ev.key.scancode), true);
@@ -288,6 +333,10 @@ pub const Window = struct {
                     self.queue.push(&.{b});
                 } else if (key(ev.key.key)) |k| self.queue.push(keys.bytes(k));
             },
+            c.SDL_EVENT_GAMEPAD_ADDED => self.addPad(cpu, ev.gdevice.which),
+            c.SDL_EVENT_GAMEPAD_REMOVED => self.removePad(cpu, ev.gdevice.which),
+            c.SDL_EVENT_GAMEPAD_BUTTON_DOWN, c.SDL_EVENT_GAMEPAD_BUTTON_UP => self.readPad(cpu, ev.gbutton.which),
+            c.SDL_EVENT_GAMEPAD_AXIS_MOTION => self.readPad(cpu, ev.gaxis.which),
             c.SDL_EVENT_TEXT_INPUT => {
                 // Ctrl with a letter is the key event's, above.
                 if (c.SDL_GetModState() & c.SDL_KMOD_CTRL != 0) return true;
@@ -391,6 +440,37 @@ fn key(code: c.SDL_Keycode) ?keys.Key {
     };
 }
 
+/// Half of the way of a stick from its center, of 32767.
+const half_way = 16384;
+
+/// The word of the joystick that the controller `pad` is
+/// (doc/DEVICES.md §14.2): its directions are those of the d-pad, and of
+/// the left stick past half of its way, and its south button is fire.
+fn padWord(pad: *c.SDL_Gamepad) u32 {
+    var word = stickWord(c.SDL_GetGamepadAxis(pad, c.SDL_GAMEPAD_AXIS_LEFTX), c.SDL_GetGamepadAxis(pad, c.SDL_GAMEPAD_AXIS_LEFTY));
+    const buttons = [_]struct { button: c.SDL_GamepadButton, bit: u32 }{
+        .{ .button = c.SDL_GAMEPAD_BUTTON_DPAD_UP, .bit = cpu_.joy_up },
+        .{ .button = c.SDL_GAMEPAD_BUTTON_DPAD_DOWN, .bit = cpu_.joy_down },
+        .{ .button = c.SDL_GAMEPAD_BUTTON_DPAD_LEFT, .bit = cpu_.joy_left },
+        .{ .button = c.SDL_GAMEPAD_BUTTON_DPAD_RIGHT, .bit = cpu_.joy_right },
+        .{ .button = c.SDL_GAMEPAD_BUTTON_SOUTH, .bit = cpu_.joy_fire },
+    };
+    for (buttons) |b| {
+        if (c.SDL_GetGamepadButton(pad, b.button)) word |= b.bit;
+    }
+    return word;
+}
+
+/// The directions of a stick at (x, y), where y grows downwards.
+fn stickWord(x: i16, y: i16) u32 {
+    var word: u32 = 0;
+    if (y < -half_way) word |= cpu_.joy_up;
+    if (y > half_way) word |= cpu_.joy_down;
+    if (x < -half_way) word |= cpu_.joy_left;
+    if (x > half_way) word |= cpu_.joy_right;
+    return word;
+}
+
 /// Whether a stream at `rate` that holds `queued` bytes starts again with
 /// the lead: when it is empty, or holds more than `mostSamples`.
 fn restartDue(queued: c_int, rate: u32, buf: Buffer) bool {
@@ -399,6 +479,10 @@ fn restartDue(queued: c_int, rate: u32, buf: Buffer) bool {
 
 fn noSound(what: []const u8) void {
     std.debug.print("niceemu: no sound: {s}: {s}\n", .{ what, c.SDL_GetError() });
+}
+
+fn noPads(what: []const u8) void {
+    std.debug.print("niceemu: no game controller: {s}: {s}\n", .{ what, c.SDL_GetError() });
 }
 
 fn sdlError(what: []const u8) error{Sdl} {
@@ -450,6 +534,105 @@ test "the keys of --keys stay when the window loses the focus (DEVICES §14.2)" 
     try testing.expect(w.handle(&cpu, &ev));
     try testing.expectEqual(0, cpu.read(cpu_.keys_base));
     try testing.expectEqual(0x10000, cpu.read(cpu_.keys_base + 2));
+}
+
+test "a stick past half of its way is a direction (DEVICES §14.2)" {
+    try testing.expectEqual(0, stickWord(0, 0));
+    try testing.expectEqual(0, stickWord(16384, -16384));
+    try testing.expectEqual(cpu_.joy_right | cpu_.joy_up, stickWord(16385, -16385));
+    try testing.expectEqual(cpu_.joy_left | cpu_.joy_down, stickWord(-32768, 32767));
+}
+
+/// A game controller of SDL's that is not there, with the buttons of SDL's
+/// order and its axes.
+fn virtualPad() !c.SDL_JoystickID {
+    var desc: c.SDL_VirtualJoystickDesc = std.mem.zeroes(c.SDL_VirtualJoystickDesc);
+    desc.version = @sizeOf(c.SDL_VirtualJoystickDesc);
+    desc.type = c.SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = c.SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = c.SDL_GAMEPAD_BUTTON_COUNT;
+    const id = c.SDL_AttachVirtualJoystick(&desc);
+    if (id == 0) return sdlError("SDL_AttachVirtualJoystick");
+    return id;
+}
+
+/// The window's look at the events that came, which also takes the changes
+/// of the virtual controllers.
+fn look(w: *Window, cpu: *Cpu) !void {
+    try testing.expect(w.pump(cpu, 0xFFFF_0000, 0));
+}
+
+test "the game controllers are the joysticks (DEVICES §14.2)" {
+    _ = c.SDL_SetHintWithPriority(c.SDL_HINT_VIDEO_DRIVER, "dummy", c.SDL_HINT_OVERRIDE);
+    // The controllers of the host stay out of the test, and a window
+    // without the focus would get no press.
+    _ = c.SDL_SetHintWithPriority(c.SDL_HINT_JOYSTICK_HIDAPI, "0", c.SDL_HINT_OVERRIDE);
+    _ = c.SDL_SetHintWithPriority(c.SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", c.SDL_HINT_OVERRIDE);
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    var w: Window = undefined;
+    try w.open(testing.allocator, false, frame.size_full, null);
+    defer w.close(testing.allocator);
+    w.openPads();
+    try look(&w, &cpu);
+    // A controller of the host would be a joystick before those below.
+    if (w.pads[0] != null) return error.SkipZigTest;
+    const joy1 = cpu_.joys_base;
+    const joy2 = cpu_.joys_base + 1;
+
+    const first = try virtualPad();
+    const second = try virtualPad();
+    try look(&w, &cpu);
+    try testing.expectEqual(0, w.joyOf(first).?);
+    try testing.expectEqual(1, w.joyOf(second).?);
+    try testing.expectEqual(0, cpu.read(joy1));
+
+    // Each button of a joystick, and one that is none.
+    const pad = w.pads[0].?;
+    const stick = c.SDL_GetGamepadJoystick(pad);
+    for ([_]c_int{ c.SDL_GAMEPAD_BUTTON_DPAD_UP, c.SDL_GAMEPAD_BUTTON_DPAD_DOWN, c.SDL_GAMEPAD_BUTTON_DPAD_LEFT, c.SDL_GAMEPAD_BUTTON_DPAD_RIGHT, c.SDL_GAMEPAD_BUTTON_SOUTH, c.SDL_GAMEPAD_BUTTON_EAST }, [_]u32{ 1, 2, 4, 8, 16, 0 }) |button, bit| {
+        try testing.expect(c.SDL_SetJoystickVirtualButton(stick, button, true));
+        try look(&w, &cpu);
+        try testing.expectEqual(bit, cpu.read(joy1));
+        try testing.expectEqual(0, cpu.read(joy2));
+        try testing.expect(c.SDL_SetJoystickVirtualButton(stick, button, false));
+        try look(&w, &cpu);
+        try testing.expectEqual(0, cpu.read(joy1));
+    }
+    // The left stick with a button, and the host's switches ORed in. The
+    // loss of the focus releases none of them, as it does the keys.
+    try testing.expect(c.SDL_SetJoystickVirtualAxis(stick, c.SDL_GAMEPAD_AXIS_LEFTX, -30000));
+    try testing.expect(c.SDL_SetJoystickVirtualButton(stick, c.SDL_GAMEPAD_BUTTON_SOUTH, true));
+    try look(&w, &cpu);
+    try testing.expectEqual(cpu_.joy_left | cpu_.joy_fire, cpu.read(joy1));
+    cpu.host_joys[0] = cpu_.joy_up;
+    var ev: c.SDL_Event = std.mem.zeroes(c.SDL_Event);
+    ev.type = c.SDL_EVENT_WINDOW_FOCUS_LOST;
+    try testing.expect(w.handle(&cpu, &ev));
+    try testing.expectEqual(cpu_.joy_up | cpu_.joy_left | cpu_.joy_fire, cpu.read(joy1));
+    cpu.host_joys[0] = 0;
+
+    // Unplugged, the joystick is released, and the second keeps its place.
+    // The next controller is joystick 1 again, and a third has none.
+    try testing.expect(c.SDL_DetachVirtualJoystick(first));
+    try look(&w, &cpu);
+    try testing.expectEqual(0, cpu.read(joy1));
+    try testing.expectEqual(null, w.pads[0]);
+    try testing.expectEqual(1, w.joyOf(second).?);
+    const next = try virtualPad();
+    try look(&w, &cpu);
+    const third = try virtualPad();
+    try look(&w, &cpu);
+    try testing.expectEqual(0, w.joyOf(next).?);
+    try testing.expectEqual(null, w.joyOf(third));
+    const stick2 = c.SDL_GetGamepadJoystick(w.pads[1].?);
+    try testing.expect(c.SDL_SetJoystickVirtualButton(stick2, c.SDL_GAMEPAD_BUTTON_SOUTH, true));
+    try look(&w, &cpu);
+    try testing.expectEqual(0, cpu.read(joy1));
+    try testing.expectEqual(cpu_.joy_fire, cpu.read(joy2));
+    // No key is held, and nothing is typed.
+    for (0..8) |i| try testing.expectEqual(0, cpu.read(cpu_.keys_base + @as(u32, @intCast(i))));
+    try testing.expectEqual(null, w.queue.pop());
 }
 
 test "Ctrl with a letter gives its control code, but not with Alt" {

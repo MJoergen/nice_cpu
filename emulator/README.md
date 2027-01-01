@@ -128,8 +128,8 @@ goes through these steps on a small program, and a
 | `--stack` | After the halt or the step limit, print the first value of R13, the lowest since, and the words between them (see Stack below). |
 | `--no-cycle-counter` | Make the cycle counter, the microsecond counter, the clock of the time of day, `RANDOM`, and the frame counter, `0xFFFFFF40`, `0xFFFFFF41`, `0xFFFFFF44`–`0xFFFFFF49`, `0xFFFFFF52`, and `0xFFFFFF10`, ordinary memory (see Performance counters, Random numbers, and Frame counter below). |
 | `--no-fpu` | Make the floating-point unit, `0xFFFFFF88`–`0xFFFFFF8F`, ordinary memory, as on a system without one (see Floating-point unit below). |
-| `--keys FILE` | Hold and release the keys held down of DEVICES.md §14 at the frames of FILE (see Keys held down below). Needs `--step-time`. An error with `--no-keys` or `--link`. |
-| `--no-keys` | Make the keys held down and their signature, `0xFFFC0000`–`0xFFFC0008`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Keys held down below). |
+| `--keys FILE` | Hold and release the keys held down and the joysticks of DEVICES.md §14 at the frames of FILE (see Keys held down below). Needs `--step-time`. An error with `--no-keys` or `--link`. |
+| `--no-keys` | Make the keys held down and their signature, `0xFFFC0000`–`0xFFFC0008`, and the joysticks and theirs, `0xFFFC0010`–`0xFFFC0012`, ordinary memory, so that a program that reaches them runs as on an FPGA core with none (see Keys held down below). |
 | `--no-sound` | Make the sound, `0xFFFFFF08`–`0xFFFFFF0F`, ordinary memory, as on a system without one (see Sound below). |
 | `--wav FILE` | Write the samples of the sound to FILE, a WAV file of 16-bit stereo at 55930 Hz, from the start to the halt, the step limit, or a signal that ends the run (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
 | `--pcm-wav FILE` | Write the samples of the sample player to FILE, as `--wav`, at the rate of its first sample (see Sound below). An error with `--link`, `--window`, or `--no-sound`. |
@@ -255,7 +255,8 @@ The console writes to stdout, as without the window. It reads the file of
 bytes of DEVICES.md §1, and not stdin. A read with no byte waiting returns
 0, and a read never returns `0x200`. The keys wait in a buffer of 2048
 bytes, and a key whose bytes do not all fit is dropped. The window also
-keeps the bitmap of the keys held down (Keys held down below).
+keeps the bitmap of the keys held down, and takes the joysticks from the
+game controllers (Keys held down below).
 
 The emulator runs as fast as the host can, as without the window, and the
 microsecond counter keeps the host's time (DEVICES.md §1.6). While the
@@ -492,7 +493,10 @@ address twice and a file with no words are errors.
 | `0xFFFB0080`–`0xFFFBFFFF` | 65408 | Ordinary memory, reserved for storage up to `0xFFFB00FF` (DEVICES.md §5). |
 | `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down (DEVICES.md §14), read-only to a program. With `--no-keys`, ordinary memory. |
 | `0xFFFC0008` | 1 | The keys' signature, `0x4B455953`, read-only. With `--no-keys`, ordinary memory. |
-| `0xFFFC0009`–`0xFFFCFFFF` | 65527 | Ordinary memory, reserved for input up to `0xFFFC00FF` (DEVICES.md §14.1). |
+| `0xFFFC0009`–`0xFFFC000F` | 7 | Ordinary memory, reserved for input. |
+| `0xFFFC0010`, `0xFFFC0011` | 2 | The two joysticks (DEVICES.md §14), read-only to a program. With `--no-keys`, ordinary memory. |
+| `0xFFFC0012` | 1 | The joysticks' signature, `0x4A4F5953`, read-only. With `--no-keys`, ordinary memory. |
+| `0xFFFC0013`–`0xFFFCFFFF` | 65517 | Ordinary memory, reserved for input up to `0xFFFC00FF` (DEVICES.md §14.1). |
 | `0xFFFD0000`–`0xFFFD00FF` | 256 | The sprites' positions and control words (DEVICES.md §13). Ordinary memory, but a write to a control word, at an odd address, keeps only bits 31, 27..8, and 6..0. With `--no-screen-mode`, ordinary memory. |
 | `0xFFFD0100`–`0xFFFD0FFF` | 3840 | Ordinary memory, reserved for video (DEVICES.md §13.1). |
 | `0xFFFD1000`–`0xFFFD17FF` | 2048 | The sprites' palettes (DEVICES.md §13). Ordinary memory, but a write keeps only bits 23..0. With `--no-screen-mode`, ordinary memory. |
@@ -666,16 +670,34 @@ follows the keys while the processor is held, paused, or halted, and a
 reset and the link's clear keep it. Without the window, no key is held,
 but those of `--keys` and those of a host on the debug link.
 
+The joysticks of DEVICES.md §14 are at `0xFFFC0010` and `0xFFFC0011`, bit
+0 up, 1 down, 2 left, 3 right, and 4 fire, and their signature
+`0x4A4F5953` at `0xFFFC0012`, read-only too. With `--window` they are
+the game controllers that SDL knows: the first is joystick 1, the second
+joystick 2, and one plugged in later the first joystick that has none.
+The d-pad and the left stick past half of its way give the directions,
+and the south button, A or Cross, is fire. A controller that is unplugged
+releases its joystick, and the loss of the focus does not, as SDL gives a
+release then too, though no press. If SDL cannot start the controllers,
+niceemu prints `niceemu: no game controller:` and SDL's reason on stderr,
+and goes on without them.
+
 With `--link`, a host holds keys by writing the 8 words, while the
 processor is held, halted, or paused: `w 0xFFFC0002 0x10000` in
 `nicedbg` holds Left, and `w 0xFFFC0002 0` releases it. They are a
 bitmap apart from the window's, and a read returns both, ORed. A hold, a
 start, and a clear keep them, and a new connection releases them. A
-write to the signature is ignored.
+write to the signature is ignored. The host holds the joysticks in the
+same way, with a write to `0xFFFC0010` or `0xFFFC0011`, of which bits 4..0
+count.
 
-`--no-keys` makes the 9 words ordinary memory. `test/keys.nasm` checks
-the words, the ignored writes, and the reserved word after them, and
-`keys_mem` runs it again with `--no-keys`. The update of the bitmap
+`--no-keys` makes the 9 words of the keys and the 3 of the joysticks
+ordinary memory. `test/keys.nasm` checks the words of the keys, the
+ignored writes, and the reserved word after them, and `keys_mem` runs it
+again with `--no-keys`. `test/joys.nasm` and `joys_mem` do the same for
+the joysticks. A unit test of
+`src/window.zig` attaches SDL's virtual game controllers, and checks
+their buttons, the stick, and the joystick that each is. The update of the bitmap
 from an event is a function of `src/keys.zig` with unit tests, as no
 key can be typed in `test/window.py`, which checks that none is held.
 
@@ -702,7 +724,9 @@ the end of a line:
   `RSHIFT`. An ID is in hex with `0x`, `0x00` to `0xFF`, so the digit
   keys are `0x1E` to `0x27`. After the `0x` come hex digits alone,
   with no sign. A number without `0x` is an error, as `4` could be the
-  key `4` or the ID 4, the key `A`.
+  key `4` or the ID 4, the key `A`. A switch of a joystick is a name
+  too: `JOY1_UP`, `JOY1_DOWN`, `JOY1_LEFT`, `JOY1_RIGHT`, `JOY1_FIRE`, and
+  the same five of `JOY2_`.
 - **Names, `down`, and `up`** are taken in either case.
 - **When.** Before each step, niceemu applies every event whose frame
   the counter has reached, in the order of the file. So a program that
@@ -710,15 +734,17 @@ the end of a line:
   a skip of `TIME_SKIP` over several frames applies the events of all
   of them before the next step.
 - **A bitmap of its own.** The file's keys are kept apart from the
-  window's, and a read returns both, ORed. When the window loses the
-  focus, it clears only its own.
+  window's, and its joysticks apart from the controllers', and a read
+  returns both, ORed. When the window loses the focus, it clears only its
+  own keys.
 - **Bits only.** An event types nothing into the console, whose bytes
   still come from `--input`.
 
 A bad line is an error before the run, with the file's name and the
 line's number. The events after the end of the run are not used.
 `test/keyhold.nasm` holds keys with `test/keyhold.keys` and reads the
-frames where it saw them, unit tests in `src/keys.zig` check the
+frames where it saw them, `test/joyhold.nasm` does so for the joysticks
+with `test/joyhold.keys`, unit tests in `src/keys.zig` check the
 reader, the names, and the order of the events, one in `src/window.zig`
 that the window's loss of the focus leaves the file's keys, and
 `test/errors.py` the errors of a file and of the option.
@@ -1208,7 +1234,7 @@ while the program runs. And it checks the screen's mode word, the
 palette, a row's palette, and a sprite's words over the link, that a
 clear makes them 0, and that `--no-screen-mode` holds after a clear. And
 it checks the
-keys that the host holds: that the program and the host read them, what
+keys and the joysticks that the host holds: that the program and the host read them, what
 keeps and releases them, `e02` while the program runs, that a program's
 write and one of the signature are ignored, and that `--no-keys` makes
 the words memory. And it steers a small game with them in a closed loop,

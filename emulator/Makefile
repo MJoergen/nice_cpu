@@ -24,7 +24,7 @@ OPTS_wrap      = -d 0xffffffff:1
 PROBES = logic dest carry r15 cond rotate selfmod addr cputest console screen screencolor screeninvert iofetch \
   reads reserved mpu mpu64 mpubits perf events input r15modes r0dest r14mem skipconst carryin shiftc \
   wrapmem smcown scrbound time trapsym sd font net eth bytewin skip clock clockhost stack \
-  fpu fpustack fpudec fpufunc chunky bitmap hires rowpal spritecols attrs sprites short shortfar sound pcm frames keys keyhold steprate random \
+  fpu fpustack fpudec fpufunc chunky bitmap hires rowpal spritecols attrs sprites short shortfar sound pcm frames keys joys joyhold keyhold steprate random \
   quick
 # The probes are in the long forms, with a constant word for each constant
 # (niceasm --long), but quick, which tests the quick instructions.
@@ -58,6 +58,11 @@ OPTS_frames   = --step-time -d 0x200:5 -d 0xffffff10:2
 # The counters at 1500000 steps a second, and steprate3 at 3000000.
 OPTS_steprate = --step-rate 1500000 -d 0x200:5 -d 0xffffff44:1 -d 0xffffff10:1 -d 0xffffff46:1
 OPTS_steprate3 = --step-rate 3000000 -d 0x200:5 -d 0xffffff44:1 -d 0xffffff10:1 -d 0xffffff46:1
+# The joysticks, again with --no-keys, where they are memory, and held by
+# the file test/joyhold.keys.
+OPTS_joys     = -d 0xfffc000f:5
+OPTS_joys_mem = --no-keys -d 0xfffc000f:5
+OPTS_joyhold  = --step-time --keys test/joyhold.keys
 # The keys of test/keyhold.keys, held and released at their frames.
 OPTS_keyhold  = --step-time --keys test/keyhold.keys
 # frames again, with --no-cycle-counter, where the frame counter is memory.
@@ -225,6 +230,7 @@ programs:
 	$(call check,attrs_mem,test/attrs.bin)
 	$(call check,sprites_mem,test/sprites.bin)
 	$(call check,keys_mem,test/keys.bin)
+	$(call check,joys_mem,test/joys.bin)
 	@if cmp -s test/eth.frames.out test/eth.frames.expected; then echo "PASS eth frames"; \
 	else echo "FAIL eth frames"; diff test/eth.frames.expected test/eth.frames.out; exit 1; fi
 	@rm -f test/*.out

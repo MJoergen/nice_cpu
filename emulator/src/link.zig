@@ -310,8 +310,9 @@ pub const Link = struct {
         self.break_addr = @splat(0);
         self.cpu.watch.en = 0;
         self.cpu.watch.addr = @splat(0);
-        // And that the host holds no key (DEVICES.md §14.2).
-        self.cpu.host_keys = @splat(0);
+        // And that the host holds no key and no joystick (DEVICES.md
+        // §14.1).
+        self.cpu.releaseHostKeys();
         var buf: [2]u8 = undefined;
         self.sendPacket('b', hex(&buf, version));
     }
@@ -546,7 +547,8 @@ pub const Link = struct {
         }
         if (addr >= link_base) return;
         if (addr == cpu_zig.console_addr or addr == cpu_zig.counter_addr) return;
-        // The keys that the host holds (DEVICES.md §14.1).
+        // The keys and the joysticks that the host holds (DEVICES.md
+        // §14.1).
         if (self.cpu.writeHostKeys(addr, value)) return;
         // Out of memory leaves the word unwritten.
         self.cpu.write(addr, value) catch {};

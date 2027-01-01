@@ -1,0 +1,7 @@
+# The events of joyhold.nasm: frame, switch or key, and down or up.
+0       JOY1_FIRE   down
+1       JOY1_UP     down
+1       joy2_left   down    # a name in any case
+2       JOY1_FIRE   up
+2       JOY2_RIGHT  down
+2       RIGHT       down

@@ -1,10 +1,11 @@
 //! The bytes of the window's keys (doc/DEVICES.md §1), as xterm sends them,
-//! and the keys held down (§14), with the file of --keys: its parser, and
-//! the schedule that holds and releases the keys at its frames. It needs no
-//! SDL, so its tests run in every build.
+//! and the keys held down and the joysticks (§14), with the file of --keys:
+//! its parser, and the schedule that holds and releases them at its frames.
+//! It needs no SDL, so its tests run in every build.
 
 const std = @import("std");
-const Input = @import("cpu.zig").Input;
+const cpu_ = @import("cpu.zig");
+const Input = cpu_.Input;
 
 /// The keys that do not type a character.
 pub const Key = enum { enter, backspace, delete, tab, escape, up, down, right, left, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12 };
@@ -66,6 +67,10 @@ pub fn press(held: *Held, scancode: u32, down: bool) void {
     if (down) w.* |= bit else w.* &= ~bit;
 }
 
+/// The switches held of the two joysticks (doc/DEVICES.md §14), the bits
+/// `joy_up` to `joy_fire` of cpu.zig.
+pub const Joys = [cpu_.joy_words]u32;
+
 /// The console's input with the window: the bytes of `--input`, if given,
 /// and then the keys typed. It has no end, so a read returns 0 while no
 /// byte is waiting (doc/DEVICES.md §1).
@@ -115,8 +120,20 @@ pub const Queue = struct {
 };
 
 /// An event of the file of `--keys`: at frame `frame` of the frame counter
-/// (doc/DEVICES.md §1.11), key `id` goes down or up.
-pub const Event = struct { frame: u32, id: u8, down: bool };
+/// (doc/DEVICES.md §1.11), a key or a switch of a joystick goes down or up.
+pub const Event = struct { frame: u32, what: Target, down: bool };
+
+/// A key by its ID, or the switch `bit` of joystick `n` + 1.
+pub const Target = union(enum) { key: u8, joy: struct { n: u1, bit: u32 } };
+
+/// The names of a joystick's switches, after `JOY1_` or `JOY2_`.
+const switches = [_]struct { name: []const u8, bit: u32 }{
+    .{ .name = "UP", .bit = cpu_.joy_up },
+    .{ .name = "DOWN", .bit = cpu_.joy_down },
+    .{ .name = "LEFT", .bit = cpu_.joy_left },
+    .{ .name = "RIGHT", .bit = cpu_.joy_right },
+    .{ .name = "FIRE", .bit = cpu_.joy_fire },
+};
 
 /// The names of the keys that §14.1 asks of every keyboard, but the digits,
 /// whose IDs a file writes in hex. `A` to `Z` are apart.
@@ -149,6 +166,17 @@ pub const ParseError = struct {
         return error.Parse;
     }
 };
+
+/// What `s` names: a switch of a joystick, in either case, or a key.
+fn target(s: []const u8, line: usize, err: *ParseError) error{Parse}!Target {
+    for ([_][]const u8{ "JOY1_", "JOY2_" }, 0..) |prefix, n| {
+        if (!std.ascii.startsWithIgnoreCase(s, prefix)) continue;
+        for (switches) |sw| {
+            if (std.ascii.eqlIgnoreCase(s[prefix.len..], sw.name)) return .{ .joy = .{ .n = @intCast(n), .bit = sw.bit } };
+        }
+    }
+    return .{ .key = try keyId(s, line, err) };
+}
 
 /// The ID of the key `s`: a name of `names` or a letter, in either case, or
 /// an ID in hex with `0x`, of hex digits alone.
@@ -186,29 +214,36 @@ pub fn parse(gpa: std.mem.Allocator, text: []const u8, err: *ParseError) error{ 
         for (f) |ch| if (!std.ascii.isDigit(ch)) return err.set(line_no, "'{s}' is not a decimal frame", .{f});
         const frame = std.fmt.parseInt(u32, f, 10) catch
             return err.set(line_no, "frame '{s}' is larger than 4294967295", .{f});
-        const id = try keyId(k, line_no, err);
+        const what = try target(k, line_no, err);
         const down = if (std.ascii.eqlIgnoreCase(d, "down")) true else if (std.ascii.eqlIgnoreCase(d, "up")) false else return err.set(line_no, "expected down or up, not '{s}'", .{d});
         if (events.items.len != 0) {
             const last = events.items[events.items.len - 1].frame;
             if (frame < last) return err.set(line_no, "frame {d} comes after frame {d}", .{ frame, last });
         }
-        try events.append(gpa, .{ .frame = frame, .id = id, .down = down });
+        try events.append(gpa, .{ .frame = frame, .what = what, .down = down });
     }
     return events.toOwnedSlice(gpa);
 }
 
-/// The events of a file of `--keys`, applied to their own bitmap as the
-/// frames come.
+/// The events of a file of `--keys`, applied to their own bitmap and their
+/// own joysticks as the frames come.
 pub const Schedule = struct {
     events: []const Event,
     next: usize = 0,
 
     /// Apply each event not yet applied whose frame the count `frame` has
     /// reached, in the order of the file.
-    pub fn apply(self: *Schedule, held: *Held, frame: u64) void {
+    pub fn apply(self: *Schedule, held: *Held, joys: *Joys, frame: u64) void {
         while (self.next < self.events.len and self.events[self.next].frame <= frame) : (self.next += 1) {
             const e = self.events[self.next];
-            press(held, e.id, e.down);
+            switch (e.what) {
+                .key => |id| press(held, id, e.down),
+                .joy => |j| if (e.down) {
+                    joys[j.n] |= j.bit;
+                } else {
+                    joys[j.n] &= ~j.bit;
+                },
+            }
         }
     }
 
@@ -338,20 +373,24 @@ test "a file of --keys gives its events, by name or by ID (DEVICES §14.1)" {
         \\
     ++ "4531     a      down\r\n" ++
         \\4531     Z      up
+        \\4532     JOY1_FIRE down
+        \\4532     joy2_up   up
         \\
     ;
     const text = good ++ "9        x\n";
     try testing.expectError(error.Parse, parse(testing.allocator, text, &err));
-    try testing.expectEqual(8, err.line);
+    try testing.expectEqual(10, err.line);
     try testing.expectEqualStrings("expected down or up after 'x'", err.message());
     const ev = try parse(testing.allocator, good, &err);
     defer testing.allocator.free(ev);
     try testing.expectEqualSlices(Event, &.{
-        .{ .frame = 4500, .id = 0x50, .down = true },
-        .{ .frame = 4530, .id = 0x50, .down = false },
-        .{ .frame = 4530, .id = 0x2D, .down = true },
-        .{ .frame = 4531, .id = 0x04, .down = true },
-        .{ .frame = 4531, .id = 0x1D, .down = false },
+        .{ .frame = 4500, .what = .{ .key = 0x50 }, .down = true },
+        .{ .frame = 4530, .what = .{ .key = 0x50 }, .down = false },
+        .{ .frame = 4530, .what = .{ .key = 0x2D }, .down = true },
+        .{ .frame = 4531, .what = .{ .key = 0x04 }, .down = true },
+        .{ .frame = 4531, .what = .{ .key = 0x1D }, .down = false },
+        .{ .frame = 4532, .what = .{ .joy = .{ .n = 0, .bit = 0x10 } }, .down = true },
+        .{ .frame = 4532, .what = .{ .joy = .{ .n = 1, .bit = 0x01 } }, .down = false },
     }, ev);
 }
 
@@ -365,7 +404,7 @@ test "the names of --keys give the IDs of §14.1's table" {
         .{ .name = "0x1E", .id = 0x1E },  .{ .name = "0x27", .id = 0x27 },   .{ .name = "0XfF", .id = 0xFF },
         .{ .name = "0x00", .id = 0x00 },  .{ .name = "0x5", .id = 0x05 },    .{ .name = "0x0050", .id = 0x50 },
     };
-    for (cases) |c| try testing.expectEqual(c.id, try keyId(c.name, 1, &err));
+    for (cases) |c| try testing.expectEqual(Target{ .key = c.id }, try target(c.name, 1, &err));
     const bad = [_]struct { name: []const u8, msg: []const u8 }{
         .{ .name = "4", .msg = "a key ID is written in hex with 0x, not '4'" },
         .{ .name = "0x100", .msg = "key ID '0x100' is above 0xFF" },
@@ -379,32 +418,71 @@ test "the names of --keys give the IDs of §14.1's table" {
         .{ .name = "0X", .msg = "'0X' is not a key ID in hex" },
         .{ .name = "F1", .msg = "unknown key 'F1'" },
         .{ .name = "AA", .msg = "unknown key 'AA'" },
+        .{ .name = "JOY1", .msg = "unknown key 'JOY1'" },
+        .{ .name = "JOY3_UP", .msg = "unknown key 'JOY3_UP'" },
+        .{ .name = "JOY1_A", .msg = "unknown key 'JOY1_A'" },
     };
     for (bad) |b| {
-        try testing.expectError(error.Parse, keyId(b.name, 3, &err));
+        try testing.expectError(error.Parse, target(b.name, 3, &err));
         try testing.expectEqualStrings(b.msg, err.message());
     }
 }
 
 test "a schedule applies the events of each frame reached, in order" {
     const ev = [_]Event{
-        .{ .frame = 2, .id = 0x50, .down = true },
-        .{ .frame = 5, .id = 0x50, .down = false },
-        .{ .frame = 5, .id = 0x04, .down = true },
-        .{ .frame = 9, .id = 0x04, .down = false },
-        .{ .frame = 9, .id = 0x04, .down = true },
+        .{ .frame = 2, .what = .{ .key = 0x50 }, .down = true },
+        .{ .frame = 5, .what = .{ .key = 0x50 }, .down = false },
+        .{ .frame = 5, .what = .{ .key = 0x04 }, .down = true },
+        .{ .frame = 9, .what = .{ .key = 0x04 }, .down = false },
+        .{ .frame = 9, .what = .{ .key = 0x04 }, .down = true },
     };
     var s: Schedule = .{ .events = &ev };
     var held: Held = @splat(0);
-    s.apply(&held, 1);
+    var joys: Joys = @splat(0);
+    s.apply(&held, &joys, 1);
     try testing.expectEqual(0, held[2]);
     try testing.expectEqual(2, s.due().?);
-    s.apply(&held, 2);
+    s.apply(&held, &joys, 2);
     try testing.expectEqual(0x10000, held[2]);
     // A jump over several frames applies them all, in the order of the
     // file: 0x04 is up, then down again, at frame 9.
-    s.apply(&held, 100);
+    s.apply(&held, &joys, 100);
     try testing.expectEqual(0, held[2]);
     try testing.expectEqual(0x10, held[0]);
     try testing.expectEqual(null, s.due());
+}
+
+test "the names of --keys for the joysticks give their bits (DEVICES §14.1)" {
+    var err: ParseError = .{};
+    const bits = [_]struct { name: []const u8, bit: u32 }{
+        .{ .name = "UP", .bit = 1 },    .{ .name = "down", .bit = 2 },  .{ .name = "LEFT", .bit = 4 },
+        .{ .name = "RIGHT", .bit = 8 }, .{ .name = "Fire", .bit = 16 },
+    };
+    for (bits) |b| {
+        for (0..2) |n| {
+            var buf: [16]u8 = undefined;
+            const name = try std.fmt.bufPrint(&buf, "{s}{d}_{s}", .{ if (n == 0) "JOY" else "joy", n + 1, b.name });
+            try testing.expectEqual(Target{ .joy = .{ .n = @intCast(n), .bit = b.bit } }, try target(name, 1, &err));
+        }
+    }
+}
+
+test "a schedule holds the switches of each joystick apart from the keys" {
+    const ev = [_]Event{
+        .{ .frame = 1, .what = .{ .joy = .{ .n = 0, .bit = 0x04 } }, .down = true },
+        .{ .frame = 1, .what = .{ .joy = .{ .n = 1, .bit = 0x10 } }, .down = true },
+        .{ .frame = 2, .what = .{ .joy = .{ .n = 0, .bit = 0x08 } }, .down = true },
+        .{ .frame = 3, .what = .{ .joy = .{ .n = 0, .bit = 0x04 } }, .down = false },
+    };
+    var s: Schedule = .{ .events = &ev };
+    var held: Held = @splat(0);
+    var joys: Joys = @splat(0);
+    s.apply(&held, &joys, 1);
+    try testing.expectEqual(Joys{ 0x04, 0x10 }, joys);
+    // Both left and right, as the file holds them.
+    s.apply(&held, &joys, 2);
+    try testing.expectEqual(Joys{ 0x0C, 0x10 }, joys);
+    s.apply(&held, &joys, 3);
+    try testing.expectEqual(Joys{ 0x08, 0x10 }, joys);
+    try testing.expectEqual(@as(Held, @splat(0)), held);
 }

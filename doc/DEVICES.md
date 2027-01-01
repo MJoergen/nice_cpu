@@ -60,7 +60,7 @@ data read returns.
   - [13.1 Memory](#131-memory)
   - [13.2 Showing them](#132-showing-them)
   - [13.3 Programs](#133-programs)
-- [14. Keys held down](#14-keys-held-down)
+- [14. Keys held down, and joysticks](#14-keys-held-down-and-joysticks)
   - [14.1 Memory](#141-memory)
   - [14.2 The emulator](#142-the-emulator)
   - [14.3 Programs](#143-programs)
@@ -75,7 +75,7 @@ its ordinary memory, is in [emulator/README.md](../emulator/README.md).
 |---|---|---|
 | `0x10000000`–`0x5FFFFFFF` | 5 × 2^28 | The byte windows onto words `0x00000000`–`0x03FFFFFF` (§9). |
 | `0xFFFB0000`–`0xFFFB00FF` | 256 | The block for storage: the buffer of the SD card at `0xFFFB0000`–`0xFFFB007F` (§5). The other words are reserved for storage. |
-| `0xFFFC0000`–`0xFFFC00FF` | 256 | The block for input: the keys held down at `0xFFFC0000`–`0xFFFC0007`, and their signature at `0xFFFC0008` (§14). The other words are reserved for input. With `--no-keys`, the emulator makes the keys and the signature ordinary memory. |
+| `0xFFFC0000`–`0xFFFC00FF` | 256 | The block for input: the keys held down at `0xFFFC0000`–`0xFFFC0007`, their signature at `0xFFFC0008`, and the joysticks and their signature at `0xFFFC0010`–`0xFFFC0012` (§14). The other words are reserved for input. With `--no-keys`, the emulator makes the keys, the joysticks, and the signatures ordinary memory. |
 | `0xFFFD0000`–`0xFFFD7FFF` | 32768 | The block for video: the sprites' positions and control words at `0xFFFD0000`–`0xFFFD00FF`, their palettes at `0xFFFD1000`–`0xFFFD17FF`, and their bitmaps at `0xFFFD4000`–`0xFFFD7FFF` (§13), the palette of the bitmap mode and the high-resolution mode at `0xFFFD2000`–`0xFFFD20FF` (§1.12, §1.13), and the palettes of the rows of the latter at `0xFFFD3000`–`0xFFFD31FF` (§1.13). The other words are reserved for video. |
 | `0xFFFE0000`–`0xFFFE1FFF` | 8192 | The font RAM (§1.8). |
 | `0xFFFE2000`–`0xFFFE3FFF` | 8192 | The character ROM (§1.8). |
@@ -632,6 +632,7 @@ A board that wraps the FPGA core, such as [NiceMonMEGA65](https://github.com/MJo
 - **FPU.** A system may leave out the FPU of §11. Then it has nothing at `0xFFFFFF88`–`0xFFFFFF8F`, and runs integer programs only: the float library, `runtime/float_fpu.nasm`, uses the FPU. A program that nicewasm translates looks for the FPU at start-up, if it uses floats or a function of `math.h` that the float library holds, and traps with code 9 when it finds none ([WASM.md](../translator/WASM.md), Start-up). The check writes `0xFFFFFF88`, `0xFFFFFF8C`, and `0xFFFFFF8D` before it reads `0xFFFFFF8D`. A program written in assembly that joins `runtime/float_fpu.nasm` does not look for the FPU: on a system without one it reads what the system has at those words, and computes wrong results. NiceMonMEGA65 has the FPU from its `V2.2` on, on the MEGA65 and the Nexys4DDR (MJoergen/NiceMonMEGA65#136). Its releases before that have none, and their screen registers are at those words, so a program that uses floats does not run there.
 - **Sound.** A system may leave out the sound of §12. Then it has nothing at `0xFFFFFF08`–`0xFFFFFF0F`, and a program finds that out from `OPM_STATUS`, whose bits 31..16 read `0x2151` only where the sound is (§12.1). A system with the sound may leave out its sample player (§12.7), whose words then read 0. A system that has the sound mixes the samples and converts them to the rate of its output (§12.3). NiceMonMEGA65 has the sound from its `V3.1` on (MJoergen/NiceMonMEGA65#176): the synthesizer and the sample player on the MEGA65, and the synthesizer alone on the Nexys4DDR, where the player's words read 0. On its releases before that, `0xFFFFFF08`–`0xFFFFFF0F` are memory.
 - **Keys.** A system may leave out the bitmap of the keys held down of §14, and a program finds that out from its signature (§14.3). A system with it shows the keys of its keyboard there, by their USB HID usage IDs, and may not show every combination of keys held at once (§14.1). NiceMonMEGA65 has it from its `V3.2` on, on the MEGA65 and the Nexys4DDR (MJoergen/NiceMonMEGA65#191). On its releases before that, `0xFFFC0000`–`0xFFFC00FF` reach the RAM, which repeats through the address space (**Aliasing** below), so the signature reads back what was written. A system may leave out the host's keys (§14.1), and then ignores the host's write, as NiceMonMEGA65's releases up to its `V3.3.1` do. From its `V3.4` on, a host on the debug link holds keys down there with a write to `0xFFFC0000`–`07`, ORed with those of the keyboard (MJoergen/NiceMonMEGA65#216). The host's keys stay held when the host connects again, and a reset of the system releases them, where the emulator releases them at a new connection.
+- **Joysticks.** A system may leave out the joysticks of §14, also if it has the keys, and a program finds that out from their signature (§14.3). One with a single joystick shows 0 for the other. A system may leave out the host's joysticks, and then ignores the host's write. NiceMonMEGA65 has no joysticks up to its `V4.1`: on the releases that have the keys, `0xFFFC0009`–`0xFFFC00FF` read 0 and take no write.
 - **Random numbers.** A system may leave out the generator of §15, and its `0xFFFFFF52` then reads 0, so a program finds out. A system with it feeds the generator from sources of its own, the times of its events and the noise of a source, and its documents say which, and what its `NOISE` at `0xFFFFFF53` holds (§15). A system without a source of noise reads 0 there, as the emulator does. NiceMonMEGA65 has the generator from its `V3.4` on, on the MEGA65 and the Nexys4DDR, fed by its events (MJoergen/NiceMonMEGA65#211) and by the FPGA's XADC, which reads the FPGA's temperature sensor about a million times a second, and whose low 8 bits of each reading the generator takes (MJoergen/NiceMonMEGA65#230). There bits 31..16 of `NOISE` are a count of the readings, and bits 15..0 the last reading, whose top 12 bits are the XADC's. The board reads its first instruction about 10 ms after the XADC starts, which by then has read the sensor about 10,000 times. Its releases up to its `V3.3.1` have no generator, and their word reads 0 from its `V1.9` on. On its releases before that, the word is a fetch statistic of its core, but those have the core of `V2.6` or older, and do not run the programs of this release (**Core** above).
 - **ROM.** A system may map a ROM at 0 that it can hide, so that a program loads at 0 as in the emulator. A program under a monitor in the ROM is at `0x40000` ([runtime/ABI.md](../runtime/ABI.md), Programs under a monitor), which is the RAM's first word with up to 256K words that repeat (**Aliasing** below), so it has the RAM under the ROM too, with the ROM shown.
 - **Memory map.** A register whose write changes what memory an address reaches, such as one that hides the ROM, follows [ISA.md §8.2](ISA.md): a board names it in its documents, and the next instruction runs from the memory that the write left. A board builds the pipelined core with the generics `G_MAP_BASE` and `G_MAP_MASK` set to such registers ([hdl/README.md](../hdl/README.md#integrating-the-core)). The emulator has no such register. NiceMonMEGA65 has none from its `V4.0` on (MJoergen/NiceMonMEGA65#238): `0xFFFFFF9D` is reserved and reads 0, and a program is at `0x40000`, with the ROM shown. Only a host hides the ROM, with bit 3 of the debug link's control register ([DEBUG.md §6](DEBUG.md#6-the-debug-registers)). Its `V3.1` to `V3.5` have a register at `0xFFFFFF9D`, which hides the ROM (MJoergen/NiceMonMEGA65#177), and its `V3.2` to `V3.5` build the core with the generics set to it (MJoergen/NiceMonMEGA65#188). On its `V3.1`, a program reaches the words that the write changes with a jump, a call, or a return, at least six instructions after the write.
@@ -1262,26 +1263,36 @@ A system has all five bits 12..8 of §13.1, or none of them. One that has bit 13
 
 The runtime's `nice_sprites_on` finds out whether the system has the sprites, and its `nice_sprite_move`, `nice_sprite_show`, `nice_sprite_hide`, `nice_sprite_bitmap`, and `nice_sprite_palette` write the sprites' words ([runtime README](../runtime/README.md#device-routines)). `nice_sprite_show` takes the fields and the bits ORed into the number of the bitmap. The runtime has no routine that finds out whether the system has them: a program reads the control word back with `nice_peek`.
 
-## 14. Keys held down
+## 14. Keys held down, and joysticks
 
-The keyboard of the console (§1.5, §8) gives a program bytes, as a terminal sends them: a key when it is pressed, again when it repeats, and nothing when it is released. So a program cannot tell from them how long a key is held, or which keys are held at once, as a game needs to. A system may have a bitmap of the keys held down beside them, which a program reads, once a frame, after the frame counter of §1.11 changes.
+The keyboard of the console (§1.5, §8) gives a program bytes, as a terminal sends them: a key when it is pressed, again when it repeats, and nothing when it is released. So a program cannot tell from them how long a key is held, or which keys are held at once, as a game needs to. A system may have a bitmap of the keys held down beside them, which a program reads, once a frame, after the frame counter of §1.11 changes. It may have two joysticks too, which a program reads as two words in the same way.
 
 ### 14.1 Memory
 
-The bitmap is in a block for input, below the block for video (§1.12):
+The bitmap and the joysticks are in a block for input, below the block for video (§1.12):
 
 | Address | Words | What |
 |---|---|---|
 | `0xFFFC0000`–`0xFFFC0007` | 8 | The keys held down: bit `n mod 32` of word `n / 32` is set while key `n` is held. |
 | `0xFFFC0008` | 1 | The signature, `0x4B455953`, "KEYS" in ASCII. |
-| `0xFFFC0009`–`0xFFFC00FF` | 247 | Reserved for input. In the emulator they are ordinary memory. |
+| `0xFFFC0009`–`0xFFFC000F` | 7 | Reserved for input. In the emulator they are ordinary memory. |
+| `0xFFFC0010`, `0xFFFC0011` | 2 | Joystick 1, and joystick 2: bit 0 up, bit 1 down, bit 2 left, bit 3 right, and bit 4 fire, each 1 while it is held. Bits 31..5 read 0. |
+| `0xFFFC0012` | 1 | The signature of the joysticks, `0x4A4F5953`, "JOYS" in ASCII. |
+| `0xFFFC0013`–`0xFFFC00FF` | 237 | Reserved for input. In the emulator they are ordinary memory. |
 
 - **The key numbers** are the USB HID usage IDs of the keyboard page, 0x07. A number names a key by its place on the keyboard, not by what it types, so `A` is 0x04 on every layout. The modifiers, 0xE0 to 0xE7, are in the last word.
 - **One key, one bit.** A key sets the bit of its own ID, and only it. A key that a keyboard has on its own, such as the MEGA65's CRSR← and CRSR↑, sets 0x50 or 0x52, and not the bits of Shift and of another key, so that a program that reads Left does not see Right held too.
 - **The console is not changed.** The keys still type into the console as before, and the bits do not depend on it: a key held while its bytes wait for room is shown, and a key that types nothing, such as Shift, Ctrl, or F13, has its bit too.
-- **Reads and writes.** The 9 words are read-only to a program: its write is ignored. They are memory to every access: an instruction fetch reads them as a data read does, and `--dump` and the debug link read them. A read has no side effect.
-- **Keys from the host.** A host on the debug link ([DEBUG.md](DEBUG.md)) holds keys of its own, so that a script can play a game. Its write to `0xFFFC0000`–`0xFFFC0007` replaces the 32 keys of that word that the host holds, and one to the signature is ignored. Every read, the host's included, returns the keyboard's keys ORed with the host's. As for every device, the host writes while the processor is paused, held, or halted (DEBUG.md §3). A hold, a start, and a clear keep the host's keys. A reset of the system releases them all, and so does a host's connection to the emulator over TCP, so after every `b` the host holds none. On another system a new connection may leave them (DEBUG.md §7.1), and a UART has none, so there a host releases its keys before it leaves. They test a program, not a keyboard.
+- **Reads and writes.** The 9 words of the keys and the 3 of the joysticks are read-only to a program: its write is ignored. They are memory to every access: an instruction fetch reads them as a data read does, and `--dump` and the debug link read them. A read has no side effect.
+- **Keys from the host.** A host on the debug link ([DEBUG.md](DEBUG.md)) holds keys of its own, so that a script can play a game. Its write to `0xFFFC0000`–`0xFFFC0007` replaces the 32 keys of that word that the host holds, and its write to `0xFFFC0010` or `0xFFFC0011` replaces what it holds of that joystick, bits 4..0 alone. One to a signature is ignored. Every read, the host's included, returns the keyboard's keys, or the joystick's switches, ORed with the host's. What follows holds for the host's joysticks as for its keys. As for every device, the host writes while the processor is paused, held, or halted (DEBUG.md §3). A hold, a start, and a clear keep the host's keys. A reset of the system releases them all, and so does a host's connection to the emulator over TCP, so after every `b` the host holds none. On another system a new connection may leave them (DEBUG.md §7.1), and a UART has none, so there a host releases its keys before it leaves. They test a program, not a keyboard.
 - **What is not promised.** A keyboard may not show every combination of keys held at once: a matrix may ghost, and a PS/2 or USB keyboard has a limit of its own, so two players choose keys that the keyboard shows together. A program that reads the bitmap once a frame may miss a tap shorter than a frame, whose bytes still reach the console.
+
+Of the joysticks:
+
+- **What is held.** A word shows each switch as it is. The stick of a joystick does not close up and down at once, but a game controller, a host, and the file of `--keys` (§14.2) may, and then both bits are 1. The program decides what that means.
+- **Bits 31..5 are reserved.** A later button would have one of them. So a program tests the bits that it knows, and does not compare the whole word.
+- **The console and the keys are not changed.** A joystick types nothing, and sets no bit of the keys.
+- **Bounce.** A switch bounces for some milliseconds as it closes and as it opens, and a system may show that. A frame is longer, so a program that reads the words once a frame sees each change once. One that reads them more often may see a change several times. A program that reads once a frame may miss a tap shorter than a frame.
 
 A keyboard that has the bitmap gives at least these keys:
 
@@ -1302,9 +1313,11 @@ A keyboard with one Ctrl gives 0xE0 for it. The IDs of the other keys are those 
 
 With `--window`, the window keeps the bitmap from the key events of SDL, whose scancodes are the HID IDs. A key down sets the key's bit, and a key up clears it. A repeat of a key changes nothing, and a scancode above 0xFF has no bit. When the window loses the focus, it clears the bitmap, as it gets no key up for a key released then. The bitmap follows the keys also while the processor is held, paused, or halted, and a reset and the debug link's clear leave it. Without the window, no key is held, but those of `--keys` and, with `--link`, those of the host (§14.1), which are a bitmap of their own too: the window's loss of the focus leaves them.
 
-With `--step-time`, the option `--keys FILE` holds and releases keys at the frames of the frame counter (§1.11) that FILE names, so that a run that repeats can drive a program that reads the bitmap ([emulator README](../emulator/README.md#keys-held-down)). Before each step, the emulator applies every event whose frame the counter has reached, so a program that reads the count N and then the bitmap sees the events of frame N. The file's keys are a bitmap of their own, and a read returns it ORed with the window's, so the window's loss of the focus leaves them. An event sets or clears a bit only, and types nothing into the console.
+With `--step-time`, the option `--keys FILE` holds and releases keys at the frames of the frame counter (§1.11) that FILE names, so that a run that repeats can drive a program that reads the bitmap ([emulator README](../emulator/README.md#keys-held-down)). Before each step, the emulator applies every event whose frame the counter has reached, so a program that reads the count N and then the bitmap sees the events of frame N. The file's keys are a bitmap of their own, and a read returns it ORed with the window's, so the window's loss of the focus leaves them. An event sets or clears a bit only, and types nothing into the console. The file holds and releases the switches of the joysticks too, apart from those of the controllers.
 
-The emulator has the signature with and without the window. `--no-keys` makes the 9 words ordinary memory, for comparing traces with an FPGA core, whose simulation has no keyboard.
+With `--window`, the joysticks are game controllers that SDL knows. The first controller that SDL reports is joystick 1, and the second is joystick 2. A controller plugged in later is the first joystick that has none, and one that is unplugged releases its joystick. The d-pad gives the directions, and so does the left stick past half of its way, and the south button, A or Cross, is fire. Without the focus, SDL gives the window no press of a controller, but it still gives the releases, so the window does not release the joysticks when it loses the focus. If SDL cannot start its controllers, the window says so and goes on without them.
+
+The emulator has the signatures with and without the window. `--no-keys` makes the 9 words of the keys and the 3 of the joysticks ordinary memory, for comparing traces with an FPGA core, whose simulation has no keyboard.
 
 ### 14.3 Programs
 
@@ -1319,9 +1332,19 @@ To find the bitmap, and then to test the key Left, 0x50, bit 16 of word 2:
                     AND[M]  R0, @0xFFFC0002, 0x10000
             ?!Z     JMP     left_held
 
-The runtime's `nice_keys_present` and `nice_key_down` do this ([runtime README](../runtime/README.md#device-routines)).
+The runtime's `nice_keys_present` and `nice_key_down` do this, and `nice_joys_present` and `nice_joy` the same for the joysticks ([runtime README](../runtime/README.md#device-routines)).
 
-A host on the debug link finds the bitmap from the signature too, but without the write of 0, which would change the RAM of a paused program on a system without the bitmap. Then it writes its keys and reads them back. A system that takes the host's keys shows them, and one that does not shows the keyboard's alone.
+A program finds the joysticks in the same way, from their own signature, as a system may have the keys and no joysticks: it writes 0 to `0xFFFC0012` and reads it back, and `0x4A4F5953` means that the system has the words. It does not mean that a joystick is plugged in: with none, the word reads 0. So a program takes the keys too. A game for one player ORs the two words, so that either joystick will do:
+
+                    MOVE    @0xFFFC0012, 0
+                    SUB[M]  R0, @0xFFFC0012, 0x4A4F5953
+            ?!Z     JMP     no_joysticks
+                    ...
+                    OR      R1, @0xFFFC0010, @0xFFFC0011
+                    AND[M]  R0, R1, 0x10
+            ?!Z     JMP     fire_held
+
+A host on the debug link finds the bitmap, and the joysticks, from the signature too, but without the write of 0, which would change the RAM of a paused program on a system without the bitmap. Then it writes its keys, or its switches, and reads them back. A system that takes them from the host shows them, and one that does not shows the keyboard's and the joysticks' alone.
 
 To play a game, a host stops it once a frame: with a write watchpoint (DEBUG.md §6) on a word that the game writes once a frame, such as the position of a sprite. At each stop it reads what it needs, writes its keys, and goes on. With `--step-time`, and a host that acts only at the stops, they come at the same steps in each run, however long the host takes. A game that polls the console, as a BASIC program of NiceMonMEGA65 does, needs `--input FILE` for that, with the text that starts it, as a console read of the link waits for the host's bytes (DEBUG.md §7.2).
 

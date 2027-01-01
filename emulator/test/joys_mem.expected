@@ -1,0 +1,7 @@
+Halted (HALT) after 11 steps, PC=00000019
+R0  00000000 R1  ffffffff R2  ffffffff R3  00000000
+R4  aaaaaaaa R5  bbbbbbbb R6  00000000 R7  00000000
+R8  00000000 R9  00000000 R10 00000000 R11 00000000
+R12 00000000 R13 00000000 R14 01000000 R15 00000019
+fffc000f: bbbbbbbb ffffffff ffffffff 00000000 aaaaaaaa
+exit 0

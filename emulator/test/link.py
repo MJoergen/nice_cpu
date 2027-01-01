@@ -254,6 +254,7 @@ PAUSED = b"\xffp#70"
 CYCLE_LO = 0xFFFFFF40
 TIME_LO = 0xFFFFFF44
 KEYS = 0xFFFC0000
+JOYS = 0xFFFC0010
 RANDOM = 0xFFFFFF52
 
 
@@ -1580,6 +1581,36 @@ def test_keys(keycopy: List[int], spin: List[int]) -> None:
     e.stop()
 
 
+def test_joys() -> None:
+    """The joysticks (DEVICES.md §14): the host's write replaces bits 4..0
+    of its joystick, one of the signature is ignored, a clear and a hold
+    keep them, and a new connection releases them. With --no-keys the
+    words are memory."""
+    none = [0, 0, 0x4A4F5953]
+    e = Emu()
+    e.take(len(HELLO))
+    e.send(read(JOYS, 3))
+    e.expect("no joystick held", answer(JOYS, none))
+    e.send(write(JOYS, [0xFFFFFFF5, 0x1F, 0]) + read(JOYS, 3) + write(JOYS, [0x12]) + read(JOYS, 3))
+    held = [0x12, 0x1F, 0x4A4F5953]
+    e.expect("the host's joysticks", ok(JOYS, 3) + answer(JOYS, [0x15] + held[1:]) + ok(JOYS, 1) + answer(JOYS, held))
+    # No key is held for it, and 0x5 clears and stays held.
+    e.send(read(KEYS, 9) + write(CONTROL, [0x5]) + read(JOYS, 3))
+    e.expect("the joysticks after a clear", answer(KEYS, [0] * 8 + [0x4B455953]) + ok(CONTROL, 1) + answer(JOYS, held))
+    e.sock.close()
+    e.sock = e.connect()
+    expect("b on reconnect", e.take(len(HELLO)), HELLO)
+    e.send(read(JOYS, 3))
+    e.expect("a new connection releases", answer(JOYS, none))
+    e.stop()
+    e = Emu(["--no-keys"])
+    e.take(len(HELLO))
+    e.send(write(JOYS, [0xFFFFFFF5, 6, 7]) + read(JOYS, 3) + write(CONTROL, [0x5]) + read(JOYS, 3))
+    e.expect("--no-keys: memory", ok(JOYS, 3) + answer(JOYS, [0xFFFFFFF5, 6, 7]) + ok(CONTROL, 1)
+             + answer(JOYS, [0, 0, 0]))
+    e.stop()
+
+
 def test_steer(steer: List[int]) -> None:
     """A host in a closed loop (DEVICES.md §14.3): it stops the program
     once a frame at a write watchpoint, reads the position and the goal,
@@ -1896,7 +1927,7 @@ def main() -> None:
             lambda: test_write_regs(regs, at20, count),
             lambda: test_time_skip(skipper), lambda: test_reserved_regs(count),
             lambda: test_old_host(stop, echo), lambda: test_net(spin), test_fpu, test_screen_mode,
-            lambda: test_keys(keycopy, spin), lambda: test_steer(steer), lambda: test_sd_block(spin, tmp), lambda: test_random(random2), test_start_reset,
+            lambda: test_keys(keycopy, spin), test_joys, lambda: test_steer(steer), lambda: test_sd_block(spin, tmp), lambda: test_random(random2), test_start_reset,
             test_address, lambda: test_input(take, take.index(0xFFFFFF00, 10) + 1, tmp),
             lambda: test_usage(tmp), lambda: test_not_at_0(tmp),
         ]

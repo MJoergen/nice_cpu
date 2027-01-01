@@ -269,7 +269,7 @@ comptime {
     // the two blocks of devices lie below the I/O range, every other
     // device lies in it, and the words that a write masks lie from the
     // sprites to the end of the character ROM, but for the mode word.
-    std.debug.assert(sd_block < keys_base and keys_base + key_words < io_base);
+    std.debug.assert(sd_block < keys_base and joys_base + joy_words < io_base);
     for ([_]u32{ console_addr, counter_addr, frame_addr, mpu_base, perf_base, fpu_base, sd_base, net_base, eth_zig.base, opm_zig.base }) |a| {
         std.debug.assert(a >= io_base);
     }
@@ -774,11 +774,37 @@ pub const keys_base: u32 = 0xFFFC_0000;
 pub const key_words = 8;
 pub const keys_signature: u32 = 0x4B45_5953;
 
-/// The word of the keys that `addr` names, 0 to 7, or 8 for the
-/// signature, if it names one.
-fn keysWord(addr: u32) ?u4 {
-    return if (addr -% keys_base <= key_words) @truncate(addr -% keys_base) else null;
-}
+/// The two joysticks (DEVICES §14), a word each in the block for input,
+/// with a bit for each of the 5 switches that is held: up, down, left,
+/// right, and fire. The signature is after them. All 3 are read-only.
+pub const joys_base: u32 = keys_base + 0x10;
+pub const joy_words = 2;
+pub const joys_signature: u32 = 0x4A4F_5953;
+pub const joy_mask: u32 = 0x1F;
+pub const joy_up: u32 = 1 << 0;
+pub const joy_down: u32 = 1 << 1;
+pub const joy_left: u32 = 1 << 2;
+pub const joy_right: u32 = 1 << 3;
+pub const joy_fire: u32 = 1 << 4;
+
+/// A word of the block for input that is a device.
+const InputWord = union(enum) {
+    keys: u3,
+    keys_signature,
+    joy: u1,
+    joys_signature,
+
+    /// The one that `addr` names, if it names one.
+    fn of(addr: u32) ?InputWord {
+        return switch (addr -% keys_base) {
+            0...key_words - 1 => |i| .{ .keys = @intCast(i) },
+            key_words => .keys_signature,
+            joys_base - keys_base...joys_base - keys_base + joy_words - 1 => |i| .{ .joy = @intCast(i - (joys_base - keys_base)) },
+            joys_base - keys_base + joy_words => .joys_signature,
+            else => null,
+        };
+    }
+};
 
 /// The word of the performance counters of `TIME_SKIP`, 0xFFFFFF5F (DEVICES §3).
 const time_skip_word: u6 = 0x1F;
@@ -1131,8 +1157,14 @@ pub const Cpu = struct {
     /// host, apart from the window's, so that the window's loss of the
     /// focus leaves them. A read returns both, ORed (DEVICES §14.2).
     host_keys: [key_words]u32,
-    /// When false, the keys and their signature are ordinary memory
-    /// (`--no-keys`).
+    /// The switches of the joysticks that are held (DEVICES §14), which
+    /// the window keeps from the game controllers. A reset leaves them.
+    joys: [joy_words]u32,
+    /// The switches held by the file of `--keys`, or with `--link` by the
+    /// host. A read returns both, ORed.
+    host_joys: [joy_words]u32,
+    /// When false, the keys, the joysticks, and their signatures are
+    /// ordinary memory (`--no-keys`).
     keys_enabled: bool,
     /// Whether the frame counter counts the window's frames, with
     /// `--window` and the host's time, or the microsecond counter's time.
@@ -1223,6 +1255,8 @@ pub const Cpu = struct {
             .frames = 0,
             .keys = @splat(0),
             .host_keys = @splat(0),
+            .joys = @splat(0),
+            .host_joys = @splat(0),
             .keys_enabled = true,
             .window_frames = false,
             .perf = .{},
@@ -1410,25 +1444,39 @@ pub const Cpu = struct {
         };
     }
 
-    /// The word of the keys that `addr` names, or 8 for their signature,
-    /// if it names one and they are a device, not memory (`--no-keys`).
-    fn keysDevice(self: *const Cpu, addr: u32) ?u4 {
-        return if (self.keys_enabled) keysWord(addr) else null;
+    /// The word of the keys or the joysticks that `addr` names, if it
+    /// names one and they are a device, not memory (`--no-keys`).
+    fn inputDevice(self: *const Cpu, addr: u32) ?InputWord {
+        return if (self.keys_enabled) InputWord.of(addr) else null;
     }
 
     /// A write of the debug link to `addr`: whether it set a word of the
-    /// keys that the host holds (DEVICES §14.1). A program's write there is
-    /// ignored, and so is one of the link to the signature.
+    /// keys or a joystick that the host holds (DEVICES §14.1). A program's
+    /// write there is ignored, and so is one of the link to a signature.
     pub fn writeHostKeys(self: *Cpu, addr: u32, value: u32) bool {
-        const i = self.keysDevice(addr) orelse return false;
-        if (i == key_words) return false;
-        self.host_keys[i] = value;
+        switch (self.inputDevice(addr) orelse return false) {
+            .keys => |i| self.host_keys[i] = value,
+            .joy => |i| self.host_joys[i] = value & joy_mask,
+            .keys_signature, .joys_signature => return false,
+        }
         return true;
     }
 
-    /// A word of the keys, or their signature (DEVICES §14.1).
-    fn keysRead(self: *const Cpu, i: u4) u32 {
-        return if (i < key_words) self.keys[i] | self.host_keys[i] else keys_signature;
+    /// Release the keys and the joysticks that the host holds.
+    pub fn releaseHostKeys(self: *Cpu) void {
+        self.host_keys = @splat(0);
+        self.host_joys = @splat(0);
+    }
+
+    /// A word of the keys or the joysticks, or a signature (DEVICES
+    /// §14.1).
+    fn inputRead(self: *const Cpu, word: InputWord) u32 {
+        return switch (word) {
+            .keys => |i| self.keys[i] | self.host_keys[i],
+            .keys_signature => keys_signature,
+            .joy => |i| self.joys[i] | self.host_joys[i],
+            .joys_signature => joys_signature,
+        };
     }
 
     /// The word of the sound that `addr` names, if it names one and the
@@ -1458,7 +1506,7 @@ pub const Cpu = struct {
         if (window(addr)) |n| return windowRead(n, addr, self.mem.read(windowWord(addr)));
         if (addr >= io_base) return self.readIo(addr);
         if (sdBlockWord(addr)) |i| return self.sd.buf[i];
-        if (self.keysDevice(addr)) |i| return self.keysRead(i);
+        if (self.inputDevice(addr)) |w| return self.inputRead(w);
         return self.mem.read(addr);
     }
 
@@ -1594,7 +1642,7 @@ pub const Cpu = struct {
         if (sdBlockWord(addr)) |i| return self.sd.buf[i];
         if (netWord(addr)) |i| return self.net.read(i);
         if (ethWord(addr)) |i| return self.eth.read(i);
-        if (self.keysDevice(addr)) |i| return self.keysRead(i);
+        if (self.inputDevice(addr)) |w| return self.inputRead(w);
         if (window(addr)) |n| return windowRead(n, addr, self.mem.read(windowWord(addr)));
         return self.mem.read(addr);
     }
@@ -1612,8 +1660,9 @@ pub const Cpu = struct {
             try self.writeIo(addr, value);
         } else if (sdBlockWord(addr)) |i| {
             self.sd.buf[i] = value;
-        } else if (self.keysDevice(addr) == null) {
-            // A program cannot write the keys or their signature.
+        } else if (self.inputDevice(addr) == null) {
+            // A program cannot write the keys, the joysticks, or a
+            // signature.
             try self.mem.write(addr, value);
         }
         self.last_write = .{ .addr = addr, .value = value };
@@ -1897,16 +1946,16 @@ pub const Cpu = struct {
 
     /// An instruction fetch (§8.2). It never reaches the I/O range, where
     /// it reads 0 (§8.3), nor the byte windows or the block of the SD
-    /// card's buffer, where it reads 0 too (DEVICES §9, §5). The keys are
-    /// memory to it, as to a data read (DEVICES §14.1).
+    /// card's buffer, where it reads 0 too (DEVICES §9, §5). The keys and
+    /// the joysticks are memory to it, as to a data read (DEVICES §14.1).
     inline fn fetch(self: *Cpu) u32 {
         const pc = self.regs[15];
         const word = if (pc < plain_end)
             self.mem.read(pc)
         else if (pc >= io_base or window(pc) != null or sdBlockWord(pc) != null)
             0
-        else if (self.keysDevice(pc)) |i|
-            self.keysRead(i)
+        else if (self.inputDevice(pc)) |w|
+            self.inputRead(w)
         else
             self.mem.read(pc);
         self.regs[15] +%= 1;
@@ -2856,6 +2905,53 @@ test "idle reads are the console reads that find no byte and the reads of TIME_L
     cpu.reset();
     try testing.expectEqual(2, cpu.idle_reads);
     try testing.expectEqual(1, cpu.time_reads);
+}
+
+test "the joysticks are read-only, with their signature (DEVICES §14)" {
+    var cpu = Cpu.init(testing.allocator);
+    defer cpu.deinit();
+    try testing.expectEqual(0xFFFC_0010, joys_base);
+    for ([_]u32{ 0, 0, 0x4A4F5953 }, 0..) |want, i| {
+        try testing.expectEqual(want, cpu.read(joys_base + @as(u32, @intCast(i))));
+    }
+    // The controllers' switches and the host's, ORed, each joystick its own.
+    cpu.joys = .{ joy_up, joy_fire };
+    cpu.host_joys = .{ joy_up | joy_left, 0 };
+    try testing.expectEqual(0x05, cpu.read(joys_base));
+    try testing.expectEqual(0x10, cpu.peek(joys_base + 1));
+    // A program's write is ignored.
+    for (0..3) |i| try cpu.write(joys_base + @as(u32, @intCast(i)), 0);
+    try testing.expectEqual(0x05, cpu.read(joys_base));
+    try testing.expectEqual(0x10, cpu.read(joys_base + 1));
+    try testing.expectEqual(0x4A4F5953, cpu.read(joys_base + 2));
+    // An instruction fetch reads them as a data read does.
+    cpu.regs[15] = joys_base + 1;
+    try testing.expectEqual(0x10, cpu.fetch());
+    try testing.expectEqual(0x4A4F5953, cpu.fetch());
+    // The host's write replaces bits 4..0 of its joystick, and sets no key.
+    try testing.expect(cpu.writeHostKeys(joys_base, 0xFFFF_FFEA));
+    try testing.expect(!cpu.writeHostKeys(joys_base + 2, 0));
+    try testing.expectEqual(0x0B, cpu.read(joys_base));
+    try testing.expectEqual(0x10, cpu.read(joys_base + 1));
+    for (0..key_words) |i| try testing.expectEqual(0, cpu.read(keys_base + @as(u32, @intCast(i))));
+    try testing.expect(cpu.writeHostKeys(keys_base + 7, 0x8000_0000));
+    cpu.releaseHostKeys();
+    try testing.expectEqual(0x01, cpu.read(joys_base));
+    try testing.expectEqual(0, cpu.read(keys_base + 7));
+    // The words beside them are memory.
+    for ([_]u32{ joys_base - 1, joys_base + 3 }) |a| {
+        try cpu.write(a, 0xFFFF_FFFF);
+        try testing.expectEqual(0xFFFF_FFFF, cpu.read(a));
+    }
+    // With --no-keys, all 3 words are memory.
+    cpu.keys_enabled = false;
+    try testing.expect(!cpu.writeHostKeys(joys_base, 1));
+    for (0..3) |i| {
+        const a = joys_base + @as(u32, @intCast(i));
+        try testing.expectEqual(0, cpu.read(a));
+        try cpu.write(a, 0xFFFF_FFFF);
+        try testing.expectEqual(0xFFFF_FFFF, cpu.read(a));
+    }
 }
 
 test "the keys held down are read-only, with their signature (DEVICES §14)" {

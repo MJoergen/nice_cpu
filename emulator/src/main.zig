@@ -40,7 +40,8 @@ const usage =
     \\registers at 0xFFFFFFB0-0xFFFFFFBF, and the port for Ethernet frames
     \\at 0xFFFFFFC0-0xFFFFFFCF. Below them are the screen at 0xFFFF0000, the
     \\font at 0xFFFE0000, the sprites and the palettes at 0xFFFD0000, the
-    \\keys held down at 0xFFFC0000, and the SD card's buffer at 0xFFFB0000.
+    \\keys held down and the joysticks at 0xFFFC0000, and the SD card's
+    \\buffer at 0xFFFB0000.
     \\
     \\Options:
     \\  -t, --trace          Print one line per instruction.
@@ -109,13 +110,14 @@ const usage =
     \\      --no-screen-mode Make the screen's mode word, 0xFFFFFF87, the
     \\                       palette, and the sprites, 0xFFFD0000-0xFFFD7FFF,
     \\                       ordinary memory, for the same.
-    \\      --keys FILE      Hold and release keys of 0xFFFC0000-0xFFFC0007 at
-    \\                       the frames of FILE, one event a line: the frame,
-    \\                       the key, and down or up. Needs --step-time. Not
-    \\                       with --no-keys or --link.
-    \\      --no-keys        Make the keys held down and their signature,
-    \\                       0xFFFC0000-0xFFFC0008, ordinary memory, for the
-    \\                       same.
+    \\      --keys FILE      Hold and release keys of 0xFFFC0000-0xFFFC0007 and
+    \\                       the joysticks of 0xFFFC0010 and 0xFFFC0011 at the
+    \\                       frames of FILE, one event a line: the frame, the
+    \\                       key, and down or up. Needs --step-time. Not with
+    \\                       --no-keys or --link.
+    \\      --no-keys        Make the keys held down, 0xFFFC0000-0xFFFC0008,
+    \\                       and the joysticks, 0xFFFC0010-0xFFFC0012,
+    \\                       ordinary memory, for the same.
     \\      --step-time      Count one microsecond per step in 0xFFFFFF44 and
     \\                       0xFFFFFF45, and in the clock at 0xFFFFFF46-
     \\                       0xFFFFFF49 from 0, rather than the host's time,
@@ -1168,7 +1170,7 @@ fn run(arena: std.mem.Allocator, io: std.Io, args: []const [:0]const u8, close_a
 fn applyKeys(cpu: *Cpu, s: *keys_.Schedule) void {
     const due = s.due() orelse return;
     const now = cpu.stepFrames();
-    if (now >= due) s.apply(&cpu.host_keys, now);
+    if (now >= due) s.apply(&cpu.host_keys, &cpu.host_joys, now);
 }
 
 /// The events of the file of --keys, or an error with the file's name and
@@ -1465,6 +1467,7 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
     win.open(arena, opts.invert_fg, opts.screen_size, file) catch return error.Load;
     defer win.close(arena);
     if (opts.sound) win.playSound(&cpu.sound, &cpu.pcm);
+    if (opts.keys) win.openPads();
     // With the host's time, the frame counter counts the redraws
     // (doc/DEVICES.md §1.11).
     cpu.window_frames = !opts.step_time;
@@ -1620,6 +1623,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
     if (windowed) {
         win.open(arena, opts.invert_fg, opts.screen_size, null) catch return error.Load;
         if (opts.sound) win.playSound(&cpu.sound, &cpu.pcm);
+        if (opts.keys) win.openPads();
         cpu.window_frames = !opts.step_time;
         cpu.input = link.pollInput();
     } else if (input != null) {

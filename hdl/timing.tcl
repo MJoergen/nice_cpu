@@ -15,8 +15,8 @@
 # (doc/DEBUG.md §6), 4 of each by default, the unit, pipeline by
 # default, and for the FPU the file of its sequences, src/fpu_seq_pkg.vhd
 # by default. The FPU has no breakpoints or watchpoints. The core is built
-# with NiceMonMEGA65's map register, 0xFFFFFF9D, in G_MAP_BASE and
-# G_MAP_MASK (ISA.md §8.2), as the board builds it. The flows:
+# with one map register, 0xFFFFFF9D, in G_MAP_BASE and G_MAP_MASK
+# (ISA.md §8.2), as NiceMonMEGA65 built it until its V4.0. The flows:
 #   default  the directives of Vivado's defaults
 #   timing   the directives that NiceMonMEGA65 builds with: synthesis
 #            PerformanceOptimized with retiming, Explore, ExtraTimingOpt,

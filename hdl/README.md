@@ -347,9 +347,10 @@ the slacks with it. `make timing-spread` runs `make timing` for `BOARD` and
 `2-0`, and `2-4`, all at once, and prints the least, the median, and the
 most of each slack, and how many runs met the budget. With `UNIT=fpu` the
 seven variants are the FPU with its functions rotated by 0, 2, 4, 6, 8,
-10, and 12 in its ROM (`ROTATE`). The core is built with the map
-register of NiceMonMEGA65 in `G_MAP_BASE` and `G_MAP_MASK`, as the
-board builds it. On the MEGA65 on 2026-12-14:
+10, and 12 in its ROM (`ROTATE`). The core is built with one map
+register, `0xFFFFFF9D`, in `G_MAP_BASE` and `G_MAP_MASK`, as
+NiceMonMEGA65 built it in its `V3.2` to `V3.5`. Since its `V4.0` the
+board names none. On the MEGA65 on 2026-12-14:
 
 | MEGA65, 10 ns | core | inputs | outputs | budget met |
 |---|---|---|---|---|

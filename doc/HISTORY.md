@@ -1209,7 +1209,9 @@ instructions between the write and a jump to the words, a figure from
 a test. #228 made the rule exact, with the generics `G_MAP_BASE` and
 `G_MAP_MASK`. A bound in MICROARCH.md, an input that flushes on the
 acknowledge of the store, and a flush after every store to the I/O
-range were decided against there.
+range were decided against there. NiceMonMEGA65 dropped the register in
+its `V4.0`, where a program is at `0x40000` with the ROM shown
+(MJoergen/NiceMonMEGA65#238).
 
 The first try compared the store's address after its mux, as the
 compares of fetched code do. It cost the median of the outputs over the

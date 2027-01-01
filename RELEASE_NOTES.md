@@ -71,6 +71,9 @@ ISA, the devices, the cores, the assembler, and the debug link, version
 - ISA.md is unchanged.
 - DEVICES.md §1.6 says that a host too slow for `--speed N` runs what
   it can, and that the window's title says how much of N that is.
+- DEVICES.md §8 follows NiceMonMEGA65 to its `V4.1` (#262): the MEGA65
+  has the high-resolution mode, no register hides the ROM from a
+  program, and the ROM has 64K words there.
 
 **Emulator (`niceemu`)**
 

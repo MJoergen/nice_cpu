@@ -67,8 +67,8 @@ SKIP_LONG = """
 
 # Sets the sample player's rate to 48000 Hz, writes 40000 samples, and
 # reads TIME_LO into R1. The FIFO holds 4096 samples, and the loop of three
-# steps writes faster than they play at 1000000 steps a second, so once it
-# is full each write waits for a sample (DEVICES.md §12.7). HALT is at 14.
+# steps writes faster than they play, so once it is full each write waits
+# for a sample (DEVICES.md §12.7). HALT is at 14.
 FILL = """
 PCM_DATA        .EQU    0xFFFFFF0A
 PCM_RATE        .EQU    0xFFFFFF0B
@@ -83,8 +83,10 @@ TIME_LO         .EQU    0xFFFFFF44
 """
 FILL_STEPS = 2 + 3 * 40000 + 2
 # The last write waits for sample 40000 - 4096 = 35904, which plays after
-# 35904 / 48000 s.
+# 35904 / 48000 s: 748000 microseconds. With the steps' time at 1000000
+# steps a second, its step and the two after it are a microsecond each.
 FILL_SECONDS = 0.748
+FILL_MICROS = 748000 + 3
 
 # Counts in R2, and never halts.
 COUNT = """
@@ -292,12 +294,34 @@ def test_fifo(tmp: str) -> None:
     """A write to a full FIFO of the sample player waits for a sample, and
     the pace of --speed takes the wait for what it is. The 120004 steps of
     FILL are due in 0.12 s at 1000000 a second, and its samples take 0.748 s.
-    With the host's time, the waits are the host's, and the run is not
-    behind its speed for them: it says nothing on stderr. A busy host may
-    stall a run, which then says that it was behind, so the run is made up
-    to three times."""
+    With the steps' time, at --step-rate 1000000, the waits are cycles,
+    which the pace counts as it counts steps: the run takes the 0.748 s
+    that its microsecond counter has counted. A chunk between two looks at
+    the window is 1000 of steps and cycles together: once the FIFO is
+    full, after some 14400 steps, a pass of the loop is the 3 steps and
+    the cycles to the next sample, 20.8 microseconds in all, so a chunk is
+    48 passes, 144 steps, and a close after step 20001 comes within a
+    chunk of it, not at step 21000. With the host's time, the
+    waits are the host's, and the run is not behind its speed for them: it
+    says nothing on stderr. A busy host may stall a run, which then says
+    that it was behind, so that run is made up to three times."""
     fill = assemble(tmp, "fill", FILL)
     first = f"Halted (HALT) after {FILL_STEPS} steps, PC=0000000f"
+    t = time.monotonic()
+    p = start(["--step-rate", "1000000", "--speed", "1000000", fill])
+    lines = read_lines(p, 2)
+    took = time.monotonic() - t
+    stop(p)
+    expect("a full FIFO with the steps' time: first line", lines[0], first)
+    expect("a full FIFO with the steps' time: TIME_LO", lines[1].split()[3], f"{FILL_MICROS:08x}")
+    if took < FILL_SECONDS - 0.05:
+        fail(f"a full FIFO with the steps' time: {took:.3f} s for {FILL_SECONDS} s of microseconds")
+    p = start(["--step-rate", "1000000", "--speed", "1000000", fill], close_after=20001)
+    line = read_lines(p, 1)[0]
+    m = re.fullmatch(r"Stopped when the window was closed after (\d+) steps, PC=0000000[58a]", line)
+    if m is None or not 20001 <= int(m.group(1)) < 20001 + 144 + 24:
+        fail(f"closed at a full FIFO: {line!r}")
+    expect("exit status when closed at a full FIFO", p.wait(timeout=10), 4)
     err = b""
     for _ in range(3):
         t = time.monotonic()
@@ -656,6 +680,44 @@ def test_link_skip(tmp: str) -> None:
         fail("; ".join(link.failures))
 
 
+def test_link_fifo(tmp: str) -> None:
+    """With --link, the pace counts the cycles that a write to a full FIFO
+    waits with the steps' time as without it: FILL takes the 0.748 s of
+    its microseconds, not the 0.12 s of its steps. A chunk is a
+    millisecond of steps and cycles together, and the link is served
+    between chunks: at 50000000 steps a second, where the 50000 steps of a
+    chunk would write 16667 samples and wait a third of a second, a
+    request is still answered within the 100 ms of DEBUG.md §5."""
+    words = link.assemble(tmp, "fill", FILL)
+    e = link.Emu(["--window", "--step-rate", "1000000", "--speed", "1000000"])
+    e.expect("hello", link.HELLO)
+    e.send(link.write(0, words) + link.write(link.CONTROL, [0x8]))
+    t = time.monotonic()
+    e.expect("start the writes", link.ok(0, len(words)) + link.ok(link.CONTROL, 1))
+    e.expect("halt after the writes", link.HALTED, 10)
+    took = time.monotonic() - t
+    expect("TIME_LO after the writes", link.word(e, 0xFFFFFFE1), FILL_MICROS)
+    if took < FILL_SECONDS - 0.05:
+        fail(f"a full FIFO with --link: {took:.3f} s for {FILL_SECONDS} s of microseconds")
+    status, _, _ = e.stop()
+    expect("exit status after the writes", status, 0)
+    e = link.Emu(["--window", "--step-rate", "50000000", "--speed", "50000000"])
+    e.expect("hello", link.HELLO)
+    e.send(link.write(0, words) + link.write(link.CONTROL, [0x8]))
+    e.expect("start the writes at a board's rate", link.ok(0, len(words)) + link.ok(link.CONTROL, 1))
+    for i in range(3):
+        time.sleep(0.05)
+        t = time.monotonic()
+        expect(f"control at a full FIFO, read {i}", link.word(e, link.CONTROL), 0x8)
+        took = time.monotonic() - t
+        if took > 0.1:
+            fail(f"read {i} at a full FIFO was answered after {took:.3f} s")
+    status, _, _ = e.stop()
+    expect("exit status at a full FIFO", status, 0)
+    if link.failures:
+        fail("; ".join(link.failures))
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         test_screen()
@@ -675,10 +737,11 @@ def main() -> None:
         test_no_display(tmp)
         test_link(tmp)
         test_link_skip(tmp)
+        test_link_fifo(tmp)
         test_close_link(tmp)
         test_sound(tmp)
         test_player(tmp)
-    print("PASS window (20 tests)")
+    print("PASS window (21 tests)")
 
 
 if __name__ == "__main__":

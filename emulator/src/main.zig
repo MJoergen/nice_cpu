@@ -1169,8 +1169,18 @@ fn skipWaits(cpu: *Cpu, opts: Options, steps: u64, budget: u64) u64 {
 /// limit stopped it, or the window was closed.
 const Stop = enum { ran, closed };
 
+/// The steps that the pace of --speed counts after `steps` steps: with
+/// them, the cycles that writes to a full FIFO of the sound or of its
+/// sample player waited under the steps' time, which are no steps
+/// (doc/DEVICES.md §3, §12.3). So a run at the speed of its step rate
+/// takes the time of its microseconds.
+fn pacedSteps(cpu: *const Cpu, steps: u64) u64 {
+    return steps +% cpu.wait_cycles;
+}
+
 /// Keeps the speed of --speed: how long to wait after a number of steps,
-/// so that they take as long as they would at `speed` steps a second.
+/// so that they take as long as they would at `speed` steps a second. The
+/// steps are those of `pacedSteps`.
 const Pacer = struct {
     speed: u64,
     /// The time and the steps from which the pace counts.
@@ -1249,8 +1259,8 @@ fn percentKept(steps: u64, speed: u64, ns: u64) u8 {
 /// takes the share of the speed that the run kept in that second, in
 /// percent, if the pacer started the pace again in it, and nothing if
 /// not: a run that is behind by less than the pacer's slack catches up,
-/// and keeps its speed. The time that the pacer left out is none in which
-/// steps were due.
+/// and keeps its speed. The steps are those of `pacedSteps`, and the time
+/// that the pacer left out is none in which steps were due.
 const Kept = struct {
     /// The time, the steps, and the pacer's counts at the last look.
     at_ns: i96,
@@ -1290,19 +1300,20 @@ const Kept = struct {
 };
 
 /// What a run with the window says on stderr at its end, when it did not
-/// keep the speed of --speed: the percent of it that its `steps` steps
-/// are in the nanoseconds from `from_ns` to `to_ns` that the pacer did not
-/// leave out, if the pacer started the pace again at least once and they
-/// are less than 99. Null for a run that kept its speed.
+/// keep the speed of --speed: the percent of it that its `steps` steps,
+/// those of `pacedSteps`, are in the nanoseconds from `from_ns` to `to_ns`
+/// that the pacer did not leave out, if the pacer started the pace again
+/// at least once and they are less than 99. Null for a run that kept its
+/// speed.
 fn keptOfRun(pacer: *const Pacer, steps: u64, from_ns: i96, to_ns: i96) ?u8 {
     if (pacer.behind == 0) return null;
     const percent = percentKept(steps, pacer.speed, pacedNs(from_ns, to_ns, pacer.waited_ns));
     return if (percent < 99) percent else null;
 }
 
-/// The ms to wait for the pace after `steps` steps at `now_ns`, with the
-/// window's title set to what the run keeps of its speed, when that
-/// changes.
+/// The ms to wait for the pace after `steps` steps, those of `pacedSteps`,
+/// at `now_ns`, with the window's title set to what the run keeps of its
+/// speed, when that changes.
 fn pace(win: *Window, pacer: *Pacer, kept: *Kept, steps: u64, now_ns: i96) u32 {
     const wait_ms = pacer.wait(steps, now_ns);
     if (kept.look(pacer, steps, now_ns)) win.setTitle(kept.shown);
@@ -1421,10 +1432,17 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
         eth_host.poll(cpu);
         // A chunk of steps, which a wait loop cuts short.
         const end = @min(opts.max_steps, steps +| chunk);
+        const waited = cpu.wait_cycles;
         var wait_ms: u32 = 0;
         while (!cpu.halted() and steps < end) {
-            // With the pace of --speed, no further than the chunk's end.
-            const budget = if (opts.speed != 0) end - steps else std.math.maxInt(u64);
+            // With the pace of --speed, no further than the chunk's end,
+            // and the cycles that the chunk's steps waited at a full FIFO
+            // are of the chunk as its steps are (`pacedSteps`).
+            var budget: u64 = std.math.maxInt(u64);
+            if (opts.speed != 0) {
+                budget = (end - steps) -| (cpu.wait_cycles -% waited);
+                if (budget == 0) break;
+            }
             const k = skipWaits(cpu, opts, steps, budget);
             if (k != 0) {
                 steps += k;
@@ -1435,14 +1453,14 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
             // chunk's end, are one call.
             if (schedule) |s| applyKeys(cpu, s);
             const waits = cpu.waits;
-            steps += try cpu.run(if (schedule != null) 1 else end - steps);
-            if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(steps, nowNs(io));
+            steps += try cpu.run(if (schedule != null) 1 else @min(end - steps, budget));
+            if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(pacedSteps(cpu, steps), nowNs(io));
             wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);
             if (wait_ms != 0) break;
         }
         // Show the console output with the screen.
         out.flush() catch {};
-        if (wait_ms == 0) wait_ms = pace(&win, &pacer, &kept, steps, nowNs(io));
+        if (wait_ms == 0) wait_ms = pace(&win, &pacer, &kept, pacedSteps(cpu, steps), nowNs(io));
         if (!windowOpen(&win, cpu, opts, wait_ms, steps)) {
             // A close in the look that follows the halt or the step limit
             // comes after the run: the report is theirs.
@@ -1454,10 +1472,10 @@ fn runWindow(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, opts: Op
     // it kept of it, if not all, is a line on stderr, as the report on
     // stdout is the same on every host.
     const ended_ns = nowNs(io);
-    if (kept.restart(&pacer, steps, ended_ns)) win.setTitle(null);
+    if (kept.restart(&pacer, pacedSteps(cpu, steps), ended_ns)) win.setTitle(null);
     const status = try report(out, opts, syms, cpu, steps, if (closed) .closed else .ran);
     try out.flush();
-    if (keptOfRun(&pacer, steps, began_ns, ended_ns)) |percent| {
+    if (keptOfRun(&pacer, pacedSteps(cpu, steps), began_ns, ended_ns)) |percent| {
         std.debug.print("niceemu: the run kept {d} % of --speed\n", .{percent});
     }
     while (!closed and windowOpen(&win, cpu, opts, 100, steps)) {
@@ -1574,8 +1592,8 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
             cpu.reset();
             steps = 0;
             reported = false;
-            pacer.restart(0, nowNs(io));
-            if (windowed and kept.restart(&pacer, 0, pacer.start_ns)) win.setTitle(null);
+            pacer.restart(pacedSteps(cpu, 0), nowNs(io));
+            if (windowed and kept.restart(&pacer, pacer.start_steps, pacer.start_ns)) win.setTitle(null);
             idle.restart();
         }
         if (link.pauseDue(steps == opts.max_steps)) link.pause();
@@ -1592,8 +1610,8 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
                 lookAtWindow(arena, &win, &link, cpu, opts, 10, steps);
                 // The time while the program does not run is none of the
                 // pace's, and the title says nothing of its speed then.
-                pacer.restart(steps, nowNs(io));
-                if (kept.restart(&pacer, steps, pacer.start_ns)) win.setTitle(null);
+                pacer.restart(pacedSteps(cpu, steps), nowNs(io));
+                if (kept.restart(&pacer, pacer.start_steps, pacer.start_ns)) win.setTitle(null);
             } else {
                 try link.service(100);
             }
@@ -1604,6 +1622,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
         // between chunks, and its sleeps in a wait loop, count as running.
         clock.start();
         var n: u64 = 0; // the steps of the chunk so far
+        const waited = cpu.wait_cycles;
         var wait_ms: u32 = 0;
         while (n < chunk and link.running() and !link.started and !link.pauseDue(steps == opts.max_steps)) {
             if (steps == opts.max_steps) {
@@ -1614,12 +1633,17 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
                 link.pause();
                 break;
             }
+            // With the pace of --speed, the cycles that the chunk's steps
+            // waited at a full FIFO are of the chunk as its steps are
+            // (`pacedSteps`).
+            const left = if (pacer.speed != 0) (chunk - n) -| (cpu.wait_cycles -% waited) else chunk - n;
+            if (left == 0) break;
             const waits = cpu.waits;
             // The wait steps of a skip at once. A single step of the link
             // runs the rest of a skip, and the step after it.
             {
                 // With the pace of --speed, no further than the chunk's end.
-                const budget = if (pacer.speed != 0) chunk - n else std.math.maxInt(u64);
+                const budget = if (pacer.speed != 0) left else std.math.maxInt(u64);
                 const k = skipWaits(cpu, opts, steps, budget);
                 if (k != 0) {
                     steps += k;
@@ -1635,10 +1659,10 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
             // a look after each. The host changes these only when the link
             // is served, between two chunks.
             if (no_wait and link.break_en == 0 and cpu.watch.en == 0 and !link.step_due) {
-                const k = try cpu.run(@min(chunk - n, opts.max_steps - steps));
+                const k = try cpu.run(@min(left, opts.max_steps - steps));
                 steps += k;
                 n += k;
-                if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(steps, nowNs(io));
+                if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(pacedSteps(cpu, steps), nowNs(io));
                 link.after_go = false;
                 wait_ms = idle.wait(steps, cpu.idle_reads, cpu.time_reads);
                 if (wait_ms != 0) break;
@@ -1662,7 +1686,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
             }
             steps += 1;
             n += 1;
-            if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(steps, nowNs(io));
+            if (cpu.waits != waits and pacer.speed != 0 and !opts.step_time) pacer.caughtUp(pacedSteps(cpu, steps), nowNs(io));
             // A step that hit a watchpoint stops the processor before
             // anything else, unless it halted, or the step limit, a halt,
             // comes now (DEBUG.md §6).
@@ -1676,7 +1700,7 @@ fn serve(arena: std.mem.Allocator, io: std.Io, opts: Options, syms: []const Symb
         link.console_w.flush() catch {};
         try link.service(0);
         if (windowed) {
-            if (wait_ms == 0) wait_ms = pace(&win, &pacer, &kept, steps, nowNs(io));
+            if (wait_ms == 0) wait_ms = pace(&win, &pacer, &kept, pacedSteps(cpu, steps), nowNs(io));
             lookAtWindow(arena, &win, &link, cpu, opts, wait_ms, steps);
         }
     }
@@ -2078,6 +2102,17 @@ test "a wait in the host's time at a full FIFO catches the pace up, and leaves a
     // is no time.
     try expectEqual(0, pacedNs(s, 2 * s, 3 * s));
     try expectEqual(s / 4, pacedNs(s, 2 * s, 3 * s / 4));
+}
+
+test "the pace counts the cycles that writes to a full FIFO waited as steps" {
+    var cpu = Cpu.init(std.testing.allocator);
+    defer cpu.deinit();
+    try std.testing.expectEqual(1000, pacedSteps(&cpu, 1000));
+    // 1000 steps that waited 4000 cycles are due as 5000 steps are.
+    cpu.wait_cycles = 4000;
+    try std.testing.expectEqual(5000, pacedSteps(&cpu, 1000));
+    var p: Pacer = .{ .speed = 1_000_000, .start_ns = 0 };
+    try std.testing.expectEqual(4, p.wait(pacedSteps(&cpu, 1000), std.time.ns_per_ms));
 }
 
 test "a chunk is a millisecond of steps, or 65536 without a pace" {

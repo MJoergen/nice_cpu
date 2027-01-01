@@ -273,7 +273,10 @@ counter counts at 1 MHz, where on a board of 100 MHz it counts at
 rate goes on from there, rather than catch up in a burst. A skip of
 `TIME_SKIP` with `--step-time` takes no host time, as niceemu counts its
 wait steps at once, but `--speed` runs them at its rate as any steps, a
-chunk at a time.
+chunk at a time. The cycles that a write to a full FIFO of the sound or
+of its sample player waits with `--step-time` (DEVICES.md §12.3) are no
+steps, but `--speed` runs them at its rate as well, so that the wait
+takes the time of its microseconds.
 
 A run that goes on from where it fell behind has lost the steps of that
 time: the host is too slow for the rate, or was busy. The window says
@@ -354,7 +357,9 @@ that the frame counter counts the redraws, and each 16667 steps with
 `--step-time`, and that a loop on it sleeps, that a long skip with
 `--speed` goes a chunk at a time, that a run at a speed that no host
 keeps says on stderr what it kept, that a run whose writes wait at the
-full FIFO of the sample player says nothing there, that
+full FIFO of the sample player says nothing there, and with `--step-rate`
+takes the time of its microseconds, a chunk at a time, with `--link`
+too, that
 each of the three signals ends a run with no report, and what happens
 without a display. The close of the window, before the halt, after it, and
 with `--link`, it checks through a hook of niceemu for the test, as the
@@ -1081,7 +1086,8 @@ every step takes one cycle:
   count. N is at most 4294967295, as M is, so the steps of every skip
   fit the 64 bits of the cycle counter.
 - A wait at a full FIFO of the sound or of its sample player counts the
-  cycles of its microseconds, N / 10⁶ for each.
+  cycles of its microseconds, N / 10⁶ for each. They are no steps, but
+  `--speed` runs them at its rate as it runs steps (Window above).
 - `-n` counts steps, so a run of T seconds takes N·T steps.
 - `--speed` stays apart: with the window, `--step-rate N --speed N` runs
   in real time, on a host that makes N steps a second and draws the

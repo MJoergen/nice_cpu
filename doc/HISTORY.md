@@ -1741,6 +1741,14 @@ The window's title was always `niceemu`. Since `V4.2` it says what a
 run keeps of `--speed` in each second in which the pacer gave up
 catching up, and a line on stderr says it for the whole run.
 
+Through `V4.1`, the pace of `--speed` counted the steps alone. With
+`--step-time`, a write to a full FIFO of the sound or of its sample
+player waits cycles that are no steps, so these took no host time: a
+program that wrote 40000 samples to the sample player at 48000 Hz ran
+the 0.75 s of its microseconds in 0.13 s at `--step-rate 1000000
+--speed 1000000`. Since `V4.2` the pace runs those cycles as it runs
+steps.
+
 ## Constants in the operand of a byte window
 
 With `--byte-windows --no-bounds-checks`, nicewasm folded only the

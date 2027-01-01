@@ -1159,11 +1159,14 @@ pub const Cpu = struct {
     /// would miss.
     time_reads: u64,
     /// The writes to a full FIFO of the sound or of its sample player that
-    /// have waited for a sample so far (DEVICES §12.3, §12.7). A run loop
-    /// that keeps the pace of `--speed` looks after each: a wait in the
-    /// host's time tells it that the run is not behind. Only the
-    /// differences matter, so a reset leaves the count.
+    /// have waited for a sample so far (DEVICES §12.3, §12.7), and the
+    /// cycles that they waited with the steps' time, which are no steps
+    /// (§3). A run loop that keeps the pace of `--speed` looks after each:
+    /// it counts the cycles as it counts steps, and a wait in the host's
+    /// time tells it that the run is not behind. Only the differences
+    /// matter, so a reset leaves them.
     waits: u64,
+    wait_cycles: u64,
     /// The stack (`--stack`): R13 after the first step that changed it,
     /// or null before one, and the lowest value it has had since. R13 is
     /// SP by software convention only (§9.1), and 0 after reset, so the
@@ -1215,6 +1218,7 @@ pub const Cpu = struct {
             .idle_reads = 0,
             .time_reads = 0,
             .waits = 0,
+            .wait_cycles = 0,
             .sp_first = null,
             .sp_low = 0,
         };
@@ -1345,6 +1349,7 @@ pub const Cpu = struct {
         const need = @as(u128, k) * self.step_rate - self.perf.micros_part;
         const c: u64 = @intCast((need + std.time.us_per_s - 1) / std.time.us_per_s);
         self.perf.cycles +%= c;
+        self.wait_cycles +%= c;
         self.countMicros(c);
     }
 
@@ -3988,6 +3993,7 @@ test "the sound's FIFO fills, a sample takes a write, and a reset empties it" {
     try testing.expectEqual(36, cpu.perf.micros);
     try testing.expectEqual(18, cpu.perf.cycles);
     try testing.expectEqual(1, cpu.waits);
+    try testing.expectEqual(18, cpu.wait_cycles);
     try testing.expectEqual(0x2151_4080, cpu.read(status));
     cpu.reset();
     try testing.expectEqual(0x2151_0000, cpu.read(status));
@@ -4126,22 +4132,25 @@ test "a wait at a full FIFO is counted for a pace, and run returns after it (DEV
     // and its step is the 64th cycle. `run` returns after it.
     try testing.expectEqual(3, try cpu.run(100));
     try testing.expectEqual(1, cpu.waits);
+    try testing.expectEqual(61, cpu.wait_cycles);
     try testing.expectEqual(64, cpu.perf.cycles);
     try testing.expectEqual(21, cpu.perf.micros);
     // The fourth waits for the second sample, at 42 microseconds, 126
     // cycles, less the 64 so far: 62.
     try testing.expectEqual(1, try cpu.run(100));
     try testing.expectEqual(2, cpu.waits);
+    try testing.expectEqual(61 + 62, cpu.wait_cycles);
     try testing.expectEqual(127, cpu.perf.cycles);
     try testing.expectEqual(42, cpu.perf.micros);
-    // The HALT waits for nothing, and a reset leaves the count.
+    // The HALT waits for nothing, and a reset leaves the counts.
     try testing.expectEqual(1, try cpu.run(100));
     try testing.expect(cpu.halted());
     cpu.reset();
     try testing.expectEqual(2, cpu.waits);
+    try testing.expectEqual(61 + 62, cpu.wait_cycles);
 }
 
-test "with the host's time, a wait at a full FIFO is counted (DEVICES §12.7)" {
+test "with the host's time, a wait at a full FIFO is counted, and counts no cycle (DEVICES §12.7)" {
     var cpu = Cpu.init(testing.allocator);
     defer cpu.deinit();
     cpu.useHostSound(testing.io);
@@ -4157,12 +4166,14 @@ test "with the host's time, a wait at a full FIFO is counted (DEVICES §12.7)" {
     var writes: usize = 0;
     while (cpu.waits == 0 and writes < 100_000) : (writes += 1) try cpu.write(pcm_zig.base, 0);
     try testing.expectEqual(1, cpu.waits);
+    try testing.expectEqual(0, cpu.wait_cycles);
     try testing.expectEqual(0, cpu.perf.cycles);
     // The synthesizer's FIFO is the same, with a sample each 18
     // microseconds.
     writes = 0;
     while (cpu.waits == 1 and writes < 100_000) : (writes += 1) try cpu.write(opm_zig.base, 0x2000);
     try testing.expectEqual(2, cpu.waits);
+    try testing.expectEqual(0, cpu.wait_cycles);
 }
 
 test "with --no-sound, the sound's words are ordinary memory" {

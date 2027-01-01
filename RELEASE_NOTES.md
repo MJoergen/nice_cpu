@@ -71,6 +71,8 @@ ISA, the devices, the cores, the assembler, and the debug link, version
 - ISA.md is unchanged.
 - DEVICES.md §1.6 says that a host too slow for `--speed N` runs what
   it can, and that the window's title says how much of N that is.
+- DEVICES.md §12.3 says that `--speed` runs the cycles that a write to
+  a full FIFO waits with `--step-time` as it runs steps.
 - DEVICES.md §8 follows NiceMonMEGA65 to its `V4.1` (#262): the MEGA65
   has the high-resolution mode, no register hides the ROM from a
   program, and the ROM has 64K words there.
@@ -99,6 +101,11 @@ ISA, the devices, the cores, the assembler, and the debug link, version
   --speed` on stderr (#263). A run whose writes wait in the host's time
   at a full FIFO of the sound or of its sample player is not behind for
   that.
+- With `--step-time`, `--speed` runs the cycles that a write to a full
+  FIFO of the sound or of its sample player waits at its rate, as it
+  runs steps. They took no host time, so a program that writes samples
+  faster than they play ran ahead of its microseconds, and of its sound,
+  at `--step-rate N --speed N`.
 - The report, the trace, the counters, and the steps of every run are
   as they were.
 

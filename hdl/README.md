@@ -137,7 +137,7 @@ formal check alone: a system instantiates `pipeline` of
 | `G_FORMAL` | `false` | Adds the invariants that a formal proof needs ([The formal checks](#the-formal-checks)). A system leaves it false. |
 | `G_BREAKS` | 0 | The number of breakpoints, 0 to 8 (DEBUG.md §6). |
 | `G_WATCHES` | 0 | The number of watchpoints, 0 to 4 (DEBUG.md §6). |
-| `G_MAP_BASE`, `G_MAP_MASK` | 0, 0 | The words whose write changes the memory map (ISA.md §8.2): the addresses A with A AND `G_MAP_MASK` = `G_MAP_BASE`. The pipelined core flushes and refetches after a store to one (MICROARCH.md §5.5). A mask of 0 names none. The multi-cycle core ignores them. `make timing` sets NiceMonMEGA65's register, `0xFFFFFF9D`, and all ones. |
+| `G_MAP_BASE`, `G_MAP_MASK` | 0, 0 | The words whose write changes the memory map (ISA.md §8.2): the addresses A with A AND `G_MAP_MASK` = `G_MAP_BASE`. The pipelined core flushes and refetches after a store to one (MICROARCH.md §5.5). A mask of 0 names none. The multi-cycle core ignores them. `make timing` sets one register, `0xFFFFFF9D`, and all ones, as NiceMonMEGA65 built the core in its `V3.2` to `V3.5`. |
 | `G_PAUSED` | `false` | The pipelined core only: the reset leaves the core paused, as a pause on `pause_i` does, for the `bmc_paused` task of `formal/pipeline.sby`. A system leaves it false. |
 
 | Port | What it is |
